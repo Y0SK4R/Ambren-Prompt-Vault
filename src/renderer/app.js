@@ -1770,19 +1770,30 @@
 
   /* ---------- settings ---------- */
 
-  /** Colors everything. `smooth` fades from the old theme to the new one. */
+  /**
+   * Colors everything. Both the light and the dark colors go into one stylesheet, so switching
+   * between them is up to the browser. (On Windows the page isn't always told that it happened.)
+   * `smooth` fades from the old colors to the new ones.
+   */
+  const themeSheet = new CSSStyleSheet();
+  document.adoptedStyleSheets = [themeSheet];
   let themeTimer = null;
   function applyTheme(smooth) {
-    const el = document.documentElement;
+    const root = document.documentElement;
     clearTimeout(themeTimer);
-    el.classList.toggle('theming', !!smooth);
-    themeTimer = setTimeout(() => el.classList.remove('theming'), 450);
-    setColors(el, settings());
+    root.classList.toggle('theming', !!smooth);
+    themeTimer = setTimeout(() => root.classList.remove('theming'), 600);
+    const { palette, custom } = settings();
+    const looks = [[':root', palette], ...Theme.PALETTES.map((t) => t.id).concat('custom').map((id) => [`[data-palette="${id}"] .theme-art`, id])];
+    const rules = (dark) =>
+      looks
+        .map(([selector, id]) => {
+          const colors = Object.entries(Theme.colors({ palette: id, custom }, dark));
+          return `${selector} { ${colors.map(([name, value]) => `--${name}: ${value}`).join('; ')} }`;
+        })
+        .join('\n');
+    themeSheet.replaceSync(`${rules(false)}\n@media (prefers-color-scheme: dark) {\n${rules(true)}\n}`);
   }
-  function setColors(el, s) {
-    Object.entries(Theme.colors(s, darkMode.matches)).forEach(([k, v]) => el.style.setProperty('--' + k, v));
-  }
-  const darkMode = matchMedia('(prefers-color-scheme: dark)');
 
   const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro'];
 
@@ -1848,7 +1859,6 @@
       $$('[data-set-theme]', body).forEach((b) => mark(b, s.theme === b.dataset.setTheme));
       $$('[data-palette]', body).forEach((b) => {
         mark(b, s.palette === b.dataset.palette);
-        setColors(b.firstElementChild, { palette: b.dataset.palette, custom: s.custom });
       });
       SWITCHES.forEach((k) => {
         const b = $(`[data-set="${k}"]`, body);
@@ -1891,17 +1901,12 @@
       sync();
     };
 
-    let closed;
-    const closing = new Promise((done) => (closed = done));
     openSheet({
       html: '<div id="settings-body"></div>',
       actions: [{ label: 'Done', value: 'done', primary: true }],
       onMount(sheet) {
         body = $('#settings-body', sheet);
         render();
-        const onDark = () => sync();
-        darkMode.addEventListener('change', onDark);
-        closing.then(() => darkMode.removeEventListener('change', onDark));
         body.addEventListener('input', (e) => {
           if (e.target.type === 'range') setCustom({ strength: e.target.value });
           else if (e.target.type === 'color') setCustom({ [e.target.closest('[data-color-for]').dataset.colorFor]: e.target.value });
@@ -1920,6 +1925,7 @@
           const t = e.target.closest('[data-set-theme]');
           if (t) {
             settings().theme = t.dataset.setTheme;
+            applyTheme(true); // fades while Windows switches
             await apply();
             return;
           }
@@ -1954,7 +1960,7 @@
           }
         });
       }
-    }).then(closed);
+    });
   }
 
   async function importFlow() {
@@ -2436,7 +2442,6 @@
       }
 
       applyTheme();
-      darkMode.addEventListener('change', () => applyTheme(true));
       bindEvents();
       ensureSelection();
       renderAll();
