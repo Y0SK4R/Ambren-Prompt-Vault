@@ -495,7 +495,7 @@
     return `<button class="cat-picker" data-action="pick-category" title="Category">${inner}${I.chevronDown}</button>`;
   }
 
-  let lastDetail = null; // what the detail shows, to slide new items in from the direction you moved
+  let lastDetail = null; // what the detail shows
 
   function renderDetail() {
     const p = selected();
@@ -507,15 +507,13 @@
     const body = $('.detail-body');
     if (body && same) $('.detail-scroll').scrollTop = scrolled;
     else if (body && lastDetail && !calm.matches) {
-      const ids = visible().map((x) => x.id);
-      const up = ids.indexOf(state.selectedId) < ids.indexOf(lastDetail);
-      body.animate([{ opacity: 0.12, transform: `translateY(${up ? -9 : 9}px)` }, { opacity: 1, transform: 'none' }], {
-        duration: 300,
-        easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)'
-      });
+      // Only a short, soft change of the text. Nothing slides, so your eyes can stay where they are.
+      body.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
     }
     lastDetail = state.selectedId;
   }
+
+  const SPEAK = `<button class="speak" data-action="speak" title="Speak instead of typing (Ctrl+M)">${I.mic}<span>Speak</span></button>`;
 
   function drawDetail(p) {
     if (PV.isLink(p)) {
@@ -539,7 +537,7 @@
     const trash = !!p.deletedAt;
     const toolbarRight = trash
       ? `<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
-      : `<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
+      : `${SPEAK}<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
           p.favorite ? 'Remove from Favorites' : 'Add to Favorites'
         }" aria-pressed="${p.favorite}">${p.favorite ? I.starFill : I.star}</button>
          <button class="icon-btn" data-action="export-md" title="Export as Markdown (Ctrl+E)" aria-label="Export as Markdown">${I.exportDoc}</button>
@@ -592,6 +590,7 @@
         content.setSelectionRange(0, 0);
       }
     });
+    content.addEventListener('focus', () => (content.dataset.used = '1'));
     content.addEventListener('input', () => {
       p.content = content.value;
       touch(p);
@@ -621,7 +620,7 @@
         ${
           trash
             ? `<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
-            : `<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
+            : `${SPEAK}<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
                 p.favorite ? 'Remove from Favorites' : 'Add to Favorites'
               }" aria-pressed="${p.favorite}">${p.favorite ? I.starFill : I.star}</button>
                <button class="icon-btn" data-action="copy" title="Copy link (Ctrl+Enter)" aria-label="Copy link">${I.copy}</button>
@@ -671,6 +670,7 @@
         note.focus();
       }
     });
+    note.addEventListener('focus', () => (note.dataset.used = '1'));
     note.addEventListener('input', () => {
       p.content = note.value;
       dock.typing();
@@ -992,7 +992,7 @@
     state.peek.panel.innerHTML = peekHtml(p);
     const text = $('.peek-text', state.peek.panel);
     text.focus({ preventScroll: true });
-    if (fresh && !calm.matches) text.animate([{ opacity: 0.1 }, { opacity: 1 }], 180);
+    if (fresh && !calm.matches) text.animate([{ opacity: 0.55 }, { opacity: 1 }], 130);
   }
 
   /** Opens something at random: a link while looking at links, otherwise a prompt. */
@@ -1569,7 +1569,7 @@
     const extra = {
       number: `<button type="button" data-step="-1" tabindex="-1" aria-label="Less">${I.minus}</button><button type="button" data-step="1" tabindex="-1" aria-label="More">${I.plus}</button>`,
       date: '<button type="button" data-day="0" tabindex="-1">Today</button><button type="button" data-day="1" tabindex="-1">Tomorrow</button>',
-      text: ''
+      text: `<button type="button" class="mic" data-action="speak" tabindex="-1" title="Speak (Ctrl+M)" aria-label="Speak">${I.mic}</button>`
     }[blank.kind];
     box.innerHTML =
       (blank.kind === 'text'
@@ -1580,7 +1580,7 @@
     field.addEventListener('input', () => change(field.value));
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
-      if (!b) return;
+      if (!b || b.dataset.action) return;
       if (b.dataset.step) field.value = String(+((Number(field.value) || 0) + Number(b.dataset.step)).toFixed(6));
       else {
         const d = new Date();
@@ -1608,6 +1608,7 @@
 
       fill.finish = (result) => {
         if (state.fill !== fill) return;
+        voice.cancel();
         state.fill = null;
         dock.rest = state.searching ? 'search' : 'places';
         dock.settle();
@@ -1676,6 +1677,53 @@
       dock.rest = 'fill';
       ask();
     });
+  }
+
+  /* ============================================================
+     Voice typing
+     ============================================================ */
+
+  const voice = window.PVVoice.create({
+    api,
+    dock,
+    hud,
+    openSheet,
+    language: () => settings().voiceLanguage,
+    target: voiceTarget,
+    restore() {
+      dock.rest = state.fill ? 'fill' : state.searching ? 'search' : 'places';
+      dock.settle();
+      if (state.fill) $('#fill-value').focus();
+    }
+  });
+
+  /** Where spoken words go: the blank being filled in, or the text of the selected item. */
+  function voiceTarget() {
+    if (state.fill) {
+      const field = $('#fill-value');
+      if (field.tagName !== 'TEXTAREA') return null; // numbers, dates and yes/no are quicker to click
+      return { from: field.selectionStart, to: field.selectionEnd, field: () => (field.isConnected ? field : null) };
+    }
+    if (!selected() || selected().deletedAt) createPrompt();
+    const { id } = selected();
+    const t = $('#content-input');
+    // Without a cursor in the text it goes at the end.
+    const at = t === document.activeElement || t.dataset.used ? [t.selectionStart, t.selectionEnd] : [t.value.length, t.value.length];
+    return {
+      from: at[0],
+      to: at[1],
+      field() {
+        if (!findPrompt(id)) return null;
+        if (state.selectedId !== id) select(id);
+        return $('#content-input');
+      }
+    };
+  }
+
+  function speak() {
+    if (state.sheet || state.peek) return;
+    if (voice.active) voice.finish();
+    else voice.start();
   }
 
   /* ============================================================
@@ -1886,9 +1934,7 @@
         tag ? { label: 'Remove Tag…', icon: I.trash, danger: true, action: () => deleteTagFlow(tag) } : null,
         { label: 'New Category…', icon: I.folder, action: () => newCategory(null) },
         { label: 'Surprise Me', icon: I.dice, action: surprise },
-        state.past.length ? { label: 'Undo History…', icon: I.undo, action: (pos) => openMenu(historyMenuItems(), pos) } : null,
-        { sep: true },
-        { label: 'Settings…', icon: I.sliders, hint: 'Ctrl+,', action: openSettings }
+        state.past.length ? { label: 'Undo History…', icon: I.undo, action: (pos) => openMenu(historyMenuItems(), pos) } : null
       ],
       anchor
     );
@@ -2196,11 +2242,13 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds'];
 
   function openSettings() {
     if (state.sheet) return;
     let body;
+    const feels = (key, label, all) => `<div class="settings-row"><div class="lbl">${label}</div>
+            <div class="segmented" role="radiogroup" aria-label="${label}">${all.map((f) => `<button data-feel-of="${key}" data-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>`;
     const toggle = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <button class="switch" data-set="${key}" role="switch" aria-label="${label}"></button></div>`;
     const colorRow = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
@@ -2245,12 +2293,20 @@
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
         </div></div>
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
-          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault never goes online.')}
+          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault only goes online if you download the speech model.')}
           ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
         </div></div>
         <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
-          ${toggle('clickSounds', 'Click sounds', 'Soft sounds when you click, copy, move and delete.')}
+          ${toggle('clickSounds', 'Click sounds', 'A soft click for everything you click, copy, move and delete.')}
+          ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
+          ${feels('clickFeel', 'Sound of the clicks', PV.CLICK_FEELS)}
+          ${feels('keyFeel', 'Sound of the keys', PV.KEY_FEELS)}
+        </div></div>
+        <div class="settings-group"><h3>Voice Typing</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Speech model<small id="voice-hint"></small></div><button class="btn" data-set="voice"></button></div>
+          <div class="settings-row"><div class="lbl">Language you speak<small>Choosing one makes it faster.</small></div>
+            <button class="select-btn" data-set="voiceLanguage"></button></div>
         </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
@@ -2277,6 +2333,8 @@
         mark(b, palette === b.dataset.palette);
       });
       $$('[data-set-dock]', body).forEach((b) => mark(b, s.dock === b.dataset.setDock));
+      $$('[data-feel]', body).forEach((b) => mark(b, s[b.dataset.feelOf] === b.dataset.feel));
+      $('[data-set=voiceLanguage]', body).innerHTML = esc(PV.VOICE_LANGUAGES[s.voiceLanguage]) + I.chevronDown;
       mark($('[data-set=schedule]', body), s.schedule.on);
       const plan = $('#schedule', body);
       plan.classList.toggle('open', s.schedule.on);
@@ -2307,6 +2365,23 @@
         : '<span class="warn">Another app is using this shortcut. Pick a different one.</span>';
     };
 
+    const syncVoice = async () => {
+      const { supported, installed, size } = await api.voice.status();
+      const b = $('[data-set=voice]', body);
+      const d = voice.download;
+      const mb = Math.round(size / 1e6);
+      b.disabled = !supported;
+      b.textContent = d ? 'Cancel' : installed ? 'Delete' : 'Download';
+      $('#voice-hint', body).textContent = !supported
+        ? 'This computer’s processor is too old for voice typing.'
+        : d
+          ? `Downloading: ${Math.round(d.done * 100)}% of ${mb} MB`
+          : installed
+            ? `Uses ${mb} MB. Nothing you say leaves your computer.`
+            : `One download of ${mb} MB. After that it works without internet.`;
+      if (d) d.draw = syncVoice;
+    };
+
     const paint = (change, smooth) => {
       Object.assign(settings(), change);
       scheduleSave();
@@ -2333,6 +2408,7 @@
       onMount(sheet) {
         body = $('#settings-body', sheet);
         render();
+        syncVoice();
         body.addEventListener('input', (e) => {
           if (e.target.type === 'range') setCustom({ strength: e.target.value });
           else if (e.target.type === 'time') setSchedule(e.target.value ? { [e.target.dataset.time]: e.target.value } : {});
@@ -2365,6 +2441,17 @@
             sync();
             return;
           }
+          const feel = e.target.closest('[data-feel]');
+          if (feel) {
+            const { feelOf, feel: chosen } = feel.dataset;
+            settings()[feelOf] = chosen;
+            scheduleSave();
+            sync();
+            const keys = feelOf === 'keyFeel';
+            window.PVSound.click(keys ? 'key' : 'tap', chosen); // hear what you get
+            setTimeout(() => window.PVSound.click(keys ? 'lift' : 'release', chosen), 90);
+            return;
+          }
           const part = e.target.closest('[data-part]');
           if (part) {
             openMenu(
@@ -2381,7 +2468,26 @@
           const b = e.target.closest('[data-set]');
           if (!b) return;
           const key = b.dataset.set;
-          if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
+          if (key === 'voice') {
+            if (voice.download) await api.voice.cancelDownload();
+            else if ((await api.voice.status()).installed) await api.voice.delete();
+            else voice.get().then(() => document.contains(body) && syncVoice());
+            syncVoice();
+          } else if (key === 'voiceLanguage') {
+            openMenu(
+              Object.entries(PV.VOICE_LANGUAGES).map(([id, label]) => ({
+                label,
+                checked: settings().voiceLanguage === id,
+                action: () => {
+                  settings().voiceLanguage = id;
+                  scheduleSave();
+                  sync();
+                }
+              })),
+              b
+            );
+            if (state.menu) state.menu.el.style.zIndex = 70;
+          } else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
           else if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
             if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
@@ -2449,7 +2555,14 @@
 
   /** Soft sounds for what you do, if they're turned on. */
   function click(kind) {
-    if (state.lib && settings().clickSounds) window.PVSound.click(kind);
+    if (state.lib && settings().clickSounds) window.PVSound.click(kind, settings().clickFeel);
+  }
+
+  function typeSound(e) {
+    if (!state.lib || !settings().typeSounds || e.ctrlKey || e.metaKey || !isEditable(e.target) || e.target.readOnly || voice.active) return;
+    if (e.repeat) return; // a key that's held down only goes down once
+    const kind = e.type === 'keyup' ? (e.key.length === 1 || /^(Enter|Backspace|Delete)$/.test(e.key) ? 'lift' : '') : { ' ': 'space', Enter: 'enter', Backspace: 'erase', Delete: 'erase' }[e.key] || (e.key.length === 1 ? 'key' : '');
+    if (kind) window.PVSound.click(kind, settings().keyFeel);
   }
 
   let hudTimer = null;
@@ -2458,7 +2571,7 @@
    * `undo` adds a button that takes back the last thing.
    */
   function hud(text, kind, undo) {
-    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, dice: I.dice, party: I.party }[kind];
+    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, party: I.party }[kind];
     click({ warn: 'warn', trash: 'trash', undo: 'undo', party: 'party', copy: 'copy' }[kind] || 'move');
     if (!state.sheet && !state.peek) {
       dock.note(text, { icon, warn: kind === 'warn', undo, long: kind !== 'undo' });
@@ -2568,6 +2681,10 @@
     search: () => focusSearch(),
     'close-search': () => endSearch(),
     undo: () => undoLast(),
+    settings: () => openSettings(),
+    speak: () => speak(),
+    'voice-done': () => voice.finish(),
+    'voice-cancel': () => voice.cancel(),
     peek: () => togglePeek(),
     'use-title': (el) => {
       const p = selected();
@@ -2662,6 +2779,7 @@
     label('[data-place=recent]', I.clock, 'Recent');
     label('[data-action=dock-new]', I.plus, 'New');
     label('[data-action=search]', I.search, 'Search');
+    label('[data-action=settings]', I.gear, 'Settings');
     label('.search-icon', I.search);
     label('[data-action=close-search]', I.close);
     els.sortBtn.innerHTML = I.sort;
@@ -2670,9 +2788,11 @@
     els.search.addEventListener('input', onSearchInput);
     els.sortBtn.addEventListener('click', () => sortMenu(els.sortBtn));
 
-    document.addEventListener('pointerdown', (e) => {
-      if (e.button === 0 && e.target.closest('button:not(:disabled), .row')) click('tap');
-    });
+    // Like a real button, it clicks when it goes down and, softer, when it comes back up.
+    window.addEventListener('pointerdown', (e) => e.button === 0 && click('tap'), true);
+    window.addEventListener('pointerup', (e) => e.button === 0 && click('release'), true);
+    window.addEventListener('keydown', typeSound, true);
+    window.addEventListener('keyup', typeSound, true);
 
     // delegated [data-action] buttons
     document.addEventListener('click', (e) => {
@@ -2803,6 +2923,7 @@
       Intro.dismiss();
       if (state.sheet) return;
       if (state.peek) closePeek();
+      voice.cancel();
       focusSearch();
     });
     api.on('new-prompt', () => {
@@ -2866,6 +2987,7 @@
       else if (k === 'enter') copyPrompt(selected());
       else if (k === 'c' && e.shiftKey) copyPrompt(selected());
       else if (k === ',') openSettings();
+      else if (k === 'm' && !e.shiftKey) speak();
       else if (k === 'd' && !e.shiftKey) duplicatePrompt(selected());
       else if (k === 'e' && !e.shiftKey) exportMarkdown(selected());
       else if ((k === 'delete' || k === 'backspace') && !editable) trashPrompt(selected());
@@ -2928,6 +3050,14 @@
         return true;
       },
       previewLink: async (url) => (window.__previewLink ? window.__previewLink(url) : null),
+      voice: {
+        status: async () => ({ supported: true, installed: !!window.__voice, size: 190085487 }),
+        download: async () => false,
+        cancelDownload: async () => {},
+        delete: async () => {},
+        prepare: async () => {},
+        transcribe: async (sound, language) => (window.__voice ? window.__voice(sound, language) : '')
+      },
       showWindow: async () => true,
       flushed() {},
       openDataFolder: async () => {},

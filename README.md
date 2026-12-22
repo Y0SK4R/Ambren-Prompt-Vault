@@ -24,6 +24,7 @@
 - **Fill-in-the-blank prompts.** Write `{{topic}}` or `{{tone}}` anywhere in a prompt. When you copy it, the dock asks for each blank, and your words appear in the prompt as you type. Blanks can be numbers, dates or yes/no questions, and can have a hint.
 - **Private comments.** Write `%% like this %%` in a prompt to leave a note for yourself. It's never copied.
 - **Quick look.** Press `Space` to see the selected prompt large, like on a Mac. **Surprise Me** in the ⋯ menu opens a random one.
+- **Speak instead of typing.** Click **Speak**, talk, and your words appear in the prompt or in a blank. [Everything happens on your computer](#voice-typing), and it understands about a hundred languages.
 - **Titles that write themselves.** A prompt without a title gets a suggestion based on its text, made on your computer.
 - **Copy in one click.** Click **Copy** or press `Ctrl+Enter`. Prompts you use show up in **Recently Used**, with a use counter.
 - **Export as Markdown.** Click the document button at the top right (or press `Ctrl+E`) to save a prompt as a `.md` file, ready to attach to a chat or add to a project or skill. The title becomes a `# heading`, blanks are filled in first, and files that start with front matter (like a `SKILL.md`) are saved exactly as written.
@@ -32,9 +33,9 @@
 - **Links that sort themselves.** Keep useful websites, tools and repositories next to your prompts. Copy an address and press `Ctrl+V` in Prompt Vault (or press `Ctrl+L`), and it's filed as UI & Components, Animation, Repositories, AI Tools and so on. Paste a whole list to save every link in it at once. Open it in your browser or copy it in one click.
 - **Favorites, Recently Used and Recently Deleted.** Deleted prompts stay in Recently Deleted for 30 days, so nothing is lost by accident.
 - **Looks at home on a Mac or a PC.** Traffic-light window buttons, a frosted-glass dock, motion you can interrupt at any moment, and automatic light and dark mode. It follows Windows' settings for less motion, less transparency and more contrast.
-- **A proper entrance.** A short opening animation unlocks the vault and drops everything into place, with a sound for every movement. Any click or key skips it, and you can turn off the sound or the whole animation in Settings. Soft click sounds are there as well, if you turn them on.
+- **A proper entrance.** A short opening animation unlocks the vault and drops everything into place, with a sound for every movement. Any click or key skips it, and you can turn off the sound or the whole animation in Settings. Settings also has soft clicks for everything you press, in three flavors, and the sound of a mechanical keyboard while you type, in two.
 - **Small.** It uses the browser that's already part of Windows instead of bringing its own.
-- **Your data stays on your computer.** No account and no tracking. The app only goes online to [read the details of a link you save](#links), and you can turn that off. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
+- **Your data stays on your computer.** No account and no tracking. The app only goes online to [read the details of a link you save](#links), which you can turn off, and to download the speech model if you ask for it. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
 
 ![Prompt Vault in dark mode](docs/screenshot-dark.png)
 
@@ -63,13 +64,14 @@ Requires Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which is part o
 | `↑` `↓` | Move through the list (works while searching too) |
 | `Enter` | Copy the selected prompt (from the search box or the list) |
 | `Ctrl+Enter` or `Ctrl+Shift+C` | Copy the selected prompt from anywhere |
+| `Ctrl+M` | Speak instead of typing, and again when you’re done |
 | `Ctrl+E` | Export the selected prompt as a Markdown (`.md`) file |
 | `Ctrl+D` | Duplicate |
 | `Delete` | Move to Recently Deleted |
 | `Ctrl+,` | Settings |
 | `Esc` | Clear or close search, cancel filling in or dragging, close a sheet or menu |
 
-Right-click prompts and categories for more options. Tags, Recently Deleted and Settings are in the **⋯** menu above the list.
+Right-click prompts and categories for more options. **Settings** is in the dock. Tags and Recently Deleted are in the **⋯** menu above the list.
 
 ## Fill-in-the-blank prompts
 
@@ -106,11 +108,19 @@ Summarize the text below in {{count: number}} points.
 
 ## Links
 
-When you save a link, Prompt Vault visits that page once to read its title, description and icon. **Refresh Details** in the link's menu visits it again. That is the only time the app connects to the internet: it sends no cookies, runs nothing on the page, never visits addresses on your own computer or network, and sends nothing about your library. The website sees an ordinary visit from your IP address.
+When you save a link, Prompt Vault visits that page once to read its title, description and icon. **Refresh Details** in the link's menu visits it again. It sends no cookies, runs nothing on the page, never visits addresses on your own computer or network, and sends nothing about your library. The website sees an ordinary visit from your IP address.
 
-To stay fully offline, turn off **Settings → Read page details**. Links are then sorted by their address alone.
+To stay fully offline, turn off **Settings → Read page details**. Links are then sorted by their address alone. The only other time the app connects to the internet is when you download the speech model for [voice typing](#voice-typing).
 
 Sorting uses built-in rules, not AI, so it sometimes guesses wrong. Pick another type at the top of the link and it stays that way; new links from the same site will follow your choice.
+
+## Voice typing
+
+Click **Speak** above a prompt, or the microphone in a blank, or press `Ctrl+M`. Talk for up to five minutes, then press `Enter`. The text lands where your cursor was, and `Ctrl+Z` takes it out again.
+
+The first time, Prompt Vault asks to download a speech model of 190 MB ([Whisper](https://github.com/openai/whisper) small, from Hugging Face). After that it works without internet. Your voice is turned into text by your own processor: the recording is never saved and never leaves your computer. Choosing your language in Settings makes it faster, and you can delete the model there too.
+
+It needs a processor with AVX2, which nearly every PC since 2015 has.
 
 ## Where your prompts and links are saved
 
@@ -118,7 +128,7 @@ Your library is a single file at `%APPDATA%\Prompt Vault\library.json`, with a b
 
 ## Building from source
 
-You need [Node.js](https://nodejs.org) 20 or newer, [Rust](https://rustup.rs), and the Microsoft C++ Build Tools (see [Tauri's guide](https://tauri.app/start/prerequisites/)).
+You need [Node.js](https://nodejs.org) 20 or newer, [Rust](https://rustup.rs), the Microsoft C++ Build Tools (see [Tauri's guide](https://tauri.app/start/prerequisites/)), [CMake](https://cmake.org) and [LLVM](https://llvm.org) (for the speech engine).
 
 ```powershell
 git clone https://github.com/Y0SK4R/prompt-vault.git
@@ -136,6 +146,7 @@ GitHub also builds and tests every push on Windows (`.github/workflows/windows-b
 
 - [Tauri](https://tauri.app) with a small native part in Rust (`src-tauri/`): files, tray, global shortcut and reading link details
 - Plain HTML, CSS and JavaScript for everything you see (`src/`), with no UI framework, build step or remote content. The page can only use the commands listed in `src/renderer/api.js`
+- Voice typing uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`src-tauri/src/voice.rs`)
 - All networking is in `src-tauri/src/fetch.rs`
 - [Inter](https://rsms.me/inter/) typeface (SIL Open Font License), bundled so it works offline
 

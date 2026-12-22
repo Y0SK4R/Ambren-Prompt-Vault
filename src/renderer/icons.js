@@ -10,9 +10,8 @@
       '<path d="M12 4.5H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25h10.5a2.25 2.25 0 0 0 2.25-2.25V12"/><path d="M18.1 3.9a1.9 1.9 0 0 1 2.7 2.7l-8.1 8.1-3.4.7.7-3.4z"/>'
     ),
     sort: wrap('<path d="M7.5 4.5v15M4.5 16.5l3 3 3-3M16.5 19.5v-15M13.5 7.5l3-3 3 3"/>'),
-    sliders: wrap(
-      '<path d="M4 7h9M18 7h2M4 17h3M11 17h9"/><circle cx="15.5" cy="7" r="2.25"/><circle cx="8.5" cy="17" r="2.25"/>'
-    ),
+    gear: wrap('<path d="M10.43 5.59L10.67 3.20L13.33 3.20L13.57 5.59L15.42 6.36L17.28 4.84L19.16 6.72L17.64 8.58L18.41 10.43L20.80 10.67L20.80 13.33L18.41 13.57L17.64 15.42L19.16 17.28L17.28 19.16L15.42 17.64L13.57 18.41L13.33 20.80L10.67 20.80L10.43 18.41L8.58 17.64L6.72 19.16L4.84 17.28L6.36 15.42L5.59 13.57L3.20 13.33L3.20 10.67L5.59 10.43L6.36 8.58L4.84 6.72L6.72 4.84L8.58 6.36z"/><circle cx="12" cy="12" r="2.75"/>'),
+    mic: wrap('<rect x="9" y="3.25" width="6" height="11" rx="3"/><path d="M5.75 11.5a6.25 6.25 0 0 0 12.5 0M12 17.75v3M9 20.75h6"/>'),
     list: wrap(
       '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.75" cy="6.5" r=".6" fill="currentColor"/><circle cx="4.75" cy="12" r=".6" fill="currentColor"/><circle cx="4.75" cy="17.5" r=".6" fill="currentColor"/>'
     ),
@@ -32,7 +31,7 @@
       '<path d="M4.5 6.75h15M9.5 6.75V5.25a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5v1.5M6.5 6.75l.8 11.6a1.75 1.75 0 0 0 1.75 1.65h5.9a1.75 1.75 0 0 0 1.75-1.65l.8-11.6M10 10.5v5.75M14 10.5v5.75"/>'
     ),
     ellipsis: wrap(
-      '<circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18" cy="12" r="1.1" fill="currentColor"/>',
+      '<circle cx="5.5" cy="12" r="1.35" fill="currentColor"/><circle cx="12" cy="12" r="1.35" fill="currentColor"/><circle cx="18.5" cy="12" r="1.35" fill="currentColor"/>',
       'icon-ellipsis'
     ),
     copy: wrap(

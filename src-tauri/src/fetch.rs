@@ -1,6 +1,7 @@
 //! Reads a page the user saved as a link, and its icon.
 //! This is the only code in the app that connects to the internet. It sends no cookies, runs nothing
 //! from the page, and refuses local and private addresses, also after a redirect or a DNS lookup.
+//! The one other thing it downloads is the speech model for voice typing (voice.rs), when asked to.
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use reqwest::{
@@ -163,6 +164,18 @@ impl Fetcher {
         let (bytes, whole) = body(res, MAX_ICON).await?;
         (whole && !bytes.is_empty()).then(|| format!("data:{kind};base64,{}", STANDARD.encode(bytes)))
     }
+}
+
+/// A large file from an address that's part of the app. The caller checks what arrives.
+pub async fn download(url: &str) -> Option<Response> {
+    let client = Client::builder()
+        .https_only(true)
+        .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(30))
+        .user_agent("Mozilla/5.0 (compatible; PromptVault)")
+        .build()
+        .ok()?;
+    client.get(url).send().await.ok()?.error_for_status().ok()
 }
 
 fn content_type(res: &Response) -> String {

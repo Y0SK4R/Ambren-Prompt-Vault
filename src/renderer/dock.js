@@ -7,7 +7,7 @@
 
   const { spring, tracker, glide, calm } = window.PVMotion;
   const I = window.ICONS;
-  const MODES = ['places', 'search', 'fill', 'drop', 'note'];
+  const MODES = ['places', 'search', 'fill', 'drop', 'note', 'voice'];
 
   /** onPlace(id): a place was picked. */
   function create({ wrap, layer, onPlace }) {
@@ -396,6 +396,11 @@
       typing() {
         typing = true;
         if (mode === 'places' && !upright()) away.to(1);
+      },
+      /** Comes back without waiting for the mouse. */
+      back() {
+        typing = false;
+        away.to(0);
       }
     };
   }

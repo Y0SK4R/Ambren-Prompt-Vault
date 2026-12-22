@@ -9,6 +9,7 @@ use std::{
         Mutex,
     },
 };
+use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const MIN: (f64, f64) = (820.0, 520.0);
@@ -63,6 +64,11 @@ pub fn create(app: &AppHandle, state_file: &Path) -> tauri::Result<WebviewWindow
         .decorations(false)
         .transparent(true)
         .disable_drag_drop_handler() // the page does its own dragging
+        // Voice typing. Windows' own privacy setting for microphones still applies.
+        .on_permission_request(|_, kind| match kind {
+            PermissionKind::Microphone => PermissionResponse::Allow,
+            _ => PermissionResponse::Default,
+        })
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || cfg!(debug_assertions));
     builder = match saved {
         Some(b) => builder.inner_size(b.width, b.height).position(b.x, b.y),

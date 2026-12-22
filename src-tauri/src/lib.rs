@@ -3,6 +3,7 @@
 
 mod fetch;
 mod store;
+mod voice;
 mod window;
 
 use serde::Deserialize;
@@ -12,7 +13,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex,
+        Arc, Mutex,
     },
     thread,
     time::Duration,
@@ -53,6 +54,7 @@ impl Default for Settings {
 struct Vault {
     store: store::Store,
     fetcher: Option<fetch::Fetcher>,
+    voice: Arc<voice::Voice>,
     settings: Mutex<Settings>,
     /// The folder of the last Markdown export, so the next one opens there.
     markdown_dir: Mutex<Option<PathBuf>>,
@@ -329,6 +331,50 @@ async fn link_icon(vault: State<'_, Vault>, url: String) -> Result<String, Strin
 }
 
 #[tauri::command]
+fn voice_status(vault: State<Vault>) -> Value {
+    vault.voice.status()
+}
+
+/// False when it was cancelled. Tells the page how far it is with "voice-progress".
+#[tauri::command]
+async fn voice_download(app: AppHandle, vault: State<'_, Vault>) -> Result<bool, String> {
+    vault
+        .voice
+        .download(|p| {
+            let _ = app.emit("voice-progress", p);
+        })
+        .await
+}
+
+#[tauri::command]
+fn voice_cancel_download(vault: State<Vault>) {
+    vault.voice.cancel_download();
+}
+
+#[tauri::command]
+async fn voice_delete(vault: State<'_, Vault>) -> Result<(), String> {
+    vault.voice.delete()
+}
+
+/// Someone started to speak: have the model ready by the time they stop.
+#[tauri::command]
+async fn voice_prepare(vault: State<'_, Vault>) -> Result<(), String> {
+    let voice = vault.voice.clone();
+    let ready = tauri::async_runtime::spawn_blocking(move || voice.prepare().map(|_| ()));
+    ready.await.map_err(|e| e.to_string())?
+}
+
+/// The body is the sound itself: 16-bit mono at 16 kHz. The language is in a header.
+#[tauri::command]
+async fn voice_transcribe(vault: State<'_, Vault>, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(sound) = request.body() else { return Err("No sound arrived.".into()) };
+    let language = request.headers().get("x-language").and_then(|v| v.to_str().ok()).unwrap_or("auto").to_string();
+    let (voice, sound) = (vault.voice.clone(), sound.clone());
+    let text = tauri::async_runtime::spawn_blocking(move || voice.transcribe(&sound, &language));
+    text.await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn win_minimize(win: WebviewWindow) {
     let _ = win.minimize();
 }
@@ -374,10 +420,12 @@ pub fn run() {
             };
             let store = store::Store::new(dir);
             store.remove_old_caches();
+            let voice = Arc::new(voice::Voice::new(store.dir.join("voice")));
             let start_hidden = std::env::args().any(|a| a == "--hidden");
             let vault = Vault {
                 store,
                 fetcher: fetch::Fetcher::new().ok(),
+                voice,
                 settings: Mutex::default(),
                 markdown_dir: Mutex::default(),
                 start_hidden,
@@ -416,6 +464,12 @@ pub fn run() {
             link_open,
             link_page,
             link_icon,
+            voice_status,
+            voice_download,
+            voice_cancel_download,
+            voice_delete,
+            voice_prepare,
+            voice_transcribe,
             win_minimize,
             win_toggle_maximize,
             win_close,

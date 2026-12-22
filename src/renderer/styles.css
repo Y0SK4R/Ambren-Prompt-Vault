@@ -307,8 +307,8 @@ html.inactive .traffic:not(:hover) .tl {
 /* ---------- buttons ---------- */
 
 .icon-btn {
-  width: 30px;
-  height: 28px;
+  width: 34px;
+  height: 32px;
   display: grid;
   place-items: center;
   border-radius: 7px;
@@ -2132,6 +2132,13 @@ input[type='range']:active::-webkit-slider-thumb {
   font-size: 10.5px;
 }
 
+/* The column is just a bit too long for the lowest windows. */
+@media (max-height: 580px) {
+  :is([data-dock='left'], [data-dock='right']) [data-pane='places'] > :not(.dock-sep, .dock-thumb) {
+    height: 40px;
+  }
+}
+
 :is([data-dock='left'], [data-dock='right']) .drop-strip {
   flex-direction: column;
   flex: 0 1 auto;
@@ -2171,6 +2178,95 @@ input[type='range']:active::-webkit-slider-thumb {
 .suggest .icon {
   width: 15px;
   height: 15px;
+}
+
+/* voice typing */
+.speak {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-right: 6px;
+  padding: 0 13px 0 10px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.speak:hover {
+  filter: brightness(0.96);
+}
+
+.speak .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.blank-field .mic {
+  padding: 0;
+  color: var(--accent-text);
+}
+
+.dock-field.voice {
+  cursor: default;
+  min-width: 250px;
+}
+
+.voice-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: reading 0.8s ease-in-out infinite alternate;
+}
+
+.voice-bars {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 28px;
+}
+
+.voice-bars i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleY(0.1);
+}
+
+.voice-label {
+  flex: 1;
+  text-align: center;
+  animation: reading 0.8s ease-in-out infinite alternate;
+}
+
+.alert-icon.voice-icon {
+  color: var(--accent-text);
+}
+
+.progress {
+  height: 6px;
+  margin: 16px 0 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--field-strong);
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.2s;
 }
 
 /* private comments */

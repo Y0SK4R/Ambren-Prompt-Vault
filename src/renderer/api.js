@@ -8,7 +8,7 @@
   const T = window.__TAURI__;
   if (!T) return;
   const invoke = T.core.invoke;
-  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush'];
+  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress'];
 
   const win = {
     minimize: () => invoke('win_minimize'),
@@ -39,6 +39,14 @@
       const { title, description, iconUrl } = window.PVPage.parsePreview(page.html, page.url);
       const icon = iconUrl ? await invoke('link_icon', { url: iconUrl }) : '';
       return { title, description, icon };
+    },
+    voice: {
+      status: () => invoke('voice_status'),
+      download: () => invoke('voice_download'),
+      cancelDownload: () => invoke('voice_cancel_download'),
+      delete: () => invoke('voice_delete'),
+      prepare: () => invoke('voice_prepare'),
+      transcribe: (sound, language) => invoke('voice_transcribe', sound, { headers: { 'x-language': language } })
     },
     openDataFolder: () => invoke('data_open_folder'),
     window: win,

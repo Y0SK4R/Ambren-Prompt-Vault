@@ -90,10 +90,14 @@ test('new settings are repaired and given defaults', () => {
   const d = settings({});
   assert.equal(d.dock, 'bottom');
   assert.equal(d.clickSounds, false);
+  assert.deepEqual([d.clickFeel, d.keyFeel, d.typeSounds, d.voiceLanguage], ['soft', 'tight', false, 'auto']);
   assert.equal(d.schedule.on, false);
   assert.equal(d.milestones, null);
   const bad = settings({ dock: 'top', schedule: { on: true, day: 'nope', dayAt: '25:00' }, milestones: { items: -4 } });
   assert.equal(bad.dock, 'bottom');
+  const odd = settings({ clickFeel: 'loud', keyFeel: 'soft', typeSounds: 'yes', voiceLanguage: 'constructor' });
+  assert.deepEqual([odd.clickFeel, odd.keyFeel, odd.typeSounds, odd.voiceLanguage], ['soft', 'tight', false, 'auto']);
+  assert.equal(settings({ voiceLanguage: 'nl' }).voiceLanguage, 'nl');
   assert.deepEqual(bad.schedule, { ...Theme.DEFAULT_SCHEDULE, on: true });
   assert.deepEqual(bad.milestones, { items: 0, copies: 0 });
   assert.deepEqual(settings(JSON.parse(JSON.stringify(d))), d);

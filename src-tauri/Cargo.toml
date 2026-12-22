@@ -1,6 +1,6 @@
 [package]
 name = "prompt-vault"
-version = "1.5.0"
+version = "1.6.0"
 description = "Save, organize and quickly copy your AI chatbot prompts and useful links."
 edition = "2021"
 license = "MIT"
@@ -27,6 +27,8 @@ encoding_rs = "0.8"
 base64 = "0.22"
 url = "2"
 tokio = { version = "1", features = ["net", "time"] }
+whisper-rs = { version = "0.16", features = ["raw-api"] }
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
@@ -42,3 +44,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Turning speech into text is the one thing that has to be fast.
+[profile.release.package.whisper-rs-sys]
+opt-level = 3
