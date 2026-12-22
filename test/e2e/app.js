@@ -160,7 +160,7 @@ async function main() {
   await until('dark mode', () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches));
   assert.equal(await page.locator('.settings-row .warn').count(), 0, 'the global shortcut should be free');
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1000);
   await page.screenshot({ path: path.join(shots, 'dark.png') });
   const lightness = Number(photographScreen('desktop.png'));
   console.log(`Dark list: lightness ${lightness}`);
