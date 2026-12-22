@@ -4,9 +4,9 @@
  * and via require() in Node for tests.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./links'), require('./theme'));
-  else root.PV = factory(root.PVLinks, root.PVTheme);
-})(typeof self !== 'undefined' ? self : this, function (Links, Theme) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./links'), require('./theme'), require('./writing'));
+  else root.PV = factory(root.PVLinks, root.PVTheme, root.PVWriting);
+})(typeof self !== 'undefined' ? self : this, function (Links, Theme, Writing) {
   'use strict';
 
   const SCHEMA_VERSION = 1;
@@ -14,7 +14,7 @@
   const DAY = 24 * 60 * 60 * 1000;
   const COLORS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'indigo', 'gray'];
   const THEMES = ['system', 'light', 'dark'];
-  const SORTS = ['updated', 'created', 'title', 'used'];
+  const SORTS = ['updated', 'created', 'title', 'used', 'rating'];
   const CLICK_FEELS = ['soft', 'crisp', 'deep', 'own'];
   const KEY_FEELS = { tight: 'Tight', full: 'Full', creamy: 'Creamy', office: 'Quiet Office', typewriter: 'Typewriter' };
   const VOICE_LANGUAGES = {
@@ -35,6 +35,8 @@
     sort: 'updated',
     linkPreviews: true, // read a page's title, description and icon when a link is saved
     intro: true, // play the opening animation
+    startHome: true, // open on the home screen
+    rules: [], // the user's own sorting rules, see normalizeRules
     introSound: true, // and its sound
     clickSounds: false,
     clickFeel: 'soft', // or one of CLICK_FEELS
@@ -122,11 +124,12 @@
     return d ? new Date(+d[1], d[2] - 1, +d[3]).toLocaleDateString([], { dateStyle: 'long' }) : v;
   }
 
-  /** Splits text into plain parts and blanks: [{ text }, { text, name, value }]. `value` is '' while empty. */
-  function splitBlanks(text, values) {
+  /** Splits text into plain parts and blanks: [{ text }, { text, name, value }]. `value` is '' while empty.
+   * When it's a piece of a longer text, `whole` is that text. */
+  function splitBlanks(text, values, whole) {
     const vals = values || {};
     const s = str(text);
-    const kinds = Object.fromEntries(extractBlanks(s).map((b) => [b.name, b.kind]));
+    const kinds = Object.fromEntries(extractBlanks(whole === undefined ? s : whole).map((b) => [b.name, b.kind]));
     const parts = [];
     let last = 0;
     for (const m of s.matchAll(new RegExp(VAR_SOURCE, 'g'))) {
@@ -173,6 +176,83 @@
       .replace(new RegExp(`^${COMMENT_SOURCE}[ \\t]*`, 'gm'), '')
       .replace(new RegExp(`[ \\t]?${COMMENT_SOURCE}`, 'g'), '');
     return out === s || s.endsWith('\n') ? out : out.replace(/\n$/, '');
+  }
+
+  const COMMENTS = new RegExp(COMMENT_SOURCE, 'g');
+
+  /** What gets copied: without private comments, and without the signs around ==highlights==. */
+  const plainText = (text) => Writing.stripHighlights(stripComments(text));
+
+  /** Where the headings and checklists are in a text. */
+  const outline = (text) => Writing.outline(str(text), COMMENTS);
+
+  /** The text as it's shown when the headings with these indexes are folded. */
+  const foldText = (text, folded, bodies) => Writing.fold(str(text), folded, bodies, COMMENTS);
+
+  /** The whole text again: { text, folded }, with the indexes of the folded headings. */
+  function unfoldText(shown, bodies) {
+    const { text, at } = Writing.unfold(shown, bodies);
+    return { text, folded: at.length ? outline(text).headings.filter((h) => at.includes(h.from)).map((h) => h.index) : [] };
+  }
+
+  /**
+   * The text cut into pieces for drawing: [{ text, kinds }], where kinds are any of
+   * 'aside', 'blank', 'marked', 'head', 'check', 'done' and 'fold'. `simple` leaves out blanks and comments.
+   */
+  function editorParts(text, simple) {
+    const ranges = [];
+    const add = (kind, from, to) => ranges.push({ kind, from, to });
+    if (!simple) {
+      let at = 0;
+      for (const c of splitComments(text)) {
+        if (c.comment) add('aside', at, at + c.text.length);
+        else {
+          let b = at;
+          for (const x of splitBlanks(c.text)) {
+            if (x.name) add('blank', b, b + x.text.length);
+            b += x.text.length;
+          }
+        }
+        at += c.text.length;
+      }
+    }
+    Writing.highlights(text, COMMENTS).forEach((h) => add('marked', h.from, h.to));
+    const { headings, checks } = outline(text);
+    headings.forEach((h) => add('head', h.from, h.from + h.level));
+    checks.forEach((c) => {
+      add('check', c.from, c.to);
+      if (c.done) add('done', c.to + 1, c.lineEnd);
+    });
+    for (const m of text.matchAll(Writing.FOLD)) add('fold', m.index, m.index + m[0].length);
+    if (!ranges.length) return [{ text, kinds: [] }];
+    const starts = new Map();
+    const stops = new Map();
+    const push = (map, at, r) => map.set(at, (map.get(at) || []).concat(r));
+    ranges.forEach((r) => {
+      if (r.to <= r.from) return;
+      push(starts, r.from, r);
+      push(stops, r.to, r);
+    });
+    const cuts = [...new Set([0, text.length, ...starts.keys(), ...stops.keys()])].sort((a, b) => a - b);
+    const on = new Set();
+    const parts = [];
+    for (let i = 0; i < cuts.length - 1; i++) {
+      (stops.get(cuts[i]) || []).forEach((r) => on.delete(r));
+      (starts.get(cuts[i]) || []).forEach((r) => on.add(r));
+      parts.push({ text: text.slice(cuts[i], cuts[i + 1]), kinds: [...on].map((r) => r.kind) });
+    }
+    return parts;
+  }
+
+  /** Cuts a text at its highlights: [{ text, marked }], without the == signs. */
+  function splitHighlights(text) {
+    const parts = [];
+    let last = 0;
+    for (const { from, to } of Writing.highlights(text)) {
+      parts.push({ text: text.slice(last, from), marked: false }, { text: text.slice(from + 2, to - 2), marked: true });
+      last = to;
+    }
+    return parts.concat({ text: text.slice(last), marked: false }).filter((p) => p.text);
   }
 
   /* ---------- tags ---------- */
@@ -223,8 +303,11 @@
       updatedAt: toTime(src.updatedAt, createdAt),
       useCount,
       lastUsedAt: toTime(src.lastUsedAt, null),
-      deletedAt: toTime(src.deletedAt, null)
+      deletedAt: toTime(src.deletedAt, null),
+      archivedAt: toTime(src.archivedAt, null)
     };
+    const folded = Array.isArray(src.folded) ? [...new Set(src.folded.filter((n) => Number.isInteger(n) && n >= 0))].slice(0, Writing.MOST_FOLDS) : [];
+    if (folded.length) item.folded = folded; // the headings whose sections are folded away
     // A link is a library item with an address; its `content` is the user's own note.
     const url = src.kind === 'link' ? Links.normalizeUrl(src.url) : null;
     if (url) {
@@ -232,6 +315,7 @@
       item.url = url;
       item.categoryId = null;
       item.description = str(src.description).slice(0, 600);
+      item.rating = Number.isInteger(src.rating) && src.rating > 0 ? Math.min(5, src.rating) : 0; // stars; 0 is none
       item.icon = isIcon(src.icon) ? src.icon : '';
       item.typeLocked = !!src.typeLocked && !!linkType(src.linkType);
       item.linkType = linkType(src.linkType) ? src.linkType : Links.classifyLink(item);
@@ -258,10 +342,7 @@
 
   /** `url` must come from Links.normalizeUrl. The title stays empty until the page or the user gives one. */
   function newLink(url, lib, fields, now) {
-    return newPrompt(
-      Object.assign({ kind: 'link', url, linkType: Links.classifyLink({ url }, lib ? lib.prompts : []) }, fields || {}),
-      now
-    );
+    return newPrompt(Object.assign({ kind: 'link', url, linkType: linkTypeFor(lib, { url, tags: fields && fields.tags }) }, fields || {}), now);
   }
 
   function findLink(lib, url) {
@@ -278,7 +359,7 @@
     // Repository pages have long, noisy titles; "owner/repo" from the address reads better.
     if (!link.title.trim() && !Links.isRepoUrl(link.url)) link.title = Links.pageTitle(pv.title, link.url);
     if (!link.typeLocked) {
-      link.linkType = Links.classifyLink({ url: link.url, title: pv.title, description: link.description }, lib.prompts);
+      link.linkType = linkTypeFor(lib, Object.assign({}, link, { title: pv.title || link.title }));
     }
   }
 
@@ -295,6 +376,51 @@
       name: str(src.name).trim().slice(0, 60) || 'Untitled',
       color: COLORS.includes(src.color) ? src.color : 'blue'
     };
+  }
+
+  /* ---------- the user's own sorting rules ---------- */
+
+  const RULE_KINDS = { tag: 'Tagged', words: 'Contains', site: 'From site' };
+
+  /** [{ by, value, to }]: things tagged / containing / from `value` go to 'cat:<id>' or 'link:<type>'. */
+  function normalizeRules(list) {
+    return (Array.isArray(list) ? list : [])
+      .filter((r) => r && typeof r === 'object' && Object.hasOwn(RULE_KINDS, r.by))
+      .slice(0, 100)
+      .map((r) => ({ by: r.by, value: str(r.value).slice(0, 120), to: /^(cat|link):./.test(r.to) ? r.to : '' }));
+  }
+
+  /** `value` may be several words with commas in between; one of them is enough. */
+  function ruleMatches(rule, item) {
+    const wanted = rule.value.split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
+    if (rule.by === 'tag') return wanted.some((w) => (item.tags || []).some((t) => t.toLowerCase() === normalizeTag(w)));
+    if (rule.by === 'site') {
+      const host = item.url ? Links.hostOf(item.url) : '';
+      return !!host && wanted.map((w) => Links.hostOf(Links.normalizeUrl(w) || '')).some((w) => w && (host === w || host.endsWith('.' + w)));
+    }
+    const text = [item.title, item.content, item.url, item.description].filter(Boolean).join('\n').toLowerCase();
+    return wanted.some((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text));
+  }
+
+  /** Where the first rule that fits sends an item: 'cat:…', 'link:…' or null. */
+  function ruleFor(lib, item) {
+    const rules = (lib && lib.settings && lib.settings.rules) || [];
+    const exists = (to) => (item.url ? to.startsWith('link:') && !!linkType(to.slice(5)) : to.startsWith('cat:') && lib.categories.some((c) => c.id === to.slice(4)));
+    const rule = rules.find((r) => exists(r.to) && ruleMatches(r, item));
+    return rule ? rule.to : null;
+  }
+
+  /** The type for a link: the user's rules first, then the built-in ones. */
+  function linkTypeFor(lib, info) {
+    const to = ruleFor(lib, info);
+    return to ? to.slice(5) : Links.classifyLink(info, lib ? lib.prompts : []);
+  }
+
+  /** Where the rules would move an item to, or null. What the user has filed themselves stays where it is. */
+  function sortedPlace(lib, p) {
+    if (p.deletedAt || p.archivedAt || (isLink(p) ? p.typeLocked : p.categoryId)) return null;
+    const to = ruleFor(lib, p);
+    return to && !(isLink(p) && p.linkType === to.slice(5)) ? to : null;
   }
 
   /* ---------- milestones ---------- */
@@ -335,6 +461,8 @@
       launchAtLogin: typeof src.launchAtLogin === 'boolean' ? src.launchAtLogin : DEFAULT_SETTINGS.launchAtLogin,
       sort: SORTS.includes(src.sort) ? src.sort : DEFAULT_SETTINGS.sort,
       linkPreviews: typeof src.linkPreviews === 'boolean' ? src.linkPreviews : DEFAULT_SETTINGS.linkPreviews,
+      startHome: src.startHome !== false,
+      rules: normalizeRules(src.rules),
       intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
       introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound,
       clickSounds: src.clickSounds === true,
@@ -454,6 +582,8 @@
           const tb = displayTitle(b).toLowerCase();
           return ta.localeCompare(tb) || b.updatedAt - a.updatedAt;
         };
+      case 'rating':
+        return (a, b) => (b.rating || 0) - (a.rating || 0) || b.updatedAt - a.updatedAt;
       case 'used':
         return (a, b) => b.useCount - a.useCount || (b.lastUsedAt || 0) - (a.lastUsedAt || 0) || b.updatedAt - a.updatedAt;
       case 'updated':
@@ -465,6 +595,8 @@
   function inView(p, view) {
     if (view === 'trash') return !!p.deletedAt;
     if (p.deletedAt) return false;
+    if (view === 'archive' || p.archivedAt) return view === 'archive' && !!p.archivedAt;
+    if (view === 'home') return false; // it has its own page, see homeSections
     if (!view || view === 'all') return !isLink(p);
     if (view === 'links') return isLink(p);
     if (view.startsWith('link:')) return isLink(p) && p.linkType === view.slice(5);
@@ -486,6 +618,7 @@
     let cmp;
     if (view === 'recent') cmp = (a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0);
     else if (view === 'trash') cmp = (a, b) => (b.deletedAt || 0) - (a.deletedAt || 0);
+    else if (view === 'archive') cmp = (a, b) => (b.archivedAt || 0) - (a.archivedAt || 0);
     else cmp = compareBy(o.sort);
 
     const scored = [];
@@ -496,18 +629,23 @@
       const score = matchScore(p, tokens, isLink(p) ? linkType(p.linkType).name : categoryName(lib, p.categoryId));
       if (score > 0) scored.push({ p, score });
     }
-    scored.sort((a, b) => (tokens.length ? b.score - a.score : 0) || cmp(a.p, b.p));
+    // What's archived can be found, but comes last.
+    scored.sort((a, b) => !!a.p.archivedAt - !!b.p.archivedAt || (tokens.length ? b.score - a.score : 0) || cmp(a.p, b.p));
     let list = scored.map((x) => x.p);
     if (view === 'recent') list = list.slice(0, 50);
     return list;
   }
 
   function countViews(lib) {
-    const counts = { all: 0, favorites: 0, recent: 0, uncategorized: 0, trash: 0, links: 0, cat: {}, tag: {}, link: {} };
+    const counts = { all: 0, favorites: 0, recent: 0, uncategorized: 0, trash: 0, archive: 0, links: 0, cat: {}, tag: {}, link: {} };
     lib.categories.forEach((c) => (counts.cat[c.id] = 0));
     for (const p of lib.prompts) {
       if (p.deletedAt) {
         counts.trash++;
+        continue;
+      }
+      if (p.archivedAt) {
+        counts.archive++;
         continue;
       }
       if (p.favorite) counts.favorites++;
@@ -525,11 +663,34 @@
     return counts;
   }
 
+  /** What the home screen shows. Nothing is in two places. */
+  function homeSections(lib, most = 6) {
+    const live = lib.prompts.filter((p) => !p.deletedAt && !p.archivedAt && !isEmptyPrompt(p));
+    const taken = new Set();
+    const take = (list, cmp) =>
+      list
+        .filter((p) => !taken.has(p.id))
+        .sort(cmp)
+        .slice(0, most)
+        .map((p) => (taken.add(p.id), p));
+    const used = live.filter((p) => !isLink(p) && p.lastUsedAt);
+    const recent = take(used, (a, b) => b.lastUsedAt - a.lastUsedAt);
+    const favorites = take(live.filter((p) => p.favorite), (a, b) => b.useCount - a.useCount || b.updatedAt - a.updatedAt);
+    return {
+      recent,
+      favorites,
+      fresh: recent.length < 3 ? take(live.filter((p) => !isLink(p)), compareBy('updated')) : [],
+      links: take(live.filter(isLink), compareBy('rating')),
+      prompts: live.filter((p) => !isLink(p)).length,
+      saved: live.filter(isLink).length
+    };
+  }
+
   /** All tags used by non-deleted prompts: [{ name, count }] sorted by name. */
   function allTags(lib) {
     const map = new Map();
     for (const p of lib.prompts) {
-      if (p.deletedAt) continue;
+      if (p.deletedAt || p.archivedAt) continue;
       for (const t of p.tags) {
         const k = t.toLowerCase();
         const e = map.get(k);
@@ -575,7 +736,7 @@
 
   /** A short title made from the prompt's own words, or ''. */
   function suggestTitle(text) {
-    const s = stripComments(text).replace(new RegExp(VAR_SOURCE, 'g'), (_, inner) => parseBlank(inner).name);
+    const s = plainText(text).replace(new RegExp(VAR_SOURCE, 'g'), (_, inner) => parseBlank(inner).name);
     const front = /^---\s*\n(?:[^\n]*\n)*?name:\s*([^\n]+)/.exec(s);
     if (front) return front[1].trim().replace(/^["']|["']$/g, '').slice(0, 60);
     const line = s
@@ -601,19 +762,22 @@
     const t = p.title.trim();
     if (t) return t;
     if (isLink(p)) return Links.titleFromUrl(p.url);
-    const l = firstLine(shortBlanks(stripComments(p.content)));
+    const l = firstLine(shortBlanks(plainText(p.content)));
     return l ? (l.length > 80 ? l.slice(0, 80) + '…' : l) : 'New Prompt';
   }
 
   function snippet(p) {
     if (isLink(p)) return (p.description || p.content).replace(/\s+/g, ' ').trim().slice(0, 140);
-    let body = stripComments(p.content);
+    let body = plainText(p.content);
     if (!p.title.trim()) {
       const lines = body.split('\n');
       const i = lines.findIndex((l) => l.trim());
       body = i >= 0 ? lines.slice(i + 1).join('\n') : '';
     }
-    const s = shortBlanks(body).replace(/\s+/g, ' ').trim();
+    const s = shortBlanks(body)
+      .replace(/^[ \t]*(?:#{1,6} |[-*+] \[[ xX]\] )/gm, '') // signs of headings and checklists
+      .replace(/\s+/g, ' ')
+      .trim();
     return s.length > 140 ? s.slice(0, 140) + '…' : s;
   }
 
@@ -654,7 +818,7 @@
   }
 
   function textStats(text) {
-    const s = stripComments(text);
+    const s = plainText(text);
     const words = (s.trim().match(/\S+/g) || []).length;
     return { chars: s.length, words, tokens: Math.ceil(s.length / 4) };
   }
@@ -811,6 +975,16 @@
     splitBlanks,
     splitComments,
     stripComments,
+    plainText,
+    outline,
+    foldText,
+    unfoldText,
+    editorParts,
+    splitHighlights,
+    RULE_KINDS,
+    linkTypeFor,
+    sortedPlace,
+    homeSections,
     suggestTitle,
     extractVariables,
     fillVariables,

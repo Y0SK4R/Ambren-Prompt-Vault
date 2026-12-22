@@ -8,12 +8,14 @@
   const T = window.__TAURI__;
   if (!T) return;
   const invoke = T.core.invoke;
-  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress'];
+  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own'];
 
   const win = {
     minimize: () => invoke('win_minimize'),
     toggleMaximize: () => invoke('win_toggle_maximize'),
-    close: () => invoke('win_close')
+    close: () => invoke('win_close'),
+    show: () => invoke('win_show'),
+    keepOnTop: (on) => invoke('win_keep_on_top', { on })
   };
 
   window.PVApi = {
@@ -47,6 +49,11 @@
       delete: () => invoke('voice_delete'),
       prepare: () => invoke('voice_prepare'),
       transcribe: (sound, language) => invoke('voice_transcribe', sound, { headers: { 'x-language': language } })
+    },
+    // Prompts in windows of their own. Messages have a `to`: 'main' or the prompt's id.
+    own: {
+      open: (id, title) => invoke('own_open', { id, title }),
+      post: (message) => invoke('own_post', { message })
     },
     openDataFolder: () => invoke('data_open_folder'),
     window: win,

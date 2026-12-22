@@ -1,5 +1,5 @@
 # Tests the app and builds the Windows installer and portable .exe.
-# Every push: the files are attached to the run (Actions → the run → Artifacts).
+# Every push: the files are attached to the run (Actions → the run → Artifacts). [skip ci] in the message skips it.
 # To release: attach the files of the finished run on main to a new release. Publishing it starts no second run.
 name: Windows build
 

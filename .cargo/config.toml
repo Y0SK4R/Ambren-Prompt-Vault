@@ -1,4 +1,4 @@
-# The speech engine (whisper.cpp, C++) is built by CMake; whisper-rs passes these on to it.
+# Settings for building the app. The speech engine (whisper.cpp, C++) is built by CMake; whisper-rs passes these on to it.
 [env]
 # For any 64-bit PC with AVX2, not just for the computer it's built on. voice.rs checks for AVX2 before using it.
 GGML_NATIVE = "OFF"

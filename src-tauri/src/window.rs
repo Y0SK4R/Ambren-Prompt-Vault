@@ -1,4 +1,4 @@
-//! The main window: where it opens, when it's shown, and what it looks like.
+//! The windows: the main one (where it opens and when it's shown), and prompts in windows of their own.
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -10,7 +10,9 @@ use std::{
     },
 };
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
+
+pub const MAIN: &str = "main";
 
 pub const MIN: (f64, f64) = (820.0, 520.0);
 
@@ -53,23 +55,58 @@ fn displays(app: &AppHandle) -> Vec<Area> {
         .collect()
 }
 
+/// What all windows have in common.
+fn window<'a>(app: &'a AppHandle, label: &str, page: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+        .visible(false) // until the page is drawn
+        .decorations(false)
+        .transparent(true)
+        .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || cfg!(debug_assertions))
+}
+
+/// Window labels may only have a few kinds of characters; the ids of imported prompts can be anything.
+fn own_label(id: &str) -> String {
+    id.bytes().fold("own-".to_string(), |label, b| format!("{label}{b:02x}"))
+}
+
+/// Opens a prompt in a window of its own, or brings that window back. The page reads its id from `PV_OWN`.
+pub fn open_own(app: &AppHandle, id: &str, title: &str, theme: Option<Theme>) -> tauri::Result<()> {
+    let label = own_label(id);
+    if let Some(win) = app.get_webview_window(&label) {
+        reveal(&win);
+        return Ok(());
+    }
+    window(app, &label, "renderer/own.html")
+        .title(title)
+        .theme(theme)
+        .inner_size(460.0, 560.0)
+        .min_inner_size(320.0, 260.0)
+        .initialization_script(format!("window.PV_OWN = {};", serde_json::to_string(id)?))
+        .build()?;
+    Ok(())
+}
+
+pub fn reveal(win: &WebviewWindow) {
+    if win.is_minimized().unwrap_or(false) {
+        let _ = win.unminimize();
+    }
+    let _ = win.show();
+    let _ = win.set_focus();
+}
+
 pub fn create(app: &AppHandle, state_file: &Path) -> tauri::Result<WebviewWindow> {
     let saved = load(state_file, &displays(app));
     app.manage(WindowState { bounds: Mutex::new(saved), shown: AtomicBool::new(false) });
 
-    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("renderer/index.html".into()))
+    let mut builder = window(app, MAIN, "renderer/index.html")
         .title("Prompt Vault")
         .min_inner_size(MIN.0, MIN.1)
-        .visible(false)
-        .decorations(false)
-        .transparent(true)
         .disable_drag_drop_handler() // the page does its own dragging
         // Voice typing. Windows' own privacy setting for microphones still applies.
         .on_permission_request(|_, kind| match kind {
             PermissionKind::Microphone => PermissionResponse::Allow,
             _ => PermissionResponse::Default,
-        })
-        .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || cfg!(debug_assertions));
+        });
     builder = match saved {
         Some(b) => builder.inner_size(b.width, b.height).position(b.x, b.y),
         None => builder.inner_size(1180.0, 760.0).center(),
@@ -79,18 +116,14 @@ pub fn create(app: &AppHandle, state_file: &Path) -> tauri::Result<WebviewWindow
 }
 
 pub fn show(app: &AppHandle) {
-    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(win) = app.get_webview_window(MAIN) else { return };
     let state = app.state::<WindowState>();
     let first = !state.shown.swap(true, Ordering::SeqCst);
     let maximize = first && state.bounds.lock().unwrap().is_some_and(|b| b.maximized);
     if maximize {
         let _ = win.maximize();
     }
-    if win.is_minimized().unwrap_or(false) {
-        let _ = win.unminimize();
-    }
-    let _ = win.show();
-    let _ = win.set_focus();
+    reveal(&win);
 }
 
 /// Is the window the one being used right now? On Windows `is_focused` is false while the page
@@ -122,7 +155,7 @@ pub fn remember(win: &tauri::Window) {
 }
 
 pub fn save(app: &AppHandle, file: &Path) {
-    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(win) = app.get_webview_window(MAIN) else { return };
     if !was_shown(app) {
         return;
     }
@@ -154,6 +187,12 @@ mod tests {
     fn reads_the_format_of_earlier_versions() {
         let b = saved("old", r#"{"x":100,"y":50,"width":1300,"height":800,"maximized":true}"#).unwrap();
         assert_eq!(b, Bounds { x: 100.0, y: 50.0, width: 1300.0, height: 800.0, maximized: true });
+    }
+
+    #[test]
+    fn any_id_makes_a_valid_label() {
+        assert_eq!(own_label("a-é"), "own-612dc3a9");
+        assert_ne!(own_label("a"), own_label("A"));
     }
 
     #[test]

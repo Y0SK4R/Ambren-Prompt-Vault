@@ -75,7 +75,7 @@ async function start(...args) {
   });
   page.setDefaultTimeout(10000);
   await page.emulateMedia({ colorScheme: null }); // Playwright pretends every page is light otherwise
-  await page.waitForSelector('.row', { state: 'attached' });
+  await page.waitForSelector('html[data-ready]', { state: 'attached' });
   return { app, page };
 }
 
@@ -92,6 +92,9 @@ async function main() {
   let { page } = run;
   await until('the window', () => windowVisible());
   await page.waitForSelector('#intro', { state: 'detached' });
+  await page.locator('#home h1', { hasText: 'Good' }).waitFor();
+  await page.screenshot({ path: path.join(shots, 'home.png') });
+  await page.click('[data-place=all]');
   assert.equal(await page.locator('.row').count(), 5);
   assert.equal(await page.evaluate(() => document.fonts.check('13px "Inter Variable"')), true);
   await page.screenshot({ path: path.join(shots, 'prompts.png') });
@@ -165,6 +168,43 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'quick-look.png') });
   await page.keyboard.press('Space');
   await page.waitForSelector('.peek', { state: 'detached' });
+
+  /* a section folds and a box is ticked, and it's all still copied; the marker isn't */
+  await page.fill('#content-input', '# Rules\nBe ==kind==\n# Steps\n- [ ] read');
+  await page.click('.fold >> nth=0');
+  assert.ok(!(await page.inputValue('#content-input')).includes('kind'));
+  await page.click('.box');
+  await page.keyboard.press('Control+Enter');
+  await until('the copy of a folded prompt', () => powershell('Get-Clipboard -Raw').replace(/\r/g, '') === '# Rules\nBe kind\n# Steps\n- [x] read');
+
+  /* a prompt in its own window */
+  await page.keyboard.press('Control+o');
+  const ownShown = () =>
+    powershell("Get-Process | Where-Object { $_.MainWindowTitle -eq 'Windows prompt' } | Measure-Object | Select-Object -ExpandProperty Count") !== '0' ||
+    page.context().pages().some((x) => x.url().includes('own.html'));
+  await until('the own window', ownShown);
+  const own = await until('its page', () => page.context().pages().find((x) => x.url().includes('own.html')), 5000).catch(() => null);
+  if (own) {
+    await own.waitForSelector('html[data-ready]', { state: 'attached' });
+    assert.equal(await own.inputValue('#title-input'), 'Windows prompt');
+    await own.fill('#content-input', 'written in its own window');
+    await until('the text in the main window', async () => (await page.inputValue('#content-input')) === 'written in its own window');
+    await own.screenshot({ path: path.join(shots, 'own-window.png') });
+    photographScreen('own-window-desktop.png');
+    await own.click('[data-own=pin]');
+    own.click('[data-own=close]').catch(() => {});
+    await until('the own window to close', () => own.isClosed());
+    assert.ok(windowVisible(), 'the main window should still be there');
+  } else console.log('::warning::The own window opened, but its page could not be looked at.');
+
+  /* archive, and back */
+  await page.locator('.row', { hasText: 'Windows prompt' }).click();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Control+Shift+a');
+  await until('the archive', () => library().prompts.find((x) => x.title === 'Windows prompt').archivedAt);
+  await page.keyboard.press('Control+z');
+  await until('it to come back', () => !library().prompts.find((x) => x.title === 'Windows prompt').archivedAt);
+  await page.locator('.row', { hasText: 'Windows prompt' }).click();
 
   /* spell check: Windows draws the red lines, so this counts red pixels. Only reported, since it depends on the PC's languages. */
   await page.click('#content-input');

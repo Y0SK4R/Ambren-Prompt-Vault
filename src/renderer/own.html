@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" class="own">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prompt Vault</title>
+    <link rel="stylesheet" href="fonts/inter.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main id="detail">
+      <div class="toolbar drag detail-toolbar">
+        <div class="traffic no-drag">
+          <button class="tl tl-close" data-own="close" title="Close (Ctrl+W)" aria-label="Close"></button>
+          <button class="tl tl-min" data-own="minimize" title="Minimize" aria-label="Minimize"></button>
+          <button class="tl tl-max" data-own="toggleMaximize" title="Maximize" aria-label="Maximize"></button>
+        </div>
+        <span class="own-category" id="category"></span>
+        <div class="spacer"></div>
+        <button class="icon-btn" data-own="highlight" title="Highlight the chosen words (Ctrl+Shift+H)" aria-label="Highlight"></button>
+        <button class="icon-btn" data-own="checklist" title="Checklist (Ctrl+Shift+L)" aria-label="Checklist"></button>
+        <button class="icon-btn" data-own="pin" aria-pressed="false" title="Keep on top of other windows" aria-label="Keep on top"></button>
+      </div>
+      <div class="detail-scroll"><div class="detail-body">
+        <input class="title-input" id="title-input" placeholder="Title" aria-label="Title" />
+        <div class="editor"><div class="mirror" aria-hidden="true"></div><textarea class="content-input" id="content-input" aria-label="Prompt" spellcheck="true" placeholder="Write your prompt here…"></textarea></div>
+      </div></div>
+      <div id="own-bar">
+        <div id="blanks"></div>
+        <button class="btn btn-primary" data-own="copy" title="Copy (Ctrl+Enter)"></button>
+      </div>
+    </main>
+    <div id="live" role="status" aria-live="polite"></div>
+
+    <script src="../shared/links.js"></script>
+    <script src="../shared/theme.js"></script>
+    <script src="../shared/writing.js"></script>
+    <script src="../shared/lib.js"></script>
+    <script src="api.js"></script>
+    <script src="icons.js"></script>
+    <script src="editor.js"></script>
+    <script src="own.js"></script>
+  </body>
+</html>
