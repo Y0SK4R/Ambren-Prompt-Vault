@@ -4,7 +4,8 @@
 param([Parameter(Mandatory)] [string] $Setup)
 $ErrorActionPreference = 'Stop'
 
-function Check($ok, $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
+$failed = [Collections.Generic.List[string]]::new() # goes on after a failure, so that one run shows them all
+function Check($ok, $what) { if ($ok) { Write-Host "ok: $what" } else { Write-Host "::error::FAILED: $what"; $failed.Add($what) } }
 # The first start on a new computer can take a while, so this looks again until it's true.
 function Await([scriptblock] $test, $what, $seconds = 45) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -13,6 +14,9 @@ function Await([scriptblock] $test, $what, $seconds = 45) {
 }
 function Running { @(Get-Process 'Prompt Vault' -ErrorAction SilentlyContinue) }
 function AtLogin { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'com.promptvault.app' }
+# Looks for the app's own window: it also has helper windows that nobody sees but Windows calls visible.
+Add-Type -Namespace W -Name V -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
+function Shown { [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, 'Prompt Vault')) }
 function Installed { @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'Prompt Vault*' }) }
 
 $old = "$env:RUNNER_TEMP\old-setup.exe"
@@ -64,6 +68,7 @@ Start-Process $last '/S' -Wait
 Check ((Get-Item $new).VersionInfo.ProductVersion -like "$latest*") "the latest release, $latest, is installed"
 Start-Process $new
 Await { @(Running).Count -eq 1 } "$latest is running"
+Await { Shown } 'with its window'
 Start-Sleep 5
 # Not -Wait: that also waits for the app it opens.
 $before = Get-Date
@@ -73,7 +78,7 @@ $version = (Get-Item $Setup).VersionInfo.ProductVersion
 Check ((Get-Item $new).VersionInfo.ProductVersion -eq $version) "it is now $version"
 Await { $r = @(Running); $r.Count -eq 1 -and $r[0].StartTime -gt $before } 'the app is back after a silent update'
 Start-Sleep 8
-Check (@(Running)[0].MainWindowHandle -eq 0) 'without showing its window'
+Check (-not (Shown)) 'without showing its window'
 Check (@(Installed).Count -eq 1) 'still one entry in Installed Apps'
 Check ((Get-Content "$data\library.json" -Raw) -match 'Keep me') 'the library is still there after the update'
 Check ((AtLogin) -eq "`"$new`" --hidden") 'it still opens at login'
@@ -85,3 +90,4 @@ Check ($size -lt 25) 'it is small'
 Start-Process "$env:LOCALAPPDATA\Prompt Vault\uninstall.exe" '/S' -Wait
 Await { -not (Test-Path $new) } 'it uninstalls'
 Check (Test-Path "$data\library.json") 'uninstalling keeps the library'
+if ($failed.Count) { throw "FAILED: $($failed -join '; ')" }
