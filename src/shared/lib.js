@@ -4,9 +4,9 @@
  * and via require() in Node for tests.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./links'));
-  else root.PV = factory(root.PVLinks);
-})(typeof self !== 'undefined' ? self : this, function (Links) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./links'), require('./theme'));
+  else root.PV = factory(root.PVLinks, root.PVTheme);
+})(typeof self !== 'undefined' ? self : this, function (Links, Theme) {
   'use strict';
 
   const SCHEMA_VERSION = 1;
@@ -17,7 +17,9 @@
   const SORTS = ['updated', 'created', 'title', 'used'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
   const DEFAULT_SETTINGS = Object.freeze({
-    theme: 'system',
+    theme: 'system', // light, dark, or what Windows uses
+    palette: 'classic', // one of the themes in theme.js, or 'custom'
+    custom: Theme.DEFAULT_CUSTOM,
     hotkey: DEFAULT_HOTKEY,
     closeToTray: true,
     launchAtLogin: false,
@@ -203,6 +205,8 @@
     const src = s && typeof s === 'object' ? s : {};
     return {
       theme: THEMES.includes(src.theme) ? src.theme : DEFAULT_SETTINGS.theme,
+      palette: Theme.isPalette(src.palette) ? src.palette : DEFAULT_SETTINGS.palette,
+      custom: Theme.normalizeCustom(src.custom),
       hotkey: typeof src.hotkey === 'string' ? src.hotkey : DEFAULT_SETTINGS.hotkey,
       closeToTray: typeof src.closeToTray === 'boolean' ? src.closeToTray : DEFAULT_SETTINGS.closeToTray,
       launchAtLogin: typeof src.launchAtLogin === 'boolean' ? src.launchAtLogin : DEFAULT_SETTINGS.launchAtLogin,
@@ -568,7 +572,7 @@
           '• Click Copy (or press Ctrl+Enter) to put a prompt on your clipboard, then paste it into ChatGPT, Claude, Gemini or any chatbot.\n' +
           '• Write {{blanks}} like {{this}} and Prompt Vault asks you to fill them in each time you copy.\n' +
           '• Press Ctrl+Shift+Space from anywhere in Windows to open Prompt Vault instantly.\n' +
-          '• Drag prompts onto a category in the sidebar to file them. Right-click for more options.\n\n' +
+          '• Drag prompts down to the dock to file them. Right-click for more options.\n\n' +
           'You can delete this prompt whenever you like.'
       },
       {

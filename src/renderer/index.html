@@ -9,7 +9,7 @@
   </head>
   <body>
     <div id="app">
-      <aside id="sidebar">
+      <section id="list-pane">
         <div class="titlebar drag">
           <div class="traffic no-drag">
             <button class="tl tl-close" data-win="close" title="Close" aria-label="Close"></button>
@@ -17,37 +17,58 @@
             <button class="tl tl-max" data-win="maximize" title="Maximize" aria-label="Maximize"></button>
           </div>
         </div>
-        <nav id="sidebar-content" class="scroll" aria-label="Library"></nav>
-        <div class="sidebar-footer">
-          <button id="new-category-btn" class="footer-btn" title="New Category"></button>
-          <button id="settings-btn" class="icon-btn" title="Settings (Ctrl+,)" aria-label="Settings"></button>
+        <div id="list-header">
+          <h1></h1>
+          <span class="sub"></span>
+          <button id="sort-btn" class="icon-btn" title="Sort" aria-label="Sort"></button>
+          <button id="library-btn" class="icon-btn" data-action="library" title="More" aria-label="Tags, Recently Deleted, Settings and more"></button>
         </div>
-      </aside>
-
-      <section id="list-pane">
-        <div class="toolbar drag">
-          <label class="search no-drag">
-            <span class="search-icon"></span>
-            <input id="search" type="text" placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search prompts" />
-            <button id="search-clear" class="search-clear" title="Clear search" aria-label="Clear search" hidden></button>
-          </label>
-          <button id="sort-btn" class="icon-btn no-drag" title="Sort" aria-label="Sort"></button>
-          <button id="new-btn" class="icon-btn no-drag" title="New Prompt (Ctrl+N)" aria-label="New prompt"></button>
-        </div>
-        <div id="list-header"></div>
-        <div id="list" class="scroll" tabindex="0" role="listbox" aria-label="Prompts"></div>
+        <nav id="chips" aria-label="Categories"></nav>
+        <div id="list" class="scroll" tabindex="0" role="listbox" aria-label="Prompts"><div id="highlight" role="presentation"></div></div>
       </section>
 
       <main id="detail"></main>
     </div>
+    <div id="dock-wrap">
+      <div id="dock" role="toolbar" aria-label="Dock">
+        <div class="pane" data-pane="places">
+          <i class="dock-thumb"></i>
+          <button class="dock-btn" data-place="all" title="Prompts (Ctrl+1)" aria-label="Prompts"></button>
+          <button class="dock-btn" data-place="links" title="Links (Ctrl+2)" aria-label="Links"></button>
+          <button class="dock-btn" data-place="favorites" title="Favorites (Ctrl+3)" aria-label="Favorites"></button>
+          <button class="dock-btn" data-place="recent" title="Recently Used (Ctrl+4)" aria-label="Recently Used"></button>
+          <i class="dock-sep"></i>
+          <button class="dock-btn" data-action="dock-new" title="New" aria-label="New"></button>
+          <button class="dock-btn" data-action="search" title="Search (Ctrl+F)" aria-label="Search"></button>
+          <i class="dock-sep"></i>
+          <button class="dock-main" data-action="main"></button>
+        </div>
+        <div class="pane" data-pane="search">
+          <label class="dock-field">
+            <span class="search-icon"></span>
+            <input id="search" type="text" placeholder="Search prompts and links" spellcheck="false" autocomplete="off" aria-label="Search prompts and links" />
+            <small id="search-count"></small>
+          </label>
+          <button class="dock-main" data-action="main"></button>
+          <button class="dock-btn round" data-action="close-search" title="Close (Esc)" aria-label="Close search"></button>
+        </div>
+        <div class="pane" data-pane="fill"></div>
+        <div class="pane" data-pane="drop"></div>
+        <div class="pane" data-pane="note"></div>
+      </div>
+    </div>
+    <div id="live" role="status" aria-live="polite"></div>
     <div id="overlay-root"></div>
     <div id="intro" aria-hidden="true"></div>
 
     <script src="../shared/links.js"></script>
+    <script src="../shared/theme.js"></script>
     <script src="../shared/lib.js"></script>
     <script src="../shared/page.js"></script>
     <script src="api.js"></script>
     <script src="icons.js"></script>
+    <script src="motion.js"></script>
+    <script src="dock.js"></script>
     <script src="intro.js"></script>
     <script src="app.js"></script>
   </body>

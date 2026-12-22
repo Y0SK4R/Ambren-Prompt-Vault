@@ -81,10 +81,10 @@
 
   function reveal() {
     root.classList.add('leaving');
-    fly('.traffic, #sidebar-content .side-item, #sidebar-content .side-heading, .sidebar-footer', { x: -56, step: 20 });
-    fly('#list-pane .toolbar, #list-header', { y: -28, start: 90, step: 50 });
-    fly('#list > *', { y: 60, start: 150, step: 45, max: 10 });
-    fly('#detail > .toolbar, #detail .detail-body > *, #detail > .detail-empty', { x: 56, start: 170, step: 45 });
+    fly('.traffic, #list-header, #chips', { x: -56, step: 60 });
+    fly('#list > .row, #list > .list-empty', { y: 60, start: 120, step: 45, max: 10 });
+    fly('#detail > .toolbar, #detail .detail-body > *, #detail > .detail-empty', { x: 56, start: 150, step: 45 });
+    fly('#dock-wrap', { y: 110, start: 380 });
   }
 
   function play() {

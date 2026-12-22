@@ -6,36 +6,40 @@
   const Links = window.PVLinks;
   const I = window.ICONS;
   const Intro = window.PVIntro;
+  const Theme = window.PVTheme;
+  const { spring, calm } = window.PVMotion;
   const api = window.PVApi || createBrowserMock();
 
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
   const els = {
-    sidebar: $('#sidebar-content'),
     list: $('#list'),
+    highlight: $('#highlight'),
     listHeader: $('#list-header'),
+    chips: $('#chips'),
     detail: $('#detail'),
     search: $('#search'),
-    searchClear: $('#search-clear'),
+    searchCount: $('#search-count'),
     sortBtn: $('#sort-btn'),
-    newBtn: $('#new-btn'),
-    settingsBtn: $('#settings-btn'),
-    newCategoryBtn: $('#new-category-btn'),
+    libraryBtn: $('#library-btn'),
     overlay: $('#overlay-root')
   };
+
+  const dock = window.PVDock.create({ wrap: $('#dock-wrap'), layer: els.overlay, onPlace: (view) => goTo(view) });
 
   const state = {
     lib: null,
     view: 'all',
     query: '',
+    searching: false, // the dock is the search box
+    fill: null, // blanks being filled in the dock
     selectedId: null,
     info: {},
     hotkeyOk: true,
     varValues: new Map(),
     menu: null,
     sheet: null,
-    dragId: null,
     reading: new Set(), // ids of links whose pages are being read
     lastClosedAnchor: null,
     lastClosedAt: 0
@@ -95,12 +99,14 @@
     return findPrompt(state.selectedId);
   }
 
+  /** Searching looks everywhere, except that Recently Deleted keeps to itself. */
   function visible() {
-    return PV.getVisiblePrompts(state.lib, { view: state.view, query: state.query, sort: settings().sort });
+    const view = state.query.trim() && state.view !== 'trash' ? 'all' : state.view;
+    return PV.getVisiblePrompts(state.lib, { view, query: state.query, sort: settings().sort });
   }
 
   function viewTitle(view) {
-    if (view === 'all') return 'All Prompts';
+    if (view === 'all') return 'Prompts';
     if (view === 'favorites') return 'Favorites';
     if (view === 'recent') return 'Recently Used';
     if (view === 'uncategorized') return 'Uncategorized';
@@ -172,11 +178,12 @@
   /** Changes the selection; throws away the previously selected prompt if it was left empty. */
   function changeSelection(id) {
     const prev = selected();
+    if (state.fill && state.fill.id !== id) state.fill.finish(null);
     state.selectedId = id;
     if (prev && prev.id !== id && !prev.deletedAt && PV.isEmptyPrompt(prev)) {
       state.lib.prompts = state.lib.prompts.filter((p) => p !== prev);
       scheduleSave();
-      renderSidebar();
+      renderNav();
       return true;
     }
     return false;
@@ -193,14 +200,8 @@
 
   function select(id) {
     if (id === state.selectedId) return;
-    // Update the existing rows in place (re-rendering would break dragging and double-clicks).
     if (changeSelection(id)) renderList();
-    else
-      $$('.row', els.list).forEach((r) => {
-        const on = r.dataset.id === id;
-        r.classList.toggle('selected', on);
-        r.setAttribute('aria-selected', String(on));
-      });
+    else moveHighlight();
     renderDetail();
   }
 
@@ -210,8 +211,14 @@
     let i = list.findIndex((p) => p.id === state.selectedId);
     i = i === -1 ? 0 : Math.min(list.length - 1, Math.max(0, i + delta));
     select(list[i].id);
-    const row = els.list.querySelector(`.row[data-id="${CSS.escape(list[i].id)}"]`);
-    if (row) row.scrollIntoView({ block: 'nearest' });
+    showSelected();
+  }
+
+  /** Scrolls the selected row into view, clear of the dock. */
+  function showSelected() {
+    if (!rows.has(state.selectedId)) renderList(true);
+    const row = rows.get(state.selectedId);
+    if (row && row.el.isConnected) row.el.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
   }
 
   function setView(view) {
@@ -220,6 +227,14 @@
     ensureSelection();
     renderAll();
     els.list.scrollTop = 0;
+    const chip = $('#chips [aria-pressed="true"]');
+    if (chip) chip.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+  }
+
+  /** A place in the dock. */
+  function goTo(view) {
+    if (state.searching) endSearch(false);
+    setView(view);
   }
 
   /* ============================================================
@@ -227,63 +242,53 @@
      ============================================================ */
 
   function renderAll() {
-    renderSidebar();
+    renderNav();
     renderList();
     renderDetail();
   }
 
-  function sideItem(view, iconHtml, label, count, extra) {
-    const o = extra || {};
-    return `<button class="side-item${state.view === view ? ' selected' : ''}" data-view="${esc(view)}"${
-      o.drop ? ` data-drop="${esc(view)}"` : ''
-    }${o.ctx ? ` data-ctx="${o.ctx}" data-ctx-id="${esc(o.ctxId)}"` : ''} title="${esc(label)}">${iconHtml}<span class="label">${esc(
-      label
-    )}</span><span class="count">${count ? count.toLocaleString() : ''}</span></button>`;
+  function chipHtml(view, label, color, drop) {
+    const on = state.view === view;
+    const ctx = view.startsWith('cat:') ? ` data-ctx-id="${esc(view.slice(4))}"` : '';
+    return `<button class="chip-btn" data-view="${esc(view)}" aria-pressed="${on}"${drop ? ` data-drop="${esc(view)}"` : ''}${ctx}><span class="dot c-${color}"></span>${esc(label)}</button>`;
   }
 
-  function renderSidebar() {
+  /** The categories (or link types) above the list, and where the dock's highlight is. */
+  function renderNav() {
     const lib = state.lib;
-    const c = PV.countViews(lib);
-    const tags = PV.allTags(lib);
-
-    let html = '<div class="side-section">';
-    html += sideItem('all', I.list, 'All Prompts', c.all);
-    html += sideItem('favorites', I.star, 'Favorites', c.favorites, { drop: true });
-    html += sideItem('recent', I.clock, 'Recently Used', c.recent);
-    html += sideItem('uncategorized', I.tray, 'Uncategorized', c.uncategorized, { drop: true });
-    html += '</div>';
-
-    html += '<div class="side-section side-links">';
-    html += sideItem('links', I.link, 'Links', c.links);
-    PV.usedLinkTypes(lib).forEach((t) => {
-      html += sideItem(`link:${t.id}`, `<span class="dot c-${t.color}"></span>`, t.name, t.count, { drop: true });
-    });
-    html += '</div>';
-
-    html += `<div class="side-section"><div class="side-heading"><span>Categories</span><button data-action="new-category" title="New Category" aria-label="New category">${I.plus}</button></div>`;
-    if (!lib.categories.length) html += '<div class="side-empty">No categories yet</div>';
-    lib.categories.forEach((cat) => {
-      html += sideItem(`cat:${cat.id}`, `<span class="dot c-${cat.color}"></span>`, cat.name, c.cat[cat.id], {
-        drop: true,
-        ctx: 'category',
-        ctxId: cat.id
-      });
-    });
-    html += '</div>';
-
-    if (tags.length) {
-      html += '<div class="side-section"><div class="side-heading"><span>Tags</span></div>';
-      tags.forEach((t) => {
-        html += sideItem(`tag:${t.name}`, '<span class="hash">#</span>', t.name, t.count, { drop: true, ctx: 'tag', ctxId: t.name });
-      });
-      html += '</div>';
+    const v = state.view;
+    let html = '';
+    if (state.searching && state.query.trim()) html = '';
+    else if (isLinkView(v)) html = PV.usedLinkTypes(lib).map((t) => chipHtml(`link:${t.id}`, t.name, t.color, true)).join('');
+    else if (v === 'all' || v === 'uncategorized' || v.startsWith('cat:')) {
+      html = lib.categories.map((c) => chipHtml(`cat:${c.id}`, c.name, c.color, true)).join('');
+      if (v === 'uncategorized' || (lib.categories.length && PV.countViews(lib).uncategorized)) html += chipHtml('uncategorized', 'Uncategorized', 'gray', true);
+      html += `<button class="chip-btn add" data-action="new-category" title="New Category" aria-label="New category">${I.plus}</button>`;
     }
+    if (els.chips.innerHTML !== html) els.chips.innerHTML = html;
+    els.chips.hidden = !html;
+    dock.setPlace(isLinkView(v) ? 'links' : v === 'uncategorized' || v.startsWith('cat:') ? 'all' : v);
+  }
 
-    html += '<div class="side-section">';
-    html += sideItem('trash', I.trash, 'Recently Deleted', c.trash, { drop: true });
-    html += '</div>';
-
-    els.sidebar.innerHTML = html;
+  /** The big button in the dock: what you most likely want to do with the selected item. */
+  function renderMain() {
+    const p = selected();
+    const [icon, label, title] = !p
+      ? [I.copy, 'Copy', '']
+      : p.deletedAt
+        ? [I.restore, 'Restore', 'Restore']
+        : PV.isLink(p)
+          ? [I.openOut, 'Open', 'Open in your browser (Ctrl+O)']
+          : [I.copy, 'Copy', 'Copy prompt (Ctrl+Enter)'];
+    $$('#dock [data-action="main"]').forEach((b) => {
+      if (b.dataset.label !== label) {
+        b.dataset.label = label;
+        b.innerHTML = `${icon}<span>${label}</span>`;
+      }
+      b.title = title;
+      b.disabled = !p;
+    });
+    if (dock.mode === 'places' || dock.mode === 'search') dock.fit();
   }
 
   function dateFor(p) {
@@ -302,42 +307,36 @@
   }
 
   function linkRowHtml(p) {
-    const sel = p.id === state.selectedId;
     const t = PV.linkType(p.linkType);
     const meta = [];
     if (state.view !== `link:${t.id}`) meta.push(`<span class="cat"><span class="dot c-${t.color}"></span>${esc(t.name)}</span>`);
     if (p.tags.length) meta.push(`<span class="tg">${p.tags.map((x) => '#' + esc(x)).join('  ')}</span>`);
-    return `<div class="row link-row${sel ? ' selected' : ''}" data-id="${esc(p.id)}" draggable="true" role="option" aria-selected="${sel}">
-      ${linkIconHtml(p)}<div class="link-row-text">
+    return `${linkIconHtml(p)}<div class="link-row-text">
       <div class="row-title">${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}<span class="t">${esc(PV.displayTitle(p))}</span></div>
       <div class="row-sub"><span class="date">${esc(Links.hostOf(p.url))}</span><span class="snip">${esc(PV.snippet(p))}</span></div>
-      ${meta.length ? `<div class="row-meta">${meta.join('')}</div>` : ''}</div>
-    </div>`;
+      ${meta.length ? `<div class="row-meta">${meta.join('')}</div>` : ''}</div>`;
   }
 
   function rowHtml(p) {
     if (PV.isLink(p)) return linkRowHtml(p);
-    const sel = p.id === state.selectedId;
     const cat = findCategory(p.categoryId);
     const showCat = cat && state.view !== `cat:${cat.id}`;
     const meta = [];
     if (showCat) meta.push(`<span class="cat"><span class="dot c-${cat.color}"></span>${esc(cat.name)}</span>`);
     if (p.tags.length) meta.push(`<span class="tg">${p.tags.map((t) => '#' + esc(t)).join('  ')}</span>`);
-    return `<div class="row${sel ? ' selected' : ''}" data-id="${esc(p.id)}" draggable="true" role="option" aria-selected="${sel}">
-      <div class="row-title">${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}<span class="t">${esc(PV.displayTitle(p))}</span></div>
+    return `<div class="row-title">${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}<span class="t">${esc(PV.displayTitle(p))}</span></div>
       <div class="row-sub"><span class="date">${esc(PV.formatDate(dateFor(p)))}</span><span class="snip">${esc(
         PV.snippet(p) || 'No additional text'
       )}</span></div>
-      ${meta.length ? `<div class="row-meta">${meta.join('')}</div>` : ''}
-    </div>`;
+      ${meta.length ? `<div class="row-meta">${meta.join('')}</div>` : ''}`;
   }
 
   function emptyListHtml() {
     let title = 'No Prompts';
     let text = 'Press <kbd>Ctrl</kbd> <kbd>N</kbd> to write one.';
-    if (state.query) {
+    if (state.query.trim()) {
       title = 'No Results';
-      text = `Nothing matches “${esc(state.query)}”.`;
+      text = `Nothing matches “${esc(state.query.trim())}”.`;
     } else if (state.view === 'trash') {
       title = 'Nothing Here';
       text = `Deleted prompts and links stay here for ${PV.TRASH_DAYS} days.`;
@@ -356,25 +355,122 @@
     return `<div class="list-empty"><strong>${title}</strong><span>${text}</span></div>`;
   }
 
-  function renderList() {
-    const list = visible();
+  /* Rows are kept and moved, not redrawn, so that they can glide to their new places. */
+  const rows = new Map(); // id -> { el, html, y, o }
+  const lightY = spring(0, (y) => (els.highlight.style.transform = `translateY(${y}px)`));
+  const lightH = spring(0, (h) => (els.highlight.style.height = h + 'px'));
+  const lightO = spring(0, (o) => (els.highlight.style.opacity = o), 0.004);
+
+  function rowFor(p) {
+    let r = rows.get(p.id);
+    if (!r) {
+      const el = document.createElement('div');
+      el.dataset.id = p.id;
+      el.setAttribute('role', 'option');
+      r = {
+        el,
+        y: spring(0, (y) => (el.style.transform = y ? `translateY(${y}px)` : '')),
+        o: spring(1, (o) => (el.style.opacity = o >= 1 ? '' : o), 0.004)
+      };
+      rows.set(p.id, r);
+    }
+    const html = rowHtml(p);
+    if (r.html !== html) {
+      r.html = html;
+      r.el.innerHTML = html;
+      r.el.classList.add('row');
+      r.el.classList.toggle('link-row', PV.isLink(p));
+    }
+    return r;
+  }
+
+  function moveHighlight(jump) {
+    let at = null;
+    rows.forEach((r, id) => {
+      const on = id === state.selectedId && r.el.isConnected;
+      if (on) at = r.el;
+      r.el.classList.toggle('selected', on);
+      r.el.setAttribute('aria-selected', String(on));
+    });
+    if (at) {
+      const o = { response: 0.28, jump: jump || lightO.x < 0.05 };
+      lightY.to(at.offsetTop, o);
+      lightH.to(at.offsetHeight, o);
+    }
+    lightO.to(at ? 1 : 0, { response: 0.2, jump });
+  }
+
+  let firstList = true;
+  const PAGE = 100;
+  let drawn = PAGE; // long lists are drawn as you scroll, so that typing stays instant
+  let drawnFor = '';
+
+  function renderList(more) {
+    const all = visible();
+    const key = `${state.view}|${state.query.trim()}`;
+    if (key !== drawnFor) drawn = PAGE;
+    drawnFor = key;
+    drawn = Math.max(drawn, all.findIndex((p) => p.id === state.selectedId) + PAGE / 2);
+    const list = all.slice(0, drawn);
     const fixedOrder = state.view === 'recent' || state.view === 'trash';
     els.sortBtn.disabled = fixedOrder;
     els.sortBtn.title = fixedOrder ? 'Sort' : `Sort: ${SORT_LABELS[settings().sort]}`;
 
-    const linkView = isLinkView(state.view);
-    els.newBtn.innerHTML = linkView ? I.plus : I.compose;
-    els.newBtn.title = linkView ? 'Add Link (Ctrl+L)' : 'New Prompt (Ctrl+N)';
-    els.newBtn.setAttribute('aria-label', linkView ? 'Add link' : 'New prompt');
+    const query = state.query.trim();
+    $('h1', els.listHeader).textContent = query ? (state.view === 'trash' ? 'Deleted Results' : 'Results') : viewTitle(state.view);
+    const canEmpty = state.view === 'trash' && all.length && !query;
+    $('.sub', els.listHeader).innerHTML = canEmpty
+      ? '<button class="btn" data-action="empty-trash">Empty</button>'
+      : all.length || query ? esc(query ? plural(all.length, 'result') : countLabel(all)) : '';
+    els.searchCount.textContent = query ? `${all.length.toLocaleString()} found` : '';
 
-    let sub = state.query ? plural(list.length, 'result') : countLabel(list);
-    let action = '';
-    if (state.view === 'trash' && list.length && !state.query) {
-      action = '<button class="btn" data-action="empty-trash">Empty</button>';
-      sub = '';
-    }
-    els.listHeader.innerHTML = `<h1>${esc(viewTitle(state.view))}</h1>${action || `<span class="sub">${sub}</span>`}`;
-    els.list.innerHTML = list.length ? list.map(rowHtml).join('') : emptyListHtml();
+    const before = new Map();
+    rows.forEach((r, id) => {
+      if (r.el.isConnected) before.set(id, r.el.offsetTop + r.y.x);
+    });
+    const ids = new Set(list.map((p) => p.id));
+    rows.forEach((r, id) => {
+      if (ids.has(id)) return;
+      r.el.remove();
+      rows.delete(id);
+    });
+    const empty = $('.list-empty', els.list);
+    if (empty) empty.remove();
+
+    let prev = els.highlight;
+    list.forEach((p) => {
+      const { el } = rowFor(p);
+      if (prev.nextSibling !== el) prev.after(el);
+      prev = el;
+    });
+    if (!list.length) els.list.insertAdjacentHTML('beforeend', emptyListHtml());
+
+    // Only rows you can see are worth moving.
+    const top = els.list.scrollTop - 100;
+    const bottom = top + els.list.clientHeight + 200;
+    const seen = (y) => y > top && y < bottom;
+    let fresh = 0;
+    const moves = list.map((p) => {
+      const r = rows.get(p.id);
+      return { r, now: r.el.offsetTop, was: before.get(p.id) };
+    });
+    moves.forEach(({ r, now, was }) => {
+      if (was != null) {
+        if (Math.abs(was - now) < 0.5 && !r.y.moving) return;
+        if (!seen(was) && !seen(now)) r.y.set(0);
+        else {
+          r.y.set(was - now);
+          r.y.to(0, { response: 0.36 });
+        }
+      } else if (!firstList && more !== true && seen(now)) {
+        r.o.set(0);
+        r.y.set(10 + Math.min(fresh++, 6) * 5);
+        r.o.to(1, { response: 0.3 });
+        r.y.to(0, { response: 0.34 });
+      }
+    });
+    moveHighlight(firstList);
+    firstList = false;
   }
 
   function longDate(ts) {
@@ -396,8 +492,29 @@
     return `<button class="cat-picker" data-action="pick-category" title="Category">${inner}${I.chevronDown}</button>`;
   }
 
+  let lastDetail = null; // what the detail shows, to slide new items in from the direction you moved
+
   function renderDetail() {
     const p = selected();
+    const same = lastDetail === state.selectedId;
+    const scroller = $('.detail-scroll');
+    const scrolled = same && scroller ? scroller.scrollTop : 0;
+    drawDetail(p);
+    renderMain();
+    const body = $('.detail-body');
+    if (body && same) $('.detail-scroll').scrollTop = scrolled;
+    else if (body && lastDetail && !calm.matches) {
+      const ids = visible().map((x) => x.id);
+      const up = ids.indexOf(state.selectedId) < ids.indexOf(lastDetail);
+      body.animate([{ opacity: 0.12, transform: `translateY(${up ? -9 : 9}px)` }, { opacity: 1, transform: 'none' }], {
+        duration: 300,
+        easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)'
+      });
+    }
+    lastDetail = state.selectedId;
+  }
+
+  function drawDetail(p) {
     if (PV.isLink(p)) {
       renderLinkDetail(p);
       return;
@@ -418,14 +535,12 @@
     }
     const trash = !!p.deletedAt;
     const toolbarRight = trash
-      ? `<button class="btn" data-action="restore">${I.restore}Restore</button>
-         <button class="btn btn-danger" data-action="delete-forever">Delete</button>`
+      ? `<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
       : `<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
           p.favorite ? 'Remove from Favorites' : 'Add to Favorites'
         }" aria-pressed="${p.favorite}">${p.favorite ? I.starFill : I.star}</button>
          <button class="icon-btn" data-action="export-md" title="Export as Markdown (Ctrl+E)" aria-label="Export as Markdown">${I.exportDoc}</button>
-         <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>
-         <button class="btn btn-primary btn-pill" data-action="copy" title="Copy prompt (Ctrl+Enter)">${I.copy}Copy</button>`;
+         <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>`;
 
     const days = PV.daysLeftInTrash(p);
     els.detail.innerHTML = `
@@ -434,7 +549,7 @@
         <div class="spacer"></div>
         ${toolbarRight}
       </div>
-      <div class="detail-body">
+      <div class="detail-scroll"><div class="detail-body">
         ${
           trash
             ? `<div class="trash-banner">${I.trash}<span class="grow">This prompt will be deleted for good in ${plural(
@@ -443,25 +558,25 @@
               )}. Restore it to edit it.</span></div>`
             : ''
         }
-        <div class="meta" id="meta">${esc(metaText(p))}</div>
+        <div class="meta"><span id="meta">${esc(metaText(p))}</span><span id="stats"></span></div>
         <input class="title-input" id="title-input" placeholder="Title" aria-label="Title" ${trash ? 'readonly' : ''} />
         <div class="tags-editor" id="tags-editor"></div>
-        <textarea class="content-input" id="content-input" aria-label="Prompt" spellcheck="true" ${trash ? 'readonly' : ''}
-          placeholder="Write your prompt here…&#10;&#10;Tip: type {{something}} to add a blank you fill in each time you copy."></textarea>
-        <div class="detail-footer"><div class="vars" id="vars"></div><div class="stats" id="stats"></div></div>
-      </div>`;
+        <div class="editor"><div class="mirror" aria-hidden="true"></div><textarea class="content-input" id="content-input" aria-label="Prompt" spellcheck="true" ${trash ? 'readonly' : ''}
+          placeholder="Write your prompt here…&#10;&#10;Tip: type {{something}} to add a blank you fill in each time you copy."></textarea></div>
+      </div></div>`;
 
     const title = $('#title-input');
     const content = $('#content-input');
     title.value = p.title;
     content.value = p.content;
     renderTags(p);
-    renderFooter(p);
+    renderText(p);
 
     if (trash) return;
 
     title.addEventListener('input', () => {
       p.title = title.value;
+      dock.typing();
       touch(p);
       renderList();
     });
@@ -475,8 +590,9 @@
     content.addEventListener('input', () => {
       p.content = content.value;
       touch(p);
+      dock.typing();
       renderList();
-      renderFooter(p);
+      renderText(p);
     });
     content.addEventListener('keydown', (e) => {
       if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
@@ -499,17 +615,15 @@
         <div class="spacer"></div>
         ${
           trash
-            ? `<button class="btn" data-action="restore">${I.restore}Restore</button>
-               <button class="btn btn-danger" data-action="delete-forever">Delete</button>`
+            ? `<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
             : `<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
                 p.favorite ? 'Remove from Favorites' : 'Add to Favorites'
               }" aria-pressed="${p.favorite}">${p.favorite ? I.starFill : I.star}</button>
-               <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>
-               <button class="btn btn-pill" data-action="copy" title="Copy link (Ctrl+Enter)">${I.copy}Copy Link</button>
-               <button class="btn btn-primary btn-pill" data-action="open-link" title="Open in your browser (Ctrl+O)">${I.openOut}Open</button>`
+               <button class="icon-btn" data-action="copy" title="Copy link (Ctrl+Enter)" aria-label="Copy link">${I.copy}</button>
+               <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>`
         }
       </div>
-      <div class="detail-body">
+      <div class="detail-scroll"><div class="detail-body">
         ${
           trash
             ? `<div class="trash-banner">${I.trash}<span class="grow">This link will be deleted for good in ${plural(
@@ -528,19 +642,21 @@
         </div>
         <p class="link-desc" id="link-desc"></p>
         <div class="tags-editor" id="tags-editor"></div>
-        <textarea class="content-input link-note" id="content-input" aria-label="Note" spellcheck="true" ${trash ? 'readonly' : ''}
-          placeholder="${trash ? '' : 'Add a note: what is it good for?'}"></textarea>
-      </div>`;
+        <div class="editor link-note"><div class="mirror" aria-hidden="true"></div><textarea class="content-input" id="content-input" aria-label="Note" spellcheck="true" ${trash ? 'readonly' : ''}
+          placeholder="${trash ? '' : 'Add a note: what is it good for?'}"></textarea></div>
+      </div></div>`;
 
     const title = $('#title-input');
     const note = $('#content-input');
     note.value = p.content;
     renderTags(p);
+    renderText(p);
     refreshLinkDetail(p);
     if (trash) return;
 
     title.addEventListener('input', () => {
       p.title = title.value;
+      dock.typing();
       touch(p);
       renderList();
     });
@@ -552,8 +668,10 @@
     });
     note.addEventListener('input', () => {
       p.content = note.value;
+      dock.typing();
       touch(p);
       renderList();
+      renderText(p);
     });
   }
 
@@ -599,7 +717,7 @@
       input.value = '';
       touch(p);
       renderTags(p);
-      renderSidebar();
+      renderNav();
       renderList();
       return true;
     };
@@ -612,7 +730,7 @@
         p.tags = p.tags.slice(0, -1);
         touch(p);
         renderTags(p);
-        renderSidebar();
+        renderNav();
         renderList();
         $('#tag-input').focus();
       } else if (e.key === 'Escape') {
@@ -628,20 +746,23 @@
     };
   }
 
-  function renderFooter(p) {
-    const vars = PV.extractVariables(p.content);
-    const s = PV.textStats(p.content);
-    const varsEl = $('#vars');
-    const statsEl = $('#stats');
-    if (!varsEl || !statsEl) return;
-    varsEl.innerHTML = vars.length
-      ? `${I.braces}${vars
-          .slice(0, 8)
-          .map((v) => `<span class="var-chip">${esc(v)}</span>`)
-          .join('')}${vars.length > 8 ? `<span>+${vars.length - 8}</span>` : ''}`
-      : '';
-    varsEl.title = vars.length ? 'Blanks you’ll fill in when you copy' : '';
-    statsEl.textContent = `${plural(s.words, 'word')} · ${plural(s.chars, 'character')} · ~${plural(s.tokens, 'token')}`;
+  /**
+   * The layer behind the text field: it gives the field its height, highlights blanks, and shows
+   * the finished text while the blanks are being filled in.
+   */
+  function renderText(p) {
+    const editor = $('.editor');
+    if (!editor) return;
+    const fill = state.fill && state.fill.id === p.id ? state.fill : null;
+    const link = PV.isLink(p);
+    editor.classList.toggle('filling', !!fill);
+    $('.mirror', editor).innerHTML = (link ? esc(p.content) : previewHtml(p.content, fill ? fill.values : {}, fill && fill.vars[fill.at])) + '\u200b';
+    $('#content-input').inert = !!fill;
+    const stats = $('#stats');
+    if (stats) {
+      const n = PV.textStats(p.content);
+      stats.textContent = `${plural(n.words, 'word')} · ${plural(n.chars, 'character')} · ~${plural(n.tokens, 'token')}`;
+    }
   }
 
   function updateMeta(p) {
@@ -661,9 +782,7 @@
     if (state.view.startsWith('cat:')) fields.categoryId = state.view.slice(4);
     if (state.view.startsWith('tag:')) fields.tags = [state.view.slice(4)];
     if (state.view === 'favorites') fields.favorite = true;
-    state.query = '';
-    els.search.value = '';
-    els.searchClear.hidden = true;
+    endSearch(false);
     const p = PV.newPrompt(fields);
     state.lib.prompts.unshift(p);
     changeSelection(p.id);
@@ -672,6 +791,31 @@
     els.list.scrollTop = 0;
     const t = $('#title-input');
     if (t) t.focus();
+  }
+
+  /**
+   * Does something to one item and offers to undo it. fn() must only change the item itself.
+   * Undoing also brings back the view and selection you had.
+   */
+  function undoable(p, text, fn, icon) {
+    const { categoryId, favorite, deletedAt, linkType, typeLocked, updatedAt } = p;
+    const was = { categoryId, favorite, deletedAt, updatedAt, ...(PV.isLink(p) ? { linkType, typeLocked } : {}) };
+    const view = state.view;
+    const id = state.selectedId;
+    fn();
+    scheduleSave();
+    ensureSelection();
+    renderAll();
+    hud(text, icon, () => {
+      if (!state.lib.prompts.includes(p)) return; // an import replaced it
+      Object.assign(p, was);
+      if (!view.startsWith('cat:') || findCategory(view.slice(4))) state.view = view;
+      changeSelection(findPrompt(id) ? id : p.id);
+      scheduleSave();
+      ensureSelection();
+      renderAll();
+      showSelected();
+    });
   }
 
   function duplicatePrompt(p) {
@@ -715,23 +859,19 @@
       renderAll();
       return;
     }
-    p.deletedAt = Date.now();
-    state.selectedId = nextId;
-    scheduleSave();
-    ensureSelection();
-    renderAll();
-    hud('Moved to Recently Deleted', 'trash');
+    undoable(p, `Deleted “${short(PV.displayTitle(p))}”`, () => {
+      p.deletedAt = Date.now();
+      changeSelection(nextId);
+    }, 'trash');
   }
 
   function restorePrompt(p) {
     if (!p || !p.deletedAt) return;
     const nextId = state.view === 'trash' ? neighbourAfterRemoving(p) : p.id;
-    p.deletedAt = null;
-    state.selectedId = nextId;
-    scheduleSave();
-    ensureSelection();
-    renderAll();
-    hud('Restored');
+    undoable(p, 'Restored', () => {
+      p.deletedAt = null;
+      changeSelection(nextId);
+    });
   }
 
   async function deleteForever(p) {
@@ -769,19 +909,20 @@
 
   function toggleFavorite(p) {
     if (!p || p.deletedAt) return;
-    p.favorite = !p.favorite;
-    scheduleSave();
-    ensureSelection();
-    renderAll();
+    undoable(p, p.favorite ? 'Removed from Favorites' : 'Added to Favorites', () => (p.favorite = !p.favorite), 'star');
+    const star = $('[data-action="toggle-fav"]');
+    if (star && p.favorite && !calm.matches)
+      star.animate([{ transform: 'scale(0.6)' }, { transform: 'scale(1.25)', offset: 0.45 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
   }
 
   function setCategory(p, categoryId) {
     if (!p) return;
     if (p.categoryId === categoryId) return;
-    p.categoryId = categoryId;
-    touch(p);
-    ensureSelection();
-    renderAll();
+    const cat = findCategory(categoryId);
+    undoable(p, cat ? `Moved to ${short(cat.name)}` : 'Moved to Uncategorized', () => {
+      p.categoryId = categoryId;
+      p.updatedAt = Date.now();
+    });
   }
 
   function removeTagFromPrompt(p, tag) {
@@ -790,7 +931,7 @@
     if (p.tags.length === before) return;
     touch(p);
     renderTags(p);
-    renderSidebar();
+    renderNav();
     if (state.view.startsWith('tag:') && ensureSelection()) renderDetail();
     renderList();
   }
@@ -799,6 +940,10 @@
 
   async function copyPrompt(p, raw) {
     if (!p || p.deletedAt) return;
+    if (state.fill && state.fill.id === p.id && !raw) {
+      state.fill.finish(state.fill.values);
+      return;
+    }
     if (PV.isLink(p)) {
       await finishCopy(p, p.url);
       return;
@@ -809,7 +954,7 @@
     }
     const vars = PV.extractVariables(p.content);
     if (vars.length && !raw) {
-      const values = await fillSheet(p, vars);
+      const values = await fillBlanks(p, vars);
       if (!values) return;
       state.varValues.set(p.id, values);
       await finishCopy(p, PV.fillVariables(p.content, values));
@@ -828,7 +973,7 @@
     let text = p.content;
     const vars = PV.extractVariables(p.content);
     if (vars.length && !raw) {
-      const values = await fillSheet(p, vars, 'export');
+      const values = await fillBlanks(p, vars, 'export');
       if (!values) return;
       state.varValues.set(p.id, values);
       text = PV.fillVariables(p.content, values);
@@ -854,14 +999,14 @@
       return;
     }
     markUsed(p);
-    hud('Copied to Clipboard');
+    hud('Copied');
   }
 
   function markUsed(p) {
     p.useCount += 1;
     p.lastUsedAt = Date.now();
     scheduleSave();
-    renderSidebar();
+    renderNav();
     renderList();
     updateMeta(p);
   }
@@ -878,16 +1023,16 @@
     } catch (err) {
       console.error(err);
     }
-    if (ok) markUsed(p);
-    else hud('Couldn’t open this link', 'warn');
+    if (ok) {
+      markUsed(p);
+      hud('Opened in Your Browser', 'open');
+    } else hud('Couldn’t open this link', 'warn');
   }
 
   /** Saves a link right away and fills in its details afterwards. `url` must be normalized. */
   function addLink(url) {
     closeMenu();
-    state.query = '';
-    els.search.value = '';
-    els.searchClear.hidden = true;
+    endSearch(false);
     let p = PV.findLink(state.lib, url);
     const isNew = !p;
     if (isNew) {
@@ -901,8 +1046,7 @@
     scheduleSave();
     if (isNew) readLink(p); // marks the link as being read before it's drawn
     renderAll();
-    const row = els.list.querySelector('.row.selected');
-    if (row) row.scrollIntoView({ block: 'nearest' });
+    showSelected();
     hud(isNew ? 'Link Saved' : restored ? 'Restored' : 'You already saved this link');
   }
 
@@ -932,7 +1076,7 @@
       PV.applyPreview(state.lib, link, preview);
       scheduleSave();
     } else if (manual) hud('Couldn’t read this page', 'warn');
-    renderSidebar();
+    renderNav();
     const moved = ensureSelection();
     renderList();
     if (moved) renderDetail();
@@ -1015,11 +1159,11 @@
   }
 
   function setLinkType(p, type) {
-    p.linkType = type;
-    p.typeLocked = true;
-    touch(p);
-    ensureSelection();
-    renderAll();
+    undoable(p, `Moved to ${PV.linkType(type).name}`, () => {
+      p.linkType = type;
+      p.typeLocked = true;
+      p.updatedAt = Date.now();
+    });
   }
 
   function linkTypeMenuItems(p) {
@@ -1038,6 +1182,7 @@
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       { label: 'Change Type…', icon: I.folder, action: (pos) => openMenu(linkTypeMenuItems(p), pickerAnchor || pos) },
+      addTagItem(p),
       { label: 'Change Address…', icon: I.pencil, action: () => changeAddress(p) },
       settings().linkPreviews
         ? {
@@ -1055,15 +1200,16 @@
     ];
   }
 
-  function previewHtml(content, values) {
+  function previewHtml(content, values, now) {
     const re = /\{\{\s*([^{}\n]+?)\s*\}\}/g;
     let out = '';
     let last = 0;
     let m;
     while ((m = re.exec(content)) !== null) {
       out += esc(content.slice(last, m.index));
-      const v = values[m[1].trim()];
-      out += v ? `<span class="filled">${esc(v)}</span>` : `<mark>${esc(m[0])}</mark>`;
+      const name = m[1].trim();
+      const v = values[name];
+      out += `<mark class="${v ? 'filled' : ''}${name === now ? ' now' : ''}">${esc(v || m[0])}</mark>`;
       last = m.index + m[0].length;
     }
     return out + esc(content.slice(last));
@@ -1071,68 +1217,80 @@
 
   function autosize(t) {
     t.style.height = 'auto';
-    t.style.height = Math.min(t.scrollHeight + 2, 160) + 'px';
+    t.style.height = Math.min(t.scrollHeight, 142) + 'px';
   }
 
-  /** verb: 'copy' or 'export', which sets the confirm button. */
-  function fillSheet(p, vars, verb = 'copy') {
-    const saved = state.varValues.get(p.id) || {};
-    const html = `
-      <h2>Fill in the blanks</h2>
-      <p>“${esc(PV.displayTitle(p))}” has ${plural(vars.length, 'blank')}. Anything you leave empty stays as it is.</p>
-      ${vars
-        .map(
-          (v, i) => `<label class="field var-field"><span><code>{{${esc(v)}}}</code></span>
-          <textarea class="text-field" rows="1" data-var="${i}" spellcheck="true"></textarea></label>`
-        )
-        .join('')}
-      <div class="preview" id="fill-preview" aria-label="Preview"></div>`;
+  /**
+   * Fills in the blanks one at a time in the dock, with the text itself as the preview.
+   * verb: 'copy' or 'export'. Resolves to the values, or null when cancelled.
+   */
+  function fillBlanks(p, vars, verb = 'copy') {
+    if (state.fill) state.fill.finish(null);
+    if (state.selectedId !== p.id) select(p.id);
+    return new Promise((resolve) => {
+      const pane = dock.pane('fill');
+      const saved = state.varValues.get(p.id) || {};
+      const values = Object.fromEntries(vars.map((v) => [v, saved[v] || '']));
+      const fill = { id: p.id, vars, values, at: 0 };
 
-    return openSheet({
-      html,
-      wide: true,
-      actions: [
-        { label: 'Cancel', value: null },
-        verb === 'export'
-          ? { label: 'Export', value: 'copy', primary: true, icon: I.exportDoc }
-          : { label: 'Copy', value: 'copy', primary: true, icon: I.copy }
-      ],
-      onMount(sheet, submit) {
-        const fields = $$('textarea[data-var]', sheet);
-        const preview = $('#fill-preview', sheet);
-        const read = () => {
-          const values = {};
-          fields.forEach((f) => {
-            values[vars[Number(f.dataset.var)]] = f.value;
-          });
-          return values;
-        };
-        const update = () => {
-          preview.innerHTML = previewHtml(p.content, read());
-        };
-        fields.forEach((f, i) => {
-          f.value = saved[vars[i]] || '';
-          autosize(f);
-          f.addEventListener('input', () => {
-            autosize(f);
-            update();
-          });
-          f.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              if (e.ctrlKey || e.metaKey || i === fields.length - 1) submit('copy');
-              else fields[i + 1].focus();
-            }
-          });
-        });
-        update();
-        if (fields[0]) {
-          fields[0].focus();
-          fields[0].select();
+      fill.finish = (result) => {
+        if (state.fill !== fill) return;
+        state.fill = null;
+        dock.rest = state.searching ? 'search' : 'places';
+        dock.settle();
+        if (!state.searching) els.list.focus({ preventScroll: true });
+        if (selected() === p) renderText(p);
+        resolve(result);
+      };
+      fill.go = (step) => {
+        if (fill.at + step >= vars.length) {
+          fill.finish(values);
+          return;
         }
-        return read;
+        fill.at = Math.max(0, fill.at + step);
+        ask();
+      };
+
+      function ask() {
+        const name = vars[fill.at];
+        const last = fill.at === vars.length - 1;
+        pane.innerHTML = `<button class="dock-btn round" data-action="${fill.at ? 'fill-back' : 'fill-cancel'}" title="${fill.at ? 'Back (Shift+Tab)' : 'Cancel (Esc)'}" aria-label="${
+          fill.at ? 'Back' : 'Cancel'
+        }">${fill.at ? I.back : I.close}</button>
+          <label class="dock-field"><em title="${esc(name)}">${esc(name)}</em><textarea id="fill-value" rows="1" placeholder="Leave empty to keep the blank" spellcheck="true"></textarea>${
+            vars.length > 1 ? `<small>${fill.at + 1} of ${vars.length}</small>` : ''
+          }</label>
+          <button class="dock-main" data-action="fill-next" title="Enter">${last ? (verb === 'export' ? I.exportDoc + '<span>Export</span>' : I.copy + '<span>Copy</span>') : '<span>Next</span>'}</button>`;
+        const field = $('#fill-value');
+        field.value = values[name];
+        autosize(field);
+        dock.setMode('fill');
+        renderText(p);
+        field.focus();
+        field.select();
+        const mark = $('.mirror .now');
+        if (mark) mark.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+        field.addEventListener('input', () => {
+          values[name] = field.value;
+          autosize(field);
+          dock.fit();
+          renderText(p);
+        });
+        field.addEventListener('keydown', (e) => {
+          const back = e.key === 'Tab' && e.shiftKey;
+          if ((e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) || (e.key === 'Tab' && !e.shiftKey && !last)) fill.go(1);
+          else if (back && fill.at) fill.go(-1);
+          else if (e.key === 'Escape') fill.finish(null);
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        });
       }
-    }).then((res) => (res && res.value === 'copy' ? res.data : null));
+
+      state.fill = fill;
+      dock.rest = 'fill';
+      ask();
+    });
   }
 
   /* ============================================================
@@ -1286,6 +1444,69 @@
     ];
   }
 
+  /** Adding a tag you already use. New ones are typed in the item itself. */
+  function addTagItem(p) {
+    const has = new Set(p.tags.map((t) => t.toLowerCase()));
+    const tags = PV.allTags(state.lib).filter((t) => !has.has(t.name.toLowerCase()));
+    if (!tags.length) return null;
+    const add = (name) => {
+      p.tags = PV.uniqueTags(p.tags.concat(name));
+      touch(p);
+      renderAll();
+    };
+    return { label: 'Add Tag…', icon: I.tag, action: (pos) => openMenu(tags.map((t) => ({ label: '#' + t.name, action: () => add(t.name) })), pos) };
+  }
+
+  function categoryEditItems(cat) {
+    return [
+      { label: 'Edit Category…', icon: I.pencil, action: () => editCategory(cat) },
+      { heading: 'Color' },
+      {
+        colors: true,
+        selected: cat.color,
+        onPick: (c) => {
+          cat.color = c;
+          scheduleSave();
+          renderAll();
+        }
+      },
+      { sep: true },
+      { label: 'Delete Category…', icon: I.trash, danger: true, action: () => deleteCategory(cat) }
+    ];
+  }
+
+  /** The ⋯ menu above the list: everything that isn't needed all the time. */
+  function libraryMenu(anchor) {
+    const tags = PV.allTags(state.lib);
+    const trash = PV.countViews(state.lib).trash;
+    const cat = state.view.startsWith('cat:') ? findCategory(state.view.slice(4)) : null;
+    const tag = state.view.startsWith('tag:') ? state.view.slice(4) : null;
+    openMenu(
+      [
+        tags.length
+          ? {
+              label: 'Tags…',
+              icon: I.tag,
+              action: (pos) =>
+                openMenu(
+                  tags.map((t) => ({ label: '#' + t.name, hint: t.count.toLocaleString(), checked: state.view === `tag:${t.name}`, action: () => goTo(`tag:${t.name}`) })),
+                  pos
+                )
+            }
+          : null,
+        { label: 'Recently Deleted', icon: I.trash, hint: trash ? trash.toLocaleString() : '', action: () => goTo('trash') },
+        { sep: true },
+        cat ? { label: `Edit “${short(cat.name)}”…`, icon: I.pencil, action: (pos) => openMenu(categoryEditItems(cat), pos) } : null,
+        tag ? { label: 'Rename Tag…', icon: I.pencil, action: () => renameTagFlow(tag) } : null,
+        tag ? { label: 'Remove Tag…', icon: I.trash, danger: true, action: () => deleteTagFlow(tag) } : null,
+        { label: 'New Category…', icon: I.folder, action: () => newCategory(null) },
+        { sep: true },
+        { label: 'Settings…', icon: I.sliders, hint: 'Ctrl+,', action: openSettings }
+      ],
+      anchor
+    );
+  }
+
   function promptMenuItems(p) {
     if (p.deletedAt) {
       return [
@@ -1303,6 +1524,7 @@
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       { label: 'Move to Category…', icon: I.folder, action: (pos) => openMenu(categoryMenuItems(p), pos) },
+      addTagItem(p),
       { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
       { sep: true },
       { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
@@ -1311,7 +1533,9 @@
 
   function closeMenu() {
     if (!state.menu) return;
-    state.menu.el.remove();
+    const el = state.menu.el;
+    el.classList.add('closing');
+    setTimeout(() => el.remove(), 130);
     if (state.menu.anchor) state.menu.anchor.classList.remove('active');
     state.lastClosedAnchor = state.menu.anchor || null;
     state.lastClosedAt = Date.now();
@@ -1400,6 +1624,9 @@
     if (x + w > window.innerWidth - 8) x = Math.max(8, window.innerWidth - w - 8);
     m.style.left = x + 'px';
     m.style.top = y + 'px';
+    // Menus grow out of what opened them.
+    const from = anchorEl ? anchorEl.getBoundingClientRect() : { left: anchor.x, width: 0, top: anchor.y, height: 0 };
+    m.style.transformOrigin = `${from.left + from.width / 2 - x}px ${from.top + from.height / 2 - y}px`;
     pos = { x, y };
     state.menu = { el: m, anchor: anchorEl, actions, focus: -1 };
   }
@@ -1479,7 +1706,7 @@
         done = true;
         state.sheet = null;
         scrim.classList.add('closing');
-        setTimeout(() => scrim.remove(), 140);
+        setTimeout(() => scrim.remove(), 180);
         if (prevFocus && document.contains(prevFocus) && typeof prevFocus.focus === 'function') prevFocus.focus();
         resolve(result);
       };
@@ -1543,42 +1770,61 @@
 
   /* ---------- settings ---------- */
 
+  /** Colors everything. `smooth` fades from the old theme to the new one. */
+  let themeTimer = null;
+  function applyTheme(smooth) {
+    const el = document.documentElement;
+    clearTimeout(themeTimer);
+    el.classList.toggle('theming', !!smooth);
+    themeTimer = setTimeout(() => el.classList.remove('theming'), 450);
+    setColors(el, settings());
+  }
+  function setColors(el, s) {
+    Object.entries(Theme.colors(s, darkMode.matches)).forEach(([k, v]) => el.style.setProperty('--' + k, v));
+  }
+  const darkMode = matchMedia('(prefers-color-scheme: dark)');
+
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro'];
+
   function openSettings() {
     if (state.sheet) return;
     let body;
+    const toggle = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
+      <button class="switch" data-set="${key}" role="switch" aria-label="${label}"></button></div>`;
+    const colorRow = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
+      <div class="swatches" data-color-for="${key}">${Theme.SWATCHES.map((c) => `<button class="color-btn" data-hex="${c}" style="--dot: ${c}" title="${c}" aria-label="${c}"></button>`).join('')}
+        <label class="any-color" title="Any color"><input type="color" aria-label="${label}: any color" /></label></div></div>`;
+    const cards = Theme.PALETTES.concat({ id: 'custom', name: 'Custom' });
+
     const render = () => {
-      const s = settings();
-      const hk = HOTKEYS.find((h) => h.value === s.hotkey) || { label: s.hotkey || 'Off' };
       body.innerHTML = `
         <h2>Settings</h2>
-        <div class="settings-group"><h3>General</h3><div class="settings-card">
+        <div class="settings-group"><h3>Theme</h3>
+          <div class="themes" role="radiogroup" aria-label="Theme">${cards
+            .map(
+              (t) => `<button class="theme-card" data-palette="${t.id}" role="radio"><span class="theme-art"><i></i><b></b><u></u></span><span>${t.name}</span></button>`
+            )
+            .join('')}</div>
+          <div class="settings-card">
+          <div class="custom-theme"><div>
+            ${colorRow('accent', 'Main color', 'Buttons, highlights and links.')}
+            ${colorRow('tint', 'Background color', 'Mixed softly into the windows and the dock.')}
+            <div class="settings-row"><div class="lbl">Background strength</div><input type="range" min="0" max="100" aria-label="Background strength" /></div>
+          </div></div>
           <div class="settings-row"><div class="lbl">Appearance</div>
             <div class="segmented" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark']
-              .map(
-                (t) =>
-                  `<button class="${s.theme === t ? 'on' : ''}" data-set-theme="${t}" role="radio" aria-checked="${s.theme === t}">${
-                    t[0].toUpperCase() + t.slice(1)
-                  }</button>`
-              )
+              .map((t) => `<button data-set-theme="${t}" role="radio">${t[0].toUpperCase() + t.slice(1)}</button>`)
               .join('')}</div></div>
-          <div class="settings-row"><div class="lbl">Quick open shortcut<small>${
-            state.hotkeyOk ? 'Opens Prompt Vault from anywhere in Windows.' : '<span class="warn">Another app is using this shortcut. Pick a different one.</span>'
-          }</small></div>
-            <button class="select-btn" data-set="hotkey">${esc(hk.label)}${I.chevronDown}</button></div>
-          <div class="settings-row"><div class="lbl">Keep running in the tray<small>Closing the window keeps Prompt Vault ready in the system tray.</small></div>
-            <button class="switch${s.closeToTray ? ' on' : ''}" data-set="closeToTray" role="switch" aria-checked="${s.closeToTray}" aria-label="Keep running in the tray"></button></div>
-          ${
-            state.info.portable
-              ? ''
-              : `<div class="settings-row"><div class="lbl">Open at login<small>Starts quietly in the tray when you sign in to Windows.</small></div>
-            <button class="switch${s.launchAtLogin ? ' on' : ''}" data-set="launchAtLogin" role="switch" aria-checked="${s.launchAtLogin}" aria-label="Open at login"></button></div>`
-          }
+        </div></div>
+        <div class="settings-group"><h3>General</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Quick open shortcut<small id="hotkey-hint"></small></div>
+            <button class="select-btn" data-set="hotkey"></button></div>
+          ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Prompt Vault ready in the system tray.')}
+          ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
         </div></div>
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
-          <div class="settings-row"><div class="lbl">Read page details<small>Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault never goes online.</small></div>
-            <button class="switch${s.linkPreviews ? ' on' : ''}" data-set="linkPreviews" role="switch" aria-checked="${s.linkPreviews}" aria-label="Read page details"></button></div>
-          <div class="settings-row"><div class="lbl">Opening animation<small>Plays when Prompt Vault starts. Click or press any key to skip it.</small></div>
-            <button class="switch${s.intro ? ' on' : ''}" data-set="intro" role="switch" aria-checked="${s.intro}" aria-label="Opening animation"></button></div>
+          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault never goes online.')}
+          ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
         </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
@@ -1589,7 +1835,50 @@
             <button class="btn" data-set="folder">Show</button></div>
         </div></div>
         <div class="about">Prompt Vault ${esc(state.info.version || '')}</div>`;
+      sync();
     };
+
+    /** Shows the current settings without redrawing, so that the controls can move. */
+    const sync = () => {
+      const s = settings();
+      const mark = (b, on) => {
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', String(on));
+      };
+      $$('[data-set-theme]', body).forEach((b) => mark(b, s.theme === b.dataset.setTheme));
+      $$('[data-palette]', body).forEach((b) => {
+        mark(b, s.palette === b.dataset.palette);
+        setColors(b.firstElementChild, { palette: b.dataset.palette, custom: s.custom });
+      });
+      SWITCHES.forEach((k) => {
+        const b = $(`[data-set="${k}"]`, body);
+        if (b) mark(b, s[k]);
+      });
+      const custom = $('.custom-theme', body);
+      custom.classList.toggle('open', s.palette === 'custom');
+      custom.inert = s.palette !== 'custom';
+      $$('[data-color-for]', body).forEach((row) => {
+        const value = s.custom[row.dataset.colorFor];
+        $$('[data-hex]', row).forEach((b) => b.classList.toggle('selected', b.dataset.hex === value));
+        const any = $('.any-color', row);
+        any.classList.toggle('selected', !Theme.SWATCHES.includes(value));
+        $('input', any).value = value;
+      });
+      $('input[type=range]', body).value = s.custom.strength;
+      const hk = HOTKEYS.find((h) => h.value === s.hotkey) || { label: s.hotkey || 'Off' };
+      $('[data-set=hotkey]', body).innerHTML = esc(hk.label) + I.chevronDown;
+      $('#hotkey-hint', body).innerHTML = state.hotkeyOk
+        ? 'Opens Prompt Vault from anywhere in Windows.'
+        : '<span class="warn">Another app is using this shortcut. Pick a different one.</span>';
+    };
+
+    const paint = (change, smooth) => {
+      Object.assign(settings(), change);
+      scheduleSave();
+      applyTheme(smooth);
+      sync();
+    };
+    const setCustom = (change, smooth) => paint({ custom: Theme.normalizeCustom({ ...settings().custom, ...change }) }, smooth);
 
     const apply = async () => {
       scheduleSave();
@@ -1599,19 +1888,35 @@
       } catch (err) {
         console.error(err);
       }
-      render();
-      // Re-rendering removes the focused control; keep keyboard focus inside the sheet.
-      const sheetEl = body.closest('.sheet');
-      if (sheetEl && !sheetEl.contains(document.activeElement)) sheetEl.focus();
+      sync();
     };
 
+    let closed;
+    const closing = new Promise((done) => (closed = done));
     openSheet({
       html: '<div id="settings-body"></div>',
       actions: [{ label: 'Done', value: 'done', primary: true }],
       onMount(sheet) {
         body = $('#settings-body', sheet);
         render();
+        const onDark = () => sync();
+        darkMode.addEventListener('change', onDark);
+        closing.then(() => darkMode.removeEventListener('change', onDark));
+        body.addEventListener('input', (e) => {
+          if (e.target.type === 'range') setCustom({ strength: e.target.value });
+          else if (e.target.type === 'color') setCustom({ [e.target.closest('[data-color-for]').dataset.colorFor]: e.target.value });
+        });
         body.addEventListener('click', async (e) => {
+          const card = e.target.closest('[data-palette]');
+          if (card) {
+            paint({ palette: card.dataset.palette }, true);
+            return;
+          }
+          const swatch = e.target.closest('[data-hex]');
+          if (swatch) {
+            setCustom({ [swatch.closest('[data-color-for]').dataset.colorFor]: swatch.dataset.hex }, true);
+            return;
+          }
           const t = e.target.closest('[data-set-theme]');
           if (t) {
             settings().theme = t.dataset.setTheme;
@@ -1621,7 +1926,7 @@
           const b = e.target.closest('[data-set]');
           if (!b) return;
           const key = b.dataset.set;
-          if (['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro'].includes(key)) {
+          if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
             await apply();
           } else if (key === 'hotkey') {
@@ -1649,7 +1954,7 @@
           }
         });
       }
-    });
+    }).then(closed);
   }
 
   async function importFlow() {
@@ -1683,14 +1988,22 @@
      HUD
      ============================================================ */
 
+  const short = (text) => (text.length > 32 ? text.slice(0, 31).trimEnd() + '…' : text);
+
   let hudTimer = null;
-  function hud(text, kind) {
+  /** Says what happened, in the dock. While a sheet covers the dock it floats above it instead. */
+  function hud(text, kind, undo) {
+    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut }[kind];
+    if (!state.sheet) {
+      dock.note(text, { icon, warn: kind === 'warn', undo });
+      return;
+    }
     $$('.hud', els.overlay).forEach((h) => h.remove());
     clearTimeout(hudTimer);
     const h = document.createElement('div');
     h.className = 'hud' + (kind === 'warn' ? ' warn' : '');
     h.setAttribute('role', 'status');
-    h.innerHTML = `${kind === 'warn' ? I.warning : kind === 'trash' ? I.trash : I.checkBig}<span>${esc(text)}</span>`;
+    h.innerHTML = `${icon || I.checkBig}<span>${esc(text)}</span>`;
     els.overlay.append(h);
     hudTimer = setTimeout(() => {
       h.classList.add('out');
@@ -1704,16 +2017,40 @@
 
   function focusSearch() {
     if (state.sheet) return;
+    if (state.fill) state.fill.finish(null);
+    state.searching = true;
+    dock.rest = 'search';
+    dock.setMode('search');
     els.search.focus();
     els.search.select();
   }
 
   function onSearchInput() {
     state.query = els.search.value;
-    els.searchClear.hidden = !state.query;
     const changed = ensureSelection();
+    renderNav();
     renderList();
+    els.list.scrollTop = 0;
     if (changed) renderDetail();
+    if (dock.mode !== 'search') dock.setMode('search');
+  }
+
+  /** Closes the search and stays on what was found. `draw` is false when the caller draws. */
+  function endSearch(draw) {
+    if (!state.searching && !state.query) return;
+    const p = selected();
+    const found = !!state.query.trim();
+    state.searching = false;
+    state.query = '';
+    els.search.value = '';
+    dock.rest = 'places';
+    if (dock.mode === 'search') dock.setMode('places');
+    if (draw === false) return;
+    if (p && found && !visible().includes(p)) state.view = p.deletedAt ? 'trash' : PV.isLink(p) ? 'links' : 'all';
+    ensureSelection();
+    renderAll();
+    showSelected();
+    els.list.focus({ preventScroll: true });
   }
 
   /** Prompts go into categories, links into link types; everything else takes both. */
@@ -1724,35 +2061,65 @@
     return true;
   }
 
-  function applyDrop(target, id) {
-    const p = findPrompt(id);
+  function applyDrop(target, p) {
     if (!canDrop(target, p)) return;
-    if (target === 'trash') {
-      trashPrompt(p);
-      return;
+    if (target === 'trash') trashPrompt(p);
+    else if (target === 'restore') restorePrompt(p);
+    else if (target === 'favorites') toggleFavorite(p);
+    else {
+      const type = target.startsWith('link:') ? target.slice(5) : null;
+      const categoryId = target.startsWith('cat:') ? target.slice(4) : null;
+      if (!p.deletedAt && (type ? p.linkType === type : p.categoryId === categoryId)) {
+        hud(`Already in ${short(viewTitle(target))}`);
+        return;
+      }
+      undoable(p, `Moved to ${short(viewTitle(target))}`, () => {
+        p.deletedAt = null;
+        p.updatedAt = Date.now();
+        if (type) Object.assign(p, { linkType: type, typeLocked: true });
+        else p.categoryId = categoryId;
+      });
     }
-    if (p.deletedAt) p.deletedAt = null;
-    if (target === 'favorites') p.favorite = true;
-    else if (target === 'uncategorized') p.categoryId = null;
-    else if (target.startsWith('cat:')) p.categoryId = target.slice(4);
-    else if (target.startsWith('tag:')) p.tags = PV.uniqueTags(p.tags.concat(target.slice(4)));
-    else if (target.startsWith('link:')) {
-      p.linkType = target.slice(5);
-      p.typeLocked = true;
-    }
-    touch(p);
-    ensureSelection();
-    renderAll();
-    if (target.startsWith('cat:') || target.startsWith('link:')) hud(`Moved to ${viewTitle(target)}`);
   }
 
-  function clearDropTargets() {
-    $$('.drop-target', els.sidebar).forEach((x) => x.classList.remove('drop-target'));
+  /** What the dock offers while an item is dragged. */
+  function dropTargetsHtml(p) {
+    const target = (id, icon, label) => `<div class="drop" data-drop="${esc(id)}">${icon}<span>${esc(label)}</span></div>`;
+    const dot = (c) => `<span class="dot c-${c}"></span>`;
+    const places = PV.isLink(p)
+      ? Links.LINK_TYPES.map((t) => target(`link:${t.id}`, dot(t.color), t.name))
+      : state.lib.categories.map((c) => target(`cat:${c.id}`, dot(c.color), c.name)).concat(target('uncategorized', dot('gray'), 'None'));
+    const first = p.deletedAt
+      ? target('restore', I.restore, 'Restore')
+      : target('favorites', p.favorite ? I.star : I.starFill, p.favorite ? 'Unfavorite' : 'Favorite');
+    return `${first}<i class="dock-sep"></i><div class="drop-strip">${places.join('')}</div>${p.deletedAt ? '' : `<i class="dock-sep"></i>${target('trash', I.trash, 'Delete')}`}`;
   }
 
   const ACTIONS = {
     new: () => createPrompt(),
     'new-category': () => newCategory(null),
+    library: (el) => libraryMenu(el),
+    search: () => focusSearch(),
+    'close-search': () => endSearch(),
+    undo: () => dock.runUndo(),
+    'fill-next': () => state.fill && state.fill.go(1),
+    'fill-back': () => state.fill && state.fill.go(-1),
+    'fill-cancel': () => state.fill && state.fill.finish(null),
+    'dock-new': (el) =>
+      openMenu(
+        [
+          { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
+          { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow }
+        ],
+        el
+      ),
+    main: () => {
+      const p = selected();
+      if (!p) return;
+      if (p.deletedAt) restorePrompt(p);
+      else if (PV.isLink(p)) openLink(p);
+      else copyPrompt(p);
+    },
     copy: () => copyPrompt(selected()),
     'add-link': () => addLinkFlow(),
     'open-link': () => openLink(selected()),
@@ -1807,23 +2174,20 @@
       })
     );
 
-    els.searchClear.innerHTML = I.clear;
-    $('.search-icon').innerHTML = I.search;
+    const label = (sel, icon, text) => ($(sel).innerHTML = icon + (text ? `<span>${text}</span>` : ''));
+    label('[data-place=all]', I.list, 'Prompts');
+    label('[data-place=links]', I.link, 'Links');
+    label('[data-place=favorites]', I.star, 'Favorites');
+    label('[data-place=recent]', I.clock, 'Recent');
+    label('[data-action=dock-new]', I.plus, 'New');
+    label('[data-action=search]', I.search, 'Search');
+    label('.search-icon', I.search);
+    label('[data-action=close-search]', I.close);
     els.sortBtn.innerHTML = I.sort;
-    els.settingsBtn.innerHTML = I.sliders;
-    els.newCategoryBtn.innerHTML = `${I.plus}<span>New Category</span>`;
+    els.libraryBtn.innerHTML = I.ellipsis;
 
     els.search.addEventListener('input', onSearchInput);
-    els.searchClear.addEventListener('click', (e) => {
-      e.preventDefault();
-      els.search.value = '';
-      onSearchInput();
-      els.search.focus();
-    });
     els.sortBtn.addEventListener('click', () => sortMenu(els.sortBtn));
-    els.newBtn.addEventListener('click', () => (isLinkView(state.view) ? addLinkFlow() : createPrompt()));
-    els.settingsBtn.addEventListener('click', openSettings);
-    els.newCategoryBtn.addEventListener('click', () => newCategory(null));
 
     // delegated [data-action] buttons
     document.addEventListener('click', (e) => {
@@ -1836,18 +2200,33 @@
       }
     });
 
-    // sidebar
-    els.sidebar.addEventListener('click', (e) => {
-      if (e.target.closest('[data-action]')) return;
-      const item = e.target.closest('[data-view]');
-      if (item) setView(item.dataset.view);
+    // categories and link types: click to filter, click again to see everything
+    els.chips.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-view]');
+      if (chip) setView(chip.dataset.view === state.view ? (isLinkView(state.view) ? 'links' : 'all') : chip.dataset.view);
     });
+    els.chips.addEventListener('wheel', (e) => {
+      if (!e.deltaX) els.chips.scrollLeft += e.deltaY;
+    }, { passive: true });
 
     // list
-    els.list.addEventListener('mousedown', (e) => {
+    els.list.addEventListener('pointerdown', (e) => {
       const row = e.target.closest('.row');
-      if (row && e.button === 0) select(row.dataset.id);
+      if (!row || e.button !== 0) return;
+      const p = findPrompt(row.dataset.id);
+      select(p.id);
+      if (e.pointerType === 'touch') return; // touch scrolls
+      dock.grab(e, row, {
+        targets: () => dropTargetsHtml(p),
+        accepts: (target) => canDrop(target, p),
+        onDrop: (target) => applyDrop(target, p)
+      });
     });
+    els.list.addEventListener('scroll', () => {
+      if (els.list.scrollTop + els.list.clientHeight < els.list.scrollHeight - 1200 || rows.size < drawn) return;
+      drawn += PAGE;
+      renderList(true);
+    }, { passive: true });
     els.list.addEventListener('dblclick', (e) => {
       const row = e.target.closest('.row');
       if (!row) return;
@@ -1873,97 +2252,22 @@
         if (p) openMenu(promptMenuItems(p), pos);
         return;
       }
-      const side = e.target.closest('[data-ctx]');
-      if (side && side.dataset.ctx === 'category') {
-        const cat = findCategory(side.dataset.ctxId);
-        if (!cat) return;
-        openMenu(
-          [
-            { label: 'Edit Category…', icon: I.pencil, action: () => editCategory(cat) },
-            { heading: 'Color' },
-            {
-              colors: true,
-              selected: cat.color,
-              onPick: (c) => {
-                cat.color = c;
-                scheduleSave();
-                renderAll();
-              }
-            },
-            { sep: true },
-            { label: 'Delete Category…', icon: I.trash, danger: true, action: () => deleteCategory(cat) }
-          ],
-          pos
-        );
+      const chip = e.target.closest('[data-ctx-id]');
+      const cat = chip && findCategory(chip.dataset.ctxId);
+      if (cat) {
+        openMenu(categoryEditItems(cat), pos);
         return;
       }
-      if (side && side.dataset.ctx === 'tag') {
-        const tag = side.dataset.ctxId;
-        openMenu(
-          [
-            { label: 'Rename Tag…', icon: I.pencil, action: () => renameTagFlow(tag) },
-            { sep: true },
-            { label: 'Remove Tag…', icon: I.trash, danger: true, action: () => deleteTagFlow(tag) }
-          ],
-          pos
-        );
-        return;
-      }
-      if (e.target.closest('#sidebar')) {
-        openMenu(
-          [
-            { label: 'New Category…', icon: I.plus, action: () => newCategory(null) },
-            { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow }
-          ],
-          pos
-        );
-      } else if (e.target.closest('#list-pane')) {
+      if (e.target.closest('#list-pane')) {
         openMenu(
           [
             { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
-            { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow }
+            { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
+            { label: 'New Category…', icon: I.folder, action: () => newCategory(null) }
           ],
           pos
         );
       }
-    });
-
-    // drag & drop prompts onto the sidebar
-    els.list.addEventListener('dragstart', (e) => {
-      const row = e.target.closest('.row');
-      if (!row) return;
-      state.dragId = row.dataset.id;
-      e.dataTransfer.setData('application/x-prompt-vault-id', row.dataset.id);
-      e.dataTransfer.effectAllowed = 'move';
-      row.classList.add('dragging');
-    });
-    els.list.addEventListener('dragend', () => {
-      state.dragId = null;
-      $$('.row.dragging', els.list).forEach((r) => r.classList.remove('dragging'));
-      clearDropTargets();
-    });
-    els.sidebar.addEventListener('dragover', (e) => {
-      const t = e.target.closest('[data-drop]');
-      if (!t || !state.dragId || !canDrop(t.dataset.drop, findPrompt(state.dragId))) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      if (!t.classList.contains('drop-target')) {
-        clearDropTargets();
-        t.classList.add('drop-target');
-      }
-    });
-    els.sidebar.addEventListener('dragleave', (e) => {
-      const t = e.target.closest('[data-drop]');
-      if (t && !t.contains(e.relatedTarget)) t.classList.remove('drop-target');
-    });
-    els.sidebar.addEventListener('drop', (e) => {
-      const t = e.target.closest('[data-drop]');
-      clearDropTargets();
-      if (!t || !state.dragId) return;
-      e.preventDefault();
-      const id = state.dragId;
-      state.dragId = null;
-      applyDrop(t.dataset.drop, id);
     });
 
     // close menus
@@ -2029,6 +2333,7 @@
     const inSearch = a === els.search;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    const onButton = a && a.tagName === 'BUTTON';
     let handled = true;
 
     if (mod && !e.altKey) {
@@ -2036,6 +2341,8 @@
       else if (k === 'l' && !e.shiftKey) addLinkFlow();
       else if (k === 'o' && !e.shiftKey) openLink(selected());
       else if (k === 'f' || k === 'k') focusSearch();
+      else if (['1', '2', '3', '4'].includes(k) && !e.shiftKey) goTo(['all', 'links', 'favorites', 'recent'][k - 1]);
+      else if (k === 'z' && !e.shiftKey && !editable) handled = dock.runUndo();
       else if (k === 'enter') copyPrompt(selected());
       else if (k === 'c' && e.shiftKey) copyPrompt(selected());
       else if (k === ',') openSettings();
@@ -2045,17 +2352,15 @@
       else handled = false;
     } else if (!e.altKey) {
       if ((k === 'arrowdown' || k === 'arrowup') && (!editable || inSearch)) moveSelection(k === 'arrowdown' ? 1 : -1);
-      else if (k === 'enter' && (inSearch || (!editable && a && a.closest && a.closest('#list')))) copyPrompt(selected());
+      else if (k === 'enter' && (inSearch || (!editable && !onButton && a && a.closest && a.closest('#list')))) copyPrompt(selected());
       else if ((k === 'delete' || (k === 'backspace' && a === els.list)) && !editable) trashPrompt(selected());
-      else if (k === 'escape' && inSearch) {
-        if (els.search.value) {
+      else if (k === 'escape' && state.fill) state.fill.finish(null);
+      else if (k === 'escape' && state.searching) {
+        if (els.search.value && inSearch) {
           els.search.value = '';
           onSearchInput();
-        } else {
-          els.search.blur();
-          els.list.focus();
-        }
-      } else handled = false;
+        } else endSearch();
+    } else handled = false;
     } else handled = false;
 
     if (handled) e.preventDefault();
@@ -2072,7 +2377,7 @@
       return true;
     };
     return {
-      info: async () => ({ version: 'browser preview', materialSupported: false, platform: 'web', portable: false }),
+      info: async () => ({ version: 'browser preview', platform: 'web', portable: false }),
       load: async () => {
         const s = localStorage.getItem(KEY);
         return s ? JSON.parse(s) : null;
@@ -2115,8 +2420,6 @@
   async function init() {
     try {
       state.info = (await api.info()) || {};
-      document.documentElement.classList.toggle('material', !!state.info.materialSupported);
-
       const raw = await api.load();
       state.lib = raw ? PV.normalizeLibrary(raw) : PV.createDefaultLibrary(Date.now());
       // Tidy up: old deleted prompts and blank prompts left over from a previous session.
@@ -2132,6 +2435,8 @@
         console.error(err);
       }
 
+      applyTheme();
+      darkMode.addEventListener('change', () => applyTheme(true));
       bindEvents();
       ensureSelection();
       renderAll();
