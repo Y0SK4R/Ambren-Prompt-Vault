@@ -15,8 +15,8 @@
   const COLORS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'indigo', 'gray'];
   const THEMES = ['system', 'light', 'dark'];
   const SORTS = ['updated', 'created', 'title', 'used'];
-  const CLICK_FEELS = ['soft', 'crisp', 'deep'];
-  const KEY_FEELS = ['tight', 'full'];
+  const CLICK_FEELS = ['soft', 'crisp', 'deep', 'own'];
+  const KEY_FEELS = { tight: 'Tight', full: 'Full', creamy: 'Creamy', office: 'Quiet Office', typewriter: 'Typewriter' };
   const VOICE_LANGUAGES = {
     auto: 'Recognize it',
     en: 'English', nl: 'Dutch', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', pl: 'Polish',
@@ -37,10 +37,18 @@
     intro: true, // play the opening animation
     introSound: true, // and its sound
     clickSounds: false,
-    clickFeel: 'soft', // or 'crisp', 'deep'
+    clickFeel: 'soft', // or one of CLICK_FEELS
+    ownClick: null, // the user's own click, { name, sound }
     typeSounds: false,
-    keyFeel: 'tight', // or 'full'
+    keyFeel: 'tight', // or one of KEY_FEELS
+    quiet: Theme.DEFAULT_QUIET, // the hours without sounds
     voiceLanguage: 'auto', // or one of VOICE_LANGUAGES
+    voiceCommands: true, // "new line" starts a new line
+    microphone: null, // { id, name }, or what Windows uses
+    round: 100, // how round the corners are, in percent
+    glass: 50, // how see-through the dock is, 0 to 100
+    magnify: true, // the dock's icons grow under the mouse
+    seasonal: true, // snow in December
     dock: 'bottom', // or 'left', 'right'
     schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
     milestones: null // the highest ones reached, { items, copies }; null until first counted
@@ -307,6 +315,15 @@
     return { items: last('items'), copies: last('copies') };
   }
 
+  const percent = (v, most, fallback) => (Number.isFinite(v) ? Math.min(most, Math.max(0, Math.round(v))) : fallback);
+
+  /** Half a second of sound at most, as base64. */
+  function normalizeClick(c) {
+    if (!c || typeof c !== 'object' || typeof c.sound !== 'string') return null;
+    if (!c.sound || c.sound.length > 60000 || !/^[A-Za-z0-9+/]+=*$/.test(c.sound)) return null;
+    return { name: str(c.name).slice(0, 60) || 'My sound', sound: c.sound };
+  }
+
   function normalizeSettings(s) {
     const src = s && typeof s === 'object' ? s : {};
     return {
@@ -321,10 +338,18 @@
       intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
       introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound,
       clickSounds: src.clickSounds === true,
-      clickFeel: CLICK_FEELS.includes(src.clickFeel) ? src.clickFeel : DEFAULT_SETTINGS.clickFeel,
+      clickFeel: CLICK_FEELS.includes(src.clickFeel) && (src.clickFeel !== 'own' || normalizeClick(src.ownClick)) ? src.clickFeel : DEFAULT_SETTINGS.clickFeel,
+      ownClick: normalizeClick(src.ownClick),
       typeSounds: src.typeSounds === true,
-      keyFeel: KEY_FEELS.includes(src.keyFeel) ? src.keyFeel : DEFAULT_SETTINGS.keyFeel,
+      quiet: Theme.normalizeQuiet(src.quiet),
+      keyFeel: Object.hasOwn(KEY_FEELS, src.keyFeel) ? src.keyFeel : DEFAULT_SETTINGS.keyFeel,
       voiceLanguage: Object.hasOwn(VOICE_LANGUAGES, src.voiceLanguage) ? src.voiceLanguage : DEFAULT_SETTINGS.voiceLanguage,
+      voiceCommands: src.voiceCommands !== false,
+      microphone: src.microphone && src.microphone.id ? { id: str(src.microphone.id), name: str(src.microphone.name).slice(0, 80) || 'Microphone' } : null,
+      round: percent(src.round, 150, DEFAULT_SETTINGS.round),
+      glass: percent(src.glass, 100, DEFAULT_SETTINGS.glass),
+      magnify: src.magnify !== false,
+      seasonal: src.seasonal !== false,
       dock: DOCK_SIDES.includes(src.dock) ? src.dock : DEFAULT_SETTINGS.dock,
       schedule: Theme.normalizeSchedule(src.schedule),
       milestones: normalizeMilestones(src.milestones)

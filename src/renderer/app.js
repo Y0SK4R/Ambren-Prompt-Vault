@@ -1610,7 +1610,7 @@
         if (state.fill !== fill) return;
         voice.cancel();
         state.fill = null;
-        dock.rest = state.searching ? 'search' : 'places';
+        dock.rest = restShape();
         dock.settle();
         if (!state.searching) els.list.focus({ preventScroll: true });
         if (selected() === p) renderText(p);
@@ -1683,22 +1683,82 @@
      Voice typing
      ============================================================ */
 
+  let soundFile = null; // the name of the one being written down
   const voice = window.PVVoice.create({
     api,
     dock,
     hud,
     openSheet,
-    language: () => settings().voiceLanguage,
+    options: () => ({ language: settings().voiceLanguage, commands: settings().voiceCommands, microphone: settings().microphone && settings().microphone.id }),
     target: voiceTarget,
+    onFile(file) {
+      const b = $('[data-action=dock-new]');
+      if (file && !soundFile) hud(`Writing down “${short(file.name)}”`, 'mic');
+      soundFile = file && file.name;
+      b.classList.toggle('busy', !!file);
+      b.style.setProperty('--done', file ? file.done : 0);
+      b.lastElementChild.textContent = file ? `${Math.round(file.done * 100)}%` : 'New';
+    },
     restore() {
-      dock.rest = state.fill ? 'fill' : state.searching ? 'search' : 'places';
+      dock.rest = restShape();
       dock.settle();
       if (state.fill) $('#fill-value').focus();
     }
   });
 
+  /** The dock's shape when nothing else is going on. */
+  function restShape() {
+    return state.fill ? 'fill' : state.searching ? 'search' : 'places';
+  }
+
+  /** Searches for what was said, or for the title that sounds most like it. */
+  function searchFor(said) {
+    const words = window.PVSpeech.searchWords(said);
+    const all = state.lib.prompts.filter((p) => !p.deletedAt);
+    const find = (query) => PV.getVisiblePrompts(state.lib, { view: 'all', query, sort: settings().sort }).length;
+    focusSearch();
+    els.search.value = find(words) ? words : window.PVSpeech.closestTitle(words, all.map((p) => p.title)) || words;
+    onSearchInput();
+  }
+
+  /** Asks for a file. Resolves to it, or null. */
+  function pickFile(accept) {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = accept;
+      input.addEventListener('change', () => resolve(input.files[0] || null));
+      input.addEventListener('cancel', () => resolve(null));
+      input.click();
+    });
+  }
+
+  const SOUND_FILES = 'audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm,.mp4';
+
+  /** A voice memo or another sound file becomes a new prompt. */
+  async function soundToPrompt() {
+    if (voice.busy) {
+      hud('Still writing down another file', 'warn');
+      return;
+    }
+    const file = await pickFile(SOUND_FILES);
+    const text = file && (await voice.fromFile(file));
+    if (!text) return;
+    const p = PV.newPrompt({ title: file.name.replace(/\.[^.]+$/, ''), content: text });
+    state.lib.prompts.unshift(p);
+    scheduleSave();
+    // Don't take someone away from what they're writing.
+    if (!isEditable(document.activeElement) && !state.sheet && !state.peek && !state.fill) {
+      state.view = 'all';
+      changeSelection(p.id);
+    }
+    renderAll();
+    hud(`“${short(p.title)}” is written down`, 'mic');
+  }
+
   /** Where spoken words go: the blank being filled in, or the text of the selected item. */
   function voiceTarget() {
+    if (state.searching) return { use: searchFor };
     if (state.fill) {
       const field = $('#fill-value');
       if (field.tagName !== 'TEXTAREA') return null; // numbers, dates and yes/no are quicker to click
@@ -2218,23 +2278,26 @@
     clearTimeout(themeTimer);
     root.classList.toggle('theming', !!smooth);
     themeTimer = setTimeout(() => root.classList.remove('theming'), 600);
-    const { custom } = settings();
+    const { custom, glass, round } = settings();
     const palette = (shownPalette = Theme.activePalette(settings(), new Date()));
     const looks = [[':root', palette], ...Theme.PALETTES.map((t) => t.id).concat('custom').map((id) => [`[data-palette="${id}"] .theme-art`, id])];
     const rules = (dark) =>
       looks
         .map(([selector, id]) => {
-          const colors = Object.entries(Theme.colors({ palette: id, custom }, dark));
+          const colors = Object.entries(Theme.colors({ palette: id, custom, glass }, dark));
           return `${selector} { ${colors.map(([name, value]) => `--${name}: ${value}`).join('; ')} }`;
         })
         .join('\n');
-    themeSheet.replaceSync(`${rules(false)}\n@media (prefers-color-scheme: dark) {\n${rules(true)}\n}`);
+    themeSheet.replaceSync(`:root { --round: ${round / 100} }\n${rules(false)}\n@media (prefers-color-scheme: dark) {\n${rules(true)}\n}`);
   }
 
   /** Themes that change by themselves. */
   function followClock() {
+    seasons.update();
     if (shownPalette !== Theme.activePalette(settings(), new Date())) applyTheme(true);
   }
+
+  const seasons = window.PVSeasons.create(() => (state.lib && settings().seasonal ? Theme.season(new Date()) : null));
 
   function moveDock(side) {
     settings().dock = side;
@@ -2242,7 +2305,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal'];
 
   function openSettings() {
     if (state.sheet) return;
@@ -2251,6 +2314,8 @@
             <div class="segmented" role="radiogroup" aria-label="${label}">${all.map((f) => `<button data-feel-of="${key}" data-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>`;
     const toggle = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <button class="switch" data-set="${key}" role="switch" aria-label="${label}"></button></div>`;
+    const slider = (key, most, label, ends) => `<div class="settings-row"><div class="lbl">${label}</div><div class="slider"><span>${ends[0]}</span>
+      <input type="range" min="0" max="${most}" data-range="${key}" aria-label="${label}" /><span>${ends[1]}</span></div></div>`;
     const colorRow = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <div class="swatches" data-color-for="${key}">${Theme.SWATCHES.map((c) => `<button class="color-btn" data-hex="${c}" style="--dot: ${c}" title="${c}" aria-label="${c}"></button>`).join('')}
         <label class="any-color" title="Any color"><input type="color" aria-label="${label}: any color" /></label></div></div>`;
@@ -2272,7 +2337,7 @@
           <div class="custom-theme"><div>
             ${colorRow('accent', 'Main color', 'Buttons, highlights and links.')}
             ${colorRow('tint', 'Background color', 'Mixed softly into the windows and the dock.')}
-            <div class="settings-row"><div class="lbl">Background strength</div><input type="range" min="0" max="100" aria-label="Background strength" /></div>
+            <div class="settings-row"><div class="lbl">Background strength</div><input type="range" min="0" max="100" data-range="strength" aria-label="Background strength" /></div>
           </div></div>
           <div class="settings-row"><div class="lbl">Appearance</div>
             <div class="segmented" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark']
@@ -2285,6 +2350,10 @@
           </div></div>
           <div class="settings-row"><div class="lbl">Dock position</div>
             <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
+          ${toggle('magnify', 'Dock grows under the mouse', 'The icons near your mouse get bigger, like on a Mac.')}
+          ${slider('round', 150, 'Corners', ['Square', 'Round'])}
+          ${slider('glass', 100, 'Dock glass', ['Solid', 'Clear'])}
+          ${toggle('seasonal', 'Seasonal looks', 'Blossom in April, fireflies in July, leaves in October and snow in December. They rest while you type.')}
         </div></div>
         <div class="settings-group"><h3>General</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Quick open shortcut<small id="hotkey-hint"></small></div>
@@ -2301,12 +2370,19 @@
           ${toggle('clickSounds', 'Click sounds', 'A soft click for everything you click, copy, move and delete.')}
           ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
           ${feels('clickFeel', 'Sound of the clicks', PV.CLICK_FEELS)}
-          ${feels('keyFeel', 'Sound of the keys', PV.KEY_FEELS)}
+          <div class="settings-row"><div class="lbl">Your own click<small id="own-hint"></small></div><button class="btn" data-set="ownClick">Choose…</button></div>
+          <div class="settings-row"><div class="lbl">Sound of the keys</div><button class="select-btn" data-set="keyFeel"></button></div>
+          ${toggle('quiet', 'Quiet hours', 'No sounds at all between these times.')}
+          <div class="unfold" id="quiet"><div><div class="settings-row"><div class="lbl">Quiet</div><div class="pair"><span>from</span>
+            <input type="time" class="time" data-quiet="from" aria-label="Quiet from" /><span>to</span>
+            <input type="time" class="time" data-quiet="to" aria-label="Quiet until" /></div></div></div></div>
         </div></div>
         <div class="settings-group"><h3>Voice Typing</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Speech model<small id="voice-hint"></small></div><button class="btn" data-set="voice"></button></div>
           <div class="settings-row"><div class="lbl">Language you speak<small>Choosing one makes it faster.</small></div>
             <button class="select-btn" data-set="voiceLanguage"></button></div>
+          <div class="settings-row"><div class="lbl">Microphone</div><button class="select-btn" data-set="microphone"></button></div>
+          ${toggle('voiceCommands', 'Spoken commands', 'Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Works in English, Dutch, German, French and Spanish.')}
         </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
@@ -2335,6 +2411,17 @@
       $$('[data-set-dock]', body).forEach((b) => mark(b, s.dock === b.dataset.setDock));
       $$('[data-feel]', body).forEach((b) => mark(b, s[b.dataset.feelOf] === b.dataset.feel));
       $('[data-set=voiceLanguage]', body).innerHTML = esc(PV.VOICE_LANGUAGES[s.voiceLanguage]) + I.chevronDown;
+      $('[data-set=keyFeel]', body).innerHTML = esc(PV.KEY_FEELS[s.keyFeel]) + I.chevronDown;
+      $('[data-set=microphone]', body).innerHTML = `<span class="clip">${esc(s.microphone ? s.microphone.name : 'Chosen by Windows')}</span>${I.chevronDown}`;
+      $('[data-feel=own]', body).disabled = !s.ownClick;
+      $('#own-hint', body).textContent = s.ownClick ? s.ownClick.name : 'Any short sound file. The first half second is used.';
+      mark($('[data-set=quiet]', body), s.quiet.on);
+      const hours = $('#quiet', body);
+      hours.classList.toggle('open', s.quiet.on);
+      hours.inert = !s.quiet.on;
+      $$('[data-quiet]', body).forEach((t) => {
+        if (document.activeElement !== t) t.value = s.quiet[t.dataset.quiet];
+      });
       mark($('[data-set=schedule]', body), s.schedule.on);
       const plan = $('#schedule', body);
       plan.classList.toggle('open', s.schedule.on);
@@ -2357,7 +2444,7 @@
         any.classList.toggle('selected', !Theme.SWATCHES.includes(value));
         $('input', any).value = value;
       });
-      $('input[type=range]', body).value = s.custom.strength;
+      $$('[data-range]', body).forEach((r) => (r.value = r.dataset.range === 'strength' ? s.custom.strength : s[r.dataset.range]));
       const hk = HOTKEYS.find((h) => h.value === s.hotkey) || { label: s.hotkey || 'Off' };
       $('[data-set=hotkey]', body).innerHTML = esc(hk.label) + I.chevronDown;
       $('#hotkey-hint', body).innerHTML = state.hotkeyOk
@@ -2389,6 +2476,7 @@
       sync();
     };
     const setSchedule = (change) => paint({ schedule: Theme.normalizeSchedule({ ...settings().schedule, ...change }) }, true);
+    const setQuiet = (change) => paint({ quiet: Theme.normalizeQuiet({ ...settings().quiet, ...change }) });
     const setCustom = (change, smooth) => paint({ custom: Theme.normalizeCustom({ ...settings().custom, ...change }) }, smooth);
 
     const apply = async () => {
@@ -2402,6 +2490,50 @@
       sync();
     };
 
+    /** Plays a click or a key, to hear what you get. */
+    const hear = (keys, feel) => {
+      window.PVSound.click(keys ? 'key' : 'tap', feel);
+      setTimeout(() => window.PVSound.click(keys ? 'lift' : 'release', feel), 90);
+    };
+    const pick = (b, items) => {
+      openMenu(items, b);
+      if (state.menu) state.menu.el.style.zIndex = 70; // menus sit above sheets
+    };
+    const save = (change) => {
+      Object.assign(settings(), change);
+      scheduleSave();
+      sync();
+    };
+
+    async function chooseOwnClick() {
+      const file = await pickFile(SOUND_FILES);
+      if (!file) return;
+      const sound = file.size < 20e6 && (await file.arrayBuffer().then(window.PVSound.makeOwn).catch(() => null));
+      if (!sound) {
+        hud('Can’t use that file. Try a short MP3 or WAV', 'warn');
+        return;
+      }
+      window.PVSound.setOwn(sound);
+      save({ ownClick: { name: file.name.replace(/\.[^.]+$/, '').slice(0, 60), sound }, clickFeel: 'own' });
+      hear(false, 'own');
+    }
+
+    async function chooseMicrophone(b) {
+      let found = [];
+      try {
+        found = await window.PVVoice.microphones();
+      } catch (err) {
+        console.warn('No microphones', err);
+      }
+      if (!document.contains(b)) return;
+      const { microphone } = settings();
+      const mics = microphone && !found.some((m) => m.id === microphone.id) ? found.concat({ ...microphone, gone: true }) : found;
+      pick(b, [
+        { label: 'Chosen by Windows', checked: !microphone, action: () => save({ microphone: null }) },
+        ...mics.map((m) => ({ label: m.name, hint: m.gone ? 'Not connected' : '', checked: !!microphone && microphone.id === m.id, action: () => save({ microphone: { id: m.id, name: m.name } }) }))
+      ]);
+    }
+
     openSheet({
       html: '<div id="settings-body"></div>',
       actions: [{ label: 'Done', value: 'done', primary: true }],
@@ -2410,7 +2542,11 @@
         render();
         syncVoice();
         body.addEventListener('input', (e) => {
-          if (e.target.type === 'range') setCustom({ strength: e.target.value });
+          if (e.target.type === 'range') {
+            const { range } = e.target.dataset;
+            if (range === 'strength') setCustom({ strength: e.target.value });
+            else paint({ [range]: Number(e.target.value) });
+          } else if (e.target.dataset.quiet) setQuiet(e.target.value ? { [e.target.dataset.quiet]: e.target.value } : {});
           else if (e.target.type === 'time') setSchedule(e.target.value ? { [e.target.dataset.time]: e.target.value } : {});
           else if (e.target.type === 'color') setCustom({ [e.target.closest('[data-color-for]').dataset.colorFor]: e.target.value });
         });
@@ -2447,9 +2583,7 @@
             settings()[feelOf] = chosen;
             scheduleSave();
             sync();
-            const keys = feelOf === 'keyFeel';
-            window.PVSound.click(keys ? 'key' : 'tap', chosen); // hear what you get
-            setTimeout(() => window.PVSound.click(keys ? 'lift' : 'release', chosen), 90);
+            hear(false, chosen);
             return;
           }
           const part = e.target.closest('[data-part]');
@@ -2487,9 +2621,23 @@
               b
             );
             if (state.menu) state.menu.el.style.zIndex = 70;
-          } else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
+          } else if (key === 'keyFeel') {
+            pick(b, Object.entries(PV.KEY_FEELS).map(([id, label]) => ({
+              label,
+              checked: settings().keyFeel === id,
+              action: () => {
+                save({ keyFeel: id });
+                hear(true, id);
+              }
+            })));
+          } else if (key === 'ownClick') await chooseOwnClick();
+          else if (key === 'microphone') await chooseMicrophone(b);
+          else if (key === 'quiet') setQuiet({ on: !settings().quiet.on });
+          else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
           else if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
+            if (key === 'magnify') dock.magnify = settings().magnify;
+            if (key === 'seasonal') seasons.update();
             if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
             await apply();
           } else if (key === 'hotkey') {
@@ -2553,13 +2701,15 @@
 
   const short = (text) => (text.length > 32 ? text.slice(0, 31).trimEnd() + '…' : text);
 
+  const quiet = () => Theme.isQuiet(settings().quiet, new Date());
+
   /** Soft sounds for what you do, if they're turned on. */
   function click(kind) {
-    if (state.lib && settings().clickSounds) window.PVSound.click(kind, settings().clickFeel);
+    if (state.lib && settings().clickSounds && !quiet()) window.PVSound.click(kind, settings().clickFeel);
   }
 
   function typeSound(e) {
-    if (!state.lib || !settings().typeSounds || e.ctrlKey || e.metaKey || !isEditable(e.target) || e.target.readOnly || voice.active) return;
+    if (!state.lib || !settings().typeSounds || quiet() || e.ctrlKey || e.metaKey || !isEditable(e.target) || e.target.readOnly || voice.active) return;
     if (e.repeat) return; // a key that's held down only goes down once
     const kind = e.type === 'keyup' ? (e.key.length === 1 || /^(Enter|Backspace|Delete)$/.test(e.key) ? 'lift' : '') : { ' ': 'space', Enter: 'enter', Backspace: 'erase', Delete: 'erase' }[e.key] || (e.key.length === 1 ? 'key' : '');
     if (kind) window.PVSound.click(kind, settings().keyFeel);
@@ -2622,8 +2772,8 @@
     state.searching = false;
     state.query = '';
     els.search.value = '';
-    dock.rest = 'places';
-    if (dock.mode === 'search') dock.setMode('places');
+    dock.rest = restShape();
+    if (dock.mode === 'search') dock.settle();
     if (draw === false) return;
     if (p && found && !visible().includes(p)) state.view = p.deletedAt ? 'trash' : PV.isLink(p) ? 'links' : 'all';
     ensureSelection();
@@ -2702,7 +2852,10 @@
       openMenu(
         [
           { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
-          { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow }
+          { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
+          soundFile
+            ? { label: `Stop Writing Down “${short(soundFile)}”`, icon: I.close, action: () => voice.stopFile() }
+            : { label: 'Text from Sound File…', icon: I.mic, action: soundToPrompt }
         ],
         el
       ),
@@ -2782,6 +2935,7 @@
     label('[data-action=settings]', I.gear, 'Settings');
     label('.search-icon', I.search);
     label('[data-action=close-search]', I.close);
+    label('[data-pane=search] [data-action=speak]', I.mic);
     els.sortBtn.innerHTML = I.sort;
     els.libraryBtn.innerHTML = I.ellipsis;
 
@@ -3056,7 +3210,7 @@
         cancelDownload: async () => {},
         delete: async () => {},
         prepare: async () => {},
-        transcribe: async (sound, language) => (window.__voice ? window.__voice(sound, language) : '')
+        transcribe: async (sound, language) => ({ text: window.__voice ? await window.__voice(sound, language) : '', language: language === 'auto' ? 'en' : language })
       },
       showWindow: async () => true,
       flushed() {},
@@ -3090,6 +3244,8 @@
 
       applyTheme();
       dock.side = settings().dock;
+      dock.magnify = settings().magnify;
+      window.PVSound.setOwn(settings().ownClick && settings().ownClick.sound);
       bindEvents();
       ensureSelection();
       renderAll();
@@ -3097,7 +3253,8 @@
       const intro = settings().intro && !state.info.startHidden;
       if (!intro) Intro.dismiss();
       if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
-      if (intro) Intro.play(settings().introSound);
+      if (intro) Intro.play(settings().introSound && !quiet());
+      seasons.update();
       document.documentElement.dataset.ready = 'true';
       celebrate();
     } catch (err) {
