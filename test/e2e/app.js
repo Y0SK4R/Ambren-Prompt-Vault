@@ -34,10 +34,10 @@ async function until(what, check, ms = 15000) {
 }
 
 const powershell = (script) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
-/** Is the app's window on the screen? (Hidden windows still exist, so this looks it up by its title.) */
-const windowVisible = () =>
+/** Is one of the app's windows on the screen? (Hidden windows still exist, so this looks it up by its title.) */
+const windowVisible = (title = 'Prompt Vault') =>
   powershell(
-    `Add-Type -Name V -Namespace W -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, 'Prompt Vault'))`
+    `Add-Type -Name V -Namespace W -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, '${title}'))`
   ) === 'True';
 
 /** The whole screen, which also shows the window's own look. Returns how light the list is, 0 to 255. */
@@ -94,12 +94,28 @@ async function quit({ app, page }) {
 }
 
 async function main() {
-  /* first start: opening animation, prompts */
+  /* first start: opening animation, the first steps, prompts */
   let run = await start();
   let { page } = run;
   await until('the window', () => windowVisible());
   await page.waitForSelector('#intro', { state: 'detached' });
-  await page.locator('#home h1', { hasText: 'Good' }).waitFor();
+  await page.waitForSelector('#welcome');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(shots, 'welcome.png') });
+  await page.click('.w-next');
+  await page.fill('.w-name', 'Sam');
+  await page.click('.w-next');
+  for (const step of ['uses', 'bring', 'look', 'sounds', 'controls', 'try']) {
+    await page.waitForSelector(`#welcome[data-step=${step}]`);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(shots, `welcome-${step}.png`) });
+    await page.click('.w-next');
+  }
+  await page.click('#welcome[data-step=done] .w-next');
+  await page.waitForSelector('#welcome', { state: 'detached' });
+  await until('the first steps to be remembered', () => library().settings.welcomed && library().settings.name === 'Sam');
+  await page.locator('#home h1', { hasText: ', Sam' }).waitFor();
+  await page.waitForTimeout(2500);
   await page.screenshot({ path: path.join(shots, 'home.png') });
   await toDock(page);
   await page.click('[data-place=all]');
@@ -190,7 +206,7 @@ async function main() {
   await page.keyboard.press('Control+o');
   const ownShown = () =>
     powershell("Get-Process | Where-Object { $_.MainWindowTitle -eq 'Windows prompt' } | Measure-Object | Select-Object -ExpandProperty Count") !== '0' ||
-    page.context().pages().some((x) => x.url().includes('own.html'));
+    run.page.context().pages().some((x) => x.url().includes('own.html'));
   await until('the own window', ownShown);
   const own = await until('its page', () => page.context().pages().find((x) => x.url().includes('own.html')), 5000).catch(() => null);
   if (own) {
@@ -305,11 +321,47 @@ async function main() {
   await new Promise((r) => second.on('exit', r));
   await until('the window to return', () => windowVisible());
 
-  /* the global shortcut hides the window when it's in front, and brings it back with the search focused */
   const hotkey = () =>
     powershell(
       `Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, int e);'; 0x11,0x10,0x20 | % { [W.K]::keybd_event($_,0,0,0) }; Start-Sleep -m 80; 0x20,0x10,0x11 | % { [W.K]::keybd_event($_,0,2,0) }`
     );
+
+  /* the dock on the desktop is there while the window is away */
+  await page.keyboard.press('Control+,');
+  await page.click('[data-choose=desktopDock][data-value=top]');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.click('.tl-close');
+  await until('the dock on the desktop', () => windowVisible('Prompt Vault: dock'));
+  await wait(1200);
+  photographScreen('desktop-dock.png');
+
+  /* the global shortcut opens the quick bar, which copies a prompt */
+  hotkey();
+  await until('the quick bar', () => windowVisible('Prompt Vault: find'));
+  const bar = await until('its page', () => page.context().pages().find((x) => x.url().includes('bar.html')), 5000).catch(() => null);
+  if (bar) {
+    await bar.waitForSelector('.bar-row');
+    await bar.keyboard.type('windows prompt');
+    await wait(300);
+    photographScreen('quick-bar.png');
+    await bar.keyboard.press('Enter');
+    await until('the copy from the quick bar', () => powershell('Get-Clipboard -Raw') === '2 ideas');
+  } else {
+    console.log('::warning::The quick bar opened, but its page could not be looked at.');
+    hotkey();
+  }
+  await until('the quick bar to go away', () => !windowVisible('Prompt Vault: find'));
+  await page.evaluate(() => window.PVApi.showMain());
+  await until('the window to return', () => windowVisible());
+  await until('the dock on the desktop to go away', () => !windowVisible('Prompt Vault: dock'));
+  await page.keyboard.press('Control+,');
+  await page.click('[data-choose=hotkeyOpens][data-value=app]');
+  await page.click('[data-choose=desktopDock][data-value=off]');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+
+  /* or it hides the window when it's in front, and brings it back with the search focused */
   await page.evaluate(() => document.activeElement.blur());
   hotkey();
   await wait(700);
@@ -325,6 +377,9 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.locator('.row', { hasText: 'Windows prompt' }).click();
   await page.fill('#content-input', 'last words');
+  await page.keyboard.press('Control+o'); // comes back with the app
+  await until('the own window', ownShown);
+  await wait(600);
   await quit(run);
   assert.ok(library().prompts.some((p) => p.content === 'last words'), 'the last edit should be saved');
   assert.ok(fs.existsSync(path.join(data, 'window-state.json')));
@@ -334,6 +389,8 @@ async function main() {
   await wait(1500);
   assert.equal(windowVisible(), false);
   assert.equal(await run.page.locator('#intro').count(), 0);
+  assert.equal(await run.page.locator('#welcome').count(), 0);
+  await until('the own window to come back', ownShown);
   await quit(run);
   console.log('The app works.');
 }

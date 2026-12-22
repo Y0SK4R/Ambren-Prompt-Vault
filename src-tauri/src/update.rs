@@ -1,0 +1,128 @@
+//! New versions of the app. They come from the project's releases on GitHub: this asks what the
+//! latest one is, downloads its installer, compares it with the fingerprint GitHub gives for it, and
+//! starts it. Nothing about the user or the library is sent.
+
+use crate::fetch;
+use serde::Serialize;
+use serde_json::Value;
+use std::{fs, path::Path, path::PathBuf, sync::atomic::AtomicBool};
+
+const LATEST: &str = "https://api.github.com/repos/Y0SK4R/prompt-vault/releases/latest";
+const PROJECT: &str = "https://github.com/Y0SK4R/prompt-vault/releases/";
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Release {
+    pub version: String,
+    /// The release's own page, with what's new.
+    pub page: String,
+    /// The installer.
+    url: String,
+    size: u64,
+    sha256: String,
+}
+
+/// "v1.10.2" as numbers that can be compared. None for anything else, such as "2.0-beta".
+fn numbers(version: &str) -> Option<[u32; 3]> {
+    let parts: Vec<u32> = version.trim_start_matches('v').split('.').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+    parts.try_into().ok()
+}
+
+/// What GitHub says, as long as it's a complete release of this project with an installer.
+fn parse(found: &Value) -> Option<Release> {
+    let version = found["tag_name"].as_str()?.trim_start_matches('v').to_string();
+    numbers(&version)?;
+    if found["draft"] == true || found["prerelease"] == true {
+        return None;
+    }
+    let name = format!("Prompt-Vault-Setup-{version}.exe");
+    let file = found["assets"].as_array()?.iter().find(|a| a["name"] == name.as_str())?;
+    let url = file["browser_download_url"].as_str()?.to_string();
+    let sha256 = file["digest"].as_str()?.strip_prefix("sha256:")?.to_ascii_lowercase();
+    let page = found["html_url"].as_str()?.to_string();
+    let ours = url.starts_with(&format!("{PROJECT}download/")) && page.starts_with(PROJECT) && sha256.len() == 64;
+    ours.then_some(Release { version, page, url, size: file["size"].as_u64()?, sha256 })
+}
+
+/// The latest version, if it's newer than this one.
+pub async fn check(current: &str) -> Result<Option<Release>, String> {
+    let offline = "Couldn’t look for updates. Check your internet connection and try again.";
+    let answer = fetch::download(LATEST).await.ok_or(offline)?;
+    let (bytes, _) = fetch::body(answer, 1024 * 1024).await.ok_or(offline)?;
+    let found = serde_json::from_slice::<Value>(&bytes).ok().as_ref().and_then(parse);
+    Ok(found.filter(|r| numbers(&r.version) > numbers(current)))
+}
+
+/// Downloads the installer into a folder of its own.
+pub async fn download(release: &Release, progress: impl Fn(f64)) -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir().join("Prompt Vault Update");
+    let file = dir.join(format!("Prompt-Vault-Setup-{}.exe", release.version));
+    let _ = fs::remove_dir_all(&dir); // what's left of an earlier one
+    fetch::save(&release.url, release.size, &release.sha256, &file, "update", &AtomicBool::new(false), progress).await?;
+    Ok(file)
+}
+
+/// Starts the installer, which waits for the app to end and opens it again. `hidden` shows nothing,
+/// and the app comes back in the tray.
+pub fn install(file: &Path, hidden: bool) -> std::io::Result<()> {
+    let mut setup = std::process::Command::new(file);
+    setup.args([if hidden { "/S" } else { "/P" }, "/UPDATE", "/R"]);
+    if hidden {
+        setup.args(["/ARGS", "--hidden"]);
+    }
+    setup.spawn().map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn release() -> Value {
+        json!({ "tag_name": "v2.1.0", "html_url": "https://github.com/Y0SK4R/prompt-vault/releases/tag/v2.1.0", "assets": [
+            { "name": "Prompt-Vault-2.1.0-Portable.exe" },
+            { "name": "Prompt-Vault-Setup-2.1.0.exe", "size": 9, "digest": format!("sha256:{}", "Ab".repeat(32)),
+              "browser_download_url": "https://github.com/Y0SK4R/prompt-vault/releases/download/v2.1.0/Prompt-Vault-Setup-2.1.0.exe" }
+        ] })
+    }
+
+    #[test]
+    fn finds_the_installer_of_a_release() {
+        let r = parse(&release()).unwrap();
+        assert_eq!((r.version.as_str(), r.size, r.sha256), ("2.1.0", 9, "ab".repeat(32)));
+    }
+
+    #[test]
+    fn refuses_anything_incomplete_or_from_elsewhere() {
+        let with = |path: &str, v: Value| {
+            let mut r = release();
+            *r.pointer_mut(path).unwrap() = v;
+            parse(&r)
+        };
+        assert_eq!(with("/tag_name", json!("nightly")), None);
+        assert_eq!(with("/assets/1/digest", Value::Null), None);
+        assert_eq!(with("/assets/1/name", json!("Prompt-Vault-Setup-2.0.0.exe")), None);
+        assert_eq!(with("/assets/1/browser_download_url", json!("https://example.com/Prompt-Vault-Setup-2.1.0.exe")), None);
+        assert_eq!(with("/html_url", json!("file:///c:/")), None);
+        let mut beta = release();
+        beta["prerelease"] = json!(true);
+        assert_eq!(parse(&beta), None);
+        assert_eq!(parse(&json!({ "message": "Not Found" })), None);
+    }
+
+    #[test]
+    fn versions_are_compared_as_numbers() {
+        assert!(numbers("v1.10.0") > numbers("1.9.9") && numbers("2.0.0") > numbers("1.99.99"));
+        assert!(numbers("2.0.0") <= numbers("2.0.0"));
+        assert_eq!(numbers("2.0"), None);
+    }
+
+    /// Goes online. To run it: cargo test --release -- --ignored
+    #[tokio::test]
+    #[ignore]
+    async fn the_real_releases_can_be_read_and_downloaded() {
+        let r = check("1.0.0").await.unwrap().expect("a release");
+        assert_eq!(check(&r.version).await.unwrap(), None);
+        let file = download(&r, |_| ()).await.unwrap();
+        assert_eq!(fs::metadata(file).unwrap().len(), r.size);
+    }
+}

@@ -1,0 +1,260 @@
+/* The quick bar and the dock on the desktop: windows that are nothing but one piece of glass. */
+
+.small,
+.small body {
+  background: transparent;
+}
+
+.small body {
+  display: flex;
+  justify-content: center;
+}
+
+:is(#bar, #desk) {
+  /* Nothing in Windows blurs what's behind a window like this, so it's nearly solid. */
+  background: color-mix(in srgb, var(--elevated) 96%, transparent);
+  box-shadow: 0 0 0 0.5px var(--separator-strong), inset 0 1px 0 var(--glass-edge), 0 10px 26px rgba(0, 0, 0, 0.26), 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+/* ---------- the quick bar ---------- */
+
+.bar body {
+  align-items: flex-start;
+  padding: 14px 24px 40px;
+}
+
+#bar {
+  width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: calc(20px * var(--round));
+  opacity: 0;
+}
+
+.bar[data-ready] #bar {
+  opacity: 1;
+}
+
+.bar.done #bar {
+  transition: opacity 0.16s 0.24s;
+  opacity: 0;
+}
+
+.bar-find {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  padding: 0 14px 0 20px;
+}
+
+.bar-icon .icon {
+  width: 21px;
+  height: 21px;
+  color: var(--text-2);
+}
+
+#find {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: 18px;
+}
+
+#find:disabled {
+  opacity: 0.4;
+}
+
+#find::placeholder {
+  color: var(--placeholder);
+}
+
+#found {
+  padding: 2px 8px 6px;
+  overflow-y: auto;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  height: 50px;
+  padding: 0 14px;
+  border-radius: calc(12px * var(--round));
+}
+
+.bar-row[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.bar-row .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.bar-row :is(strong, .grow span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-row strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bar-row :is(.grow span, small) {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.bar-row[aria-selected='true'] :is(.grow span, small) {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.bar-row[aria-selected='true'] .dot {
+  background: currentColor;
+}
+
+.bar-none {
+  margin: 0;
+  padding: 18px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+#fill {
+  padding: 4px 20px 14px;
+  overflow-y: auto;
+}
+
+#fill h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+#fields {
+  display: grid;
+  gap: 8px;
+}
+
+#fields label {
+  display: grid;
+  grid-template-columns: minmax(80px, 28%) 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+#fields span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.bar-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 38px;
+  padding: 0 20px;
+  border-top: 1px solid var(--separator);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.bar-foot span:last-child {
+  margin-left: auto;
+}
+
+.bar-foot kbd {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: calc(5px * var(--round));
+  background: var(--field-strong);
+  font: inherit;
+  font-size: 11px;
+}
+
+.bar-foot kbd + kbd {
+  margin-left: -3px;
+}
+
+.bar-foot b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* ---------- the dock on the desktop ---------- */
+
+.desk body {
+  align-items: center;
+  overflow: hidden;
+}
+
+#desk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  padding: 7px 10px;
+  border-radius: calc(32px * var(--round));
+}
+
+#desk:empty {
+  visibility: hidden;
+}
+
+#desk .dock-btn {
+  min-width: 56px;
+  gap: 3px;
+}
+
+#desk .mine {
+  width: 82px;
+  padding: 0 10px;
+}
+
+#desk .mine span {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+#desk .mine b {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: calc(7px * var(--round));
+  background: color-mix(in srgb, var(--dot) 22%, transparent);
+  color: color-mix(in srgb, var(--dot) 65%, var(--text));
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+#desk .mine.copied b {
+  background: var(--c-green);
+  color: #fff;
+}
+
+#desk .mine b .icon {
+  width: 14px;
+  height: 14px;
+}

@@ -8,14 +8,15 @@
   const T = window.__TAURI__;
   if (!T) return;
   const invoke = T.core.invoke;
-  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own'];
+  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar'];
 
   const win = {
     minimize: () => invoke('win_minimize'),
     toggleMaximize: () => invoke('win_toggle_maximize'),
     close: () => invoke('win_close'),
     show: () => invoke('win_show'),
-    keepOnTop: (on) => invoke('win_keep_on_top', { on })
+    keepOnTop: (on) => invoke('win_keep_on_top', { on }),
+    snap: (side) => invoke('win_snap', { side })
   };
 
   window.PVApi = {
@@ -53,8 +54,26 @@
     // Prompts in windows of their own. Messages have a `to`: 'main' or the prompt's id.
     own: {
       open: (id, title) => invoke('own_open', { id, title }),
-      post: (message) => invoke('own_post', { message })
+      post: (message) => invoke('own_post', { message }),
+      leftOpen: () => invoke('own_left_open')
     },
+    bar: {
+      open: (id) => invoke('bar_open', { id: id || null }),
+      ready: () => invoke('bar_ready'),
+      hide: () => invoke('bar_hide')
+    },
+    desk: { fit: (width, height) => invoke('desk_fit', { width, height }) },
+    /** Brings up the main window; `what` is { do: 'new' | 'find' | 'copy' | 'open' | 'settings', id }. */
+    showMain: (what) => invoke('main_show', { what: what || null }),
+    chooseTexts: () => invoke('texts_import'),
+    packForTravel: () => invoke('travel_pack'),
+    update: {
+      check: () => invoke('update_check'),
+      download: () => invoke('update_download'),
+      install: (hidden) => invoke('update_install', { hidden })
+    },
+    taskbar: (latest) => invoke('taskbar_latest', { latest }),
+    notify: (title, body) => invoke('notify', { title, body }),
     openDataFolder: () => invoke('data_open_folder'),
     window: win,
     on: (event, callback) => {
@@ -67,7 +86,7 @@
     if (e.button !== 0 || !e.target.closest('.drag') || e.target.closest('button, input, label, .no-drag')) return;
     e.preventDefault();
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-    if (e.detail === 2) win.toggleMaximize();
+    if (e.detail === 2 && !document.documentElement.classList.contains('small')) win.toggleMaximize();
     else if (e.detail === 1) invoke('win_start_drag');
   });
 

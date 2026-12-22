@@ -24,6 +24,7 @@
     zh: 'Chinese', ja: 'Japanese', ko: 'Korean', id: 'Indonesian'
   }; // a choice only makes it faster and surer; "auto" knows many more
   const DOCK_SIDES = ['left', 'bottom', 'right'];
+  const REMINDERS = [0, 2, 3, 5, 7];
   const DOCK_RESTS = [3, 5, 10, 30, 0, -1]; // seconds; 0 is only while typing, -1 never
   // The parts of the home screen in their first order. `sized` ones can show fewer or more.
   const HOME_PARTS = {
@@ -72,6 +73,17 @@
     dockSize: 100, // in percent
     dockLabels: true, // names under the icons
     dockRest: 5, // when it goes away, one of DOCK_RESTS
+    goal: 4, // days a week to use the app; 0 is no goal
+    restDays: [], // weekdays (0 is Sunday) that don't end a row of days
+    remind: 3, // days away before a gentle reminder; 0 is never
+    reminded: '', // the day it was last given for
+    recapSeen: '', // the last month whose summary was offered, '2026-12'
+    hotkeyOpens: 'bar', // or 'app'
+    desktopDock: 'off', // a small dock while the window is closed: 'desktop' is behind other windows, 'top' in front
+    ownLooks: {}, // how windows of their own look: { id: { see, top } }
+    updates: true, // look for new versions and install them
+    welcomed: true, // false until the first steps are done
+    tour: '', // the version whose news was shown
     black: false, // pure black in dark mode
     schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
     milestones: null // the highest ones reached, { items, copies }; null until first counted
@@ -480,6 +492,11 @@
     return [...parts.values()];
   }
 
+  function normalizeOwnLooks(raw) {
+    const list = Object.entries(raw && typeof raw === 'object' ? raw : {}).slice(-200);
+    return Object.fromEntries(list.map(([id, l]) => [id, { see: Math.min(80, percent(l && l.see, 100, 0)), top: !!(l && l.top) }]).filter(([, l]) => l.see || l.top));
+  }
+
   function normalizeLastWrite(w) {
     if (!w || typeof w !== 'object' || !w.id) return null;
     const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -524,6 +541,17 @@
       dockRest: DOCK_RESTS.includes(src.dockRest) ? src.dockRest : DEFAULT_SETTINGS.dockRest,
       black: src.black === true,
       schedule: Theme.normalizeSchedule(src.schedule),
+      goal: percent(src.goal, 7, DEFAULT_SETTINGS.goal),
+      restDays: Array.isArray(src.restDays) ? [...new Set(src.restDays.filter((d) => Number.isInteger(d) && d >= 0 && d < 7))].slice(0, 6) : [],
+      remind: REMINDERS.includes(src.remind) ? src.remind : DEFAULT_SETTINGS.remind,
+      reminded: str(src.reminded).slice(0, 10),
+      recapSeen: str(src.recapSeen).slice(0, 7),
+      hotkeyOpens: src.hotkeyOpens === 'app' ? 'app' : 'bar',
+      desktopDock: ['desktop', 'top'].includes(src.desktopDock) ? src.desktopDock : 'off',
+      ownLooks: normalizeOwnLooks(src.ownLooks),
+      updates: src.updates !== false,
+      welcomed: src.welcomed !== false,
+      tour: str(src.tour).slice(0, 12),
       milestones: normalizeMilestones(src.milestones)
     };
   }
@@ -557,6 +585,8 @@
       categories,
       prompts,
       days: src.days && typeof src.days === 'object' ? Days.normalize(src.days) : Days.fromItems(prompts),
+      dayNotes: Days.normalizeNotes(src.dayNotes),
+      uses: Days.normalizeUses(src.uses),
       settings: normalizeSettings(src.settings)
     };
   }
@@ -940,6 +970,7 @@
       }
     }
     lib.days = Days.merge(lib.days, inc.days);
+    lib.dayNotes = { ...inc.dayNotes, ...lib.dayNotes };
     return { lib, added, updated, categoriesAdded };
   }
 
@@ -963,7 +994,7 @@
           '• Press Ctrl+N to write a new prompt, Ctrl+F to search.\n' +
           '• Click Copy (or press Ctrl+Enter) to put a prompt on your clipboard, then paste it into ChatGPT, Claude, Gemini or any chatbot.\n' +
           '• Write {{blanks}} like {{this}} and Prompt Vault asks you to fill them in each time you copy.\n' +
-          '• Press Ctrl+Shift+Space from anywhere in Windows to open Prompt Vault instantly.\n' +
+          '• Press Ctrl+Shift+Space anywhere in Windows to find and copy a prompt in a small bar.\n' +
           '• Drag prompts down to the dock to file them. Right-click for more options.\n\n' +
           'You can delete this prompt whenever you like.'
       },
@@ -1014,7 +1045,7 @@
         categories: Object.values(cats),
         prompts: prompts.map((p, i) => Object.assign({ id: uid(), createdAt: t - i * 60000, updatedAt: t - i * 60000 }, p)),
         days: {},
-        settings: DEFAULT_SETTINGS
+        settings: { ...DEFAULT_SETTINGS, welcomed: false }
       },
       t
     );
@@ -1032,6 +1063,7 @@
     MILESTONES,
     DOCK_SIDES,
     DOCK_RESTS,
+    REMINDERS,
     HOME_PARTS,
     HOME_SIZES,
     dailyPrompt,

@@ -1,0 +1,90 @@
+/*
+ * What's new after an update, one thing at a time, and the list of keyboard shortcuts.
+ */
+(function () {
+  'use strict';
+
+  const I = window.ICONS;
+
+  /* Small drawings in the theme's own colors. */
+  const squares = () => {
+    let html = '';
+    for (let i = 0; i < 7 * 17; i++) html += `<i class="sq" data-level="${[0, 1, 3, 2, 0, 2, 3, 1, 0, 3, 2][(i * 7 + (i % 5) * 3) % 11]}"></i>`;
+    return `<div class="art-squares">${html}</div>`;
+  };
+  const NEWS = {
+    '2.0': [
+      { art: squares(), title: 'A new calendar', text: 'Every square is a day, darker when you did more. Click it, or scroll over it, for the whole year. You can set a goal for the week and add a note to a day.' },
+      {
+        art: `<div class="art-bar"><div>${I.search}<b>summ|</b></div><p class="on"><i></i>Summarize an article</p><p><i></i>Notes to a summary</p></div>`,
+        title: 'Find a prompt from anywhere',
+        text: '{shortcut} now opens a small bar on top of what you’re doing. Type a few letters, press Enter, and the prompt is copied. In Settings you can let the shortcut open the whole app again.'
+      },
+      { art: `<div class="art-icons">${I.back}${I.forward}${I.keyboard}${I.search}</div>`, title: 'Getting around', text: 'Arrows at the top take you back and forward. Press ? to see every shortcut. And Settings has a search field.' },
+      { art: `<div class="art-files"><b>.txt</b><b>.md</b>${I.forward}<p><i></i><i></i><i></i></p></div>`, title: 'Bring your text files', text: 'Drop text files on the window. Prompt Vault finds the prompts in them, names them and puts them in the right category. You check them first.' },
+      { art: `<div class="art-icons">${I.qr}${I.window}${I.usb}${I.refresh}</div>`, title: 'And also', text: 'QR codes for links, a small dock on your desktop, see-through prompt windows that come back where they were, a copy of the app for a USB stick, and updates that install themselves.' }
+    ]
+  };
+
+  const newsFor = (version) => NEWS[String(version).split('.').slice(0, 2).join('.')] || null;
+
+  /** Shows the news of a version. Resolves once it's closed. */
+  function show(version, { openSheet, shortcut }) {
+    const pages = newsFor(version);
+    let at = 0;
+    const html = `<div class="tour"><div class="tour-pages">${pages
+      .map((p) => `<section><div class="tour-art">${p.art}</div><h2>${p.title}</h2><p>${p.text.replace('{shortcut}', shortcut || 'The shortcut in Settings')}</p></section>`)
+      .join('')}</div><div class="dots">${pages.map((_, i) => `<button data-page="${i}" aria-label="Page ${i + 1} of ${pages.length}"></button>`).join('')}</div></div>`;
+    return openSheet({
+      html,
+      actions: [{ label: 'Skip', value: null }, { label: 'Next', value: 'next', primary: true }],
+      onMount(sheet) {
+        const draw = () => {
+          sheet.querySelector('.tour-pages').style.transform = `translateX(${-100 * at}%)`;
+          sheet.querySelectorAll('.tour section').forEach((s, i) => {
+            s.inert = i !== at;
+            s.classList.toggle('on', i === at);
+          });
+          sheet.querySelectorAll('.dots button').forEach((d, i) => d.setAttribute('aria-current', i === at));
+          sheet.querySelector('.btn-primary').textContent = at === pages.length - 1 ? 'Done' : 'Next';
+          sheet.querySelector('.btn:not(.btn-primary)').style.visibility = at === pages.length - 1 ? 'hidden' : '';
+        };
+        const go = (n) => {
+          at = Math.max(0, Math.min(pages.length - 1, n));
+          draw();
+        };
+        sheet.addEventListener('click', (e) => e.target.dataset.page && go(Number(e.target.dataset.page)));
+        sheet.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight') go(at + 1);
+          else if (e.key === 'ArrowLeft') go(at - 1);
+        });
+        sheet.goOn = () => {
+          if (at === pages.length - 1) return true;
+          go(at + 1);
+          return false;
+        };
+        draw();
+      },
+      validate: (value, _, sheet) => value === null || sheet.goOn()
+    });
+  }
+
+  const KEYS = [
+    ['Anywhere', [['{shortcut}', 'Find and copy a prompt'], ['Ctrl F', 'Search'], ['Ctrl N', 'New prompt'], ['Ctrl L', 'Add a link'], ['Ctrl Z', 'Undo'], ['Ctrl M', 'Speak instead of typing'], ['Ctrl ,', 'Settings'], ['?', 'This list']]],
+    ['Going places', [['Ctrl H', 'Home'], ['Ctrl 1', 'Prompts'], ['Ctrl 2', 'Links'], ['Ctrl 3', 'Favorites'], ['Ctrl 4', 'Recently used'], ['Alt ←', 'Back'], ['Alt →', 'Forward'], ['↑ ↓', 'Another item']]],
+    ['With a prompt or link', [['Ctrl Enter', 'Copy'], ['Space', 'Quick Look'], ['Ctrl O', 'Own window, or open the link'], ['Ctrl D', 'Duplicate'], ['Ctrl E', 'Save as a file'], ['Ctrl Shift A', 'Archive'], ['Delete', 'Delete']]],
+    ['While writing', [['Ctrl Shift H', 'Highlight'], ['Ctrl Shift L', 'Checklist'], ['{{ }}', 'A blank to fill in when you copy']]]
+  ];
+
+  function shortcuts({ openSheet, shortcut }) {
+    const keys = (k) => (k === '{{ }}' ? [k] : k.split(' ')).map((x) => `<kbd>${x}</kbd>`).join('');
+    const line = ([k, what]) => (k === '{shortcut}' ? (shortcut ? `<div><span>${what}</span><span>${keys(shortcut.replace(/ \+ /g, ' '))}</span></div>` : '') : `<div><span>${what}</span><span>${keys(k)}</span></div>`);
+    return openSheet({
+      wide: true,
+      html: `<h2>Keyboard shortcuts</h2><div class="keys">${KEYS.map(([name, list]) => `<section><h3>${name}</h3>${list.map(line).join('')}</section>`).join('')}</div>`,
+      actions: [{ label: 'Done', value: 'ok', primary: true }]
+    });
+  }
+
+  window.PVTour = { newsFor, show, shortcuts };
+})();

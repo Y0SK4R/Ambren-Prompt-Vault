@@ -1,18 +1,26 @@
-//! The windows: the main one (where it opens and when it's shown), and prompts in windows of their own.
+//! The windows: the main one (where it opens and when it's shown), prompts in windows of their own,
+//! the quick bar, and the small dock on the desktop.
 
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex,
+        Mutex, OnceLock,
     },
 };
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
 
 pub const MAIN: &str = "main";
+pub const BAR: &str = "bar";
+pub const DESK: &str = "desk";
+const OWN: &str = "own-";
+
+/// Where the browser part keeps its files, when that isn't its usual place (see travel.rs).
+pub static BROWSER_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 pub const MIN: (f64, f64) = (820.0, 520.0);
 
@@ -36,12 +44,16 @@ pub struct WindowState {
 /// A display's working area: x, y, width, height.
 type Area = (f64, f64, f64, f64);
 
+/// Is enough of a window on a display to get hold of it?
+fn on_screen(b: &Bounds, displays: &[Area]) -> bool {
+    displays.iter().any(|&(x, y, w, h)| b.x < x + w - 100.0 && b.x + b.width > x + 100.0 && b.y >= y - 10.0 && b.y < y + h - 100.0)
+}
+
 fn load(file: &Path, displays: &[Area]) -> Option<Bounds> {
     let mut b: Bounds = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
     b.width = b.width.max(MIN.0);
     b.height = b.height.max(MIN.1);
-    let visible = |&(x, y, w, h): &Area| b.x < x + w - 100.0 && b.x + b.width > x + 100.0 && b.y >= y - 10.0 && b.y < y + h - 100.0;
-    displays.iter().any(visible).then_some(b)
+    on_screen(&b, displays).then_some(b)
 }
 
 fn displays(app: &AppHandle) -> Vec<Area> {
@@ -57,7 +69,12 @@ fn displays(app: &AppHandle) -> Vec<Area> {
 
 /// What all windows have in common.
 fn window<'a>(app: &'a AppHandle, label: &str, page: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()));
+    let window = match BROWSER_DIR.get() {
+        Some(dir) => window.data_directory(dir.clone()),
+        None => window,
+    };
+    window
         .visible(false) // until the page is drawn
         .decorations(false)
         .transparent(true)
@@ -66,7 +83,16 @@ fn window<'a>(app: &'a AppHandle, label: &str, page: &str) -> WebviewWindowBuild
 
 /// Window labels may only have a few kinds of characters; the ids of imported prompts can be anything.
 fn own_label(id: &str) -> String {
-    id.bytes().fold("own-".to_string(), |label, b| format!("{label}{b:02x}"))
+    OWN.to_string() + &hex(id)
+}
+
+pub fn hex(text: &str) -> String {
+    text.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn unhex(hex: &str) -> Option<String> {
+    let bytes = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok());
+    String::from_utf8(bytes.collect::<Option<_>>()?).ok()
 }
 
 /// Opens a prompt in a window of its own, or brings that window back. The page reads its id from `PV_OWN`.
@@ -76,13 +102,232 @@ pub fn open_own(app: &AppHandle, id: &str, title: &str, theme: Option<Theme>) ->
         reveal(&win);
         return Ok(());
     }
-    window(app, &label, "renderer/own.html")
+    let mut builder = window(app, &label, "renderer/own.html")
         .title(title)
         .theme(theme)
-        .inner_size(460.0, 560.0)
         .min_inner_size(320.0, 260.0)
-        .initialization_script(format!("window.PV_OWN = {};", serde_json::to_string(id)?))
-        .build()?;
+        .initialization_script(format!("window.PV_OWN = {};", serde_json::to_string(id)?));
+    builder = match app.state::<Places>().of(&label, &displays(app)) {
+        Some(b) => builder.inner_size(b.width.max(320.0), b.height.max(260.0)).position(b.x, b.y),
+        None => builder.inner_size(460.0, 560.0),
+    };
+    builder.build()?;
+    app.state::<Places>().set_open(&label, true);
+    Ok(())
+}
+
+/* ---------- where the smaller windows were ---------- */
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Place {
+    #[serde(flatten)]
+    bounds: Option<Bounds>,
+    #[serde(default)]
+    open: bool,
+}
+
+/// Remembers where prompts in their own windows and the desktop dock were, by window label, and which were open.
+pub struct Places {
+    file: PathBuf,
+    all: Mutex<BTreeMap<String, Place>>,
+    /// Where a window was before it went to a side of the screen.
+    before: Mutex<BTreeMap<String, Bounds>>,
+}
+
+impl Places {
+    pub fn load(file: PathBuf) -> Self {
+        let all = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Places { file, all: Mutex::new(all), before: Mutex::default() }
+    }
+
+    fn of(&self, label: &str, displays: &[Area]) -> Option<Bounds> {
+        self.all.lock().unwrap().get(label)?.bounds.filter(|b| on_screen(b, displays))
+    }
+
+    fn set_open(&self, label: &str, open: bool) {
+        self.all.lock().unwrap().entry(label.into()).or_insert(Place { bounds: None, open }).open = open;
+        self.save();
+    }
+
+    /// The prompts that had a window when the app was last used.
+    pub fn open_ids(&self) -> Vec<String> {
+        let all = self.all.lock().unwrap();
+        all.iter().filter(|(_, p)| p.open).filter_map(|(label, _)| unhex(label.strip_prefix(OWN)?)).collect()
+    }
+
+    pub fn save(&self) {
+        let mut all = self.all.lock().unwrap();
+        if all.len() > 300 {
+            all.retain(|label, p| p.open || label == DESK);
+        }
+        if let Ok(json) = serde_json::to_vec(&*all) {
+            let _ = fs::write(&self.file, json); // not important enough to report
+        }
+    }
+}
+
+fn bounds_of(win: &tauri::Window) -> Option<Bounds> {
+    let (p, s, scale) = (win.outer_position().ok()?, win.inner_size().ok()?, win.scale_factor().ok()?);
+    let (p, s) = (p.to_logical::<f64>(scale), s.to_logical::<f64>(scale));
+    let hidden = s.width <= 0.0 || win.is_minimized().unwrap_or(true) || !win.is_visible().unwrap_or(false);
+    (!hidden).then_some(Bounds { x: p.x, y: p.y, width: s.width, height: s.height, maximized: false })
+}
+
+/// Call when one of the smaller windows moved or changed size.
+pub fn remember_place(win: &tauri::Window) {
+    if win.label() == BAR || win.is_maximized().unwrap_or(false) {
+        return;
+    }
+    if let Some(b) = bounds_of(win) {
+        let places = win.state::<Places>();
+        places.all.lock().unwrap().entry(win.label().into()).or_insert(Place { bounds: None, open: false }).bounds = Some(b);
+    }
+}
+
+/// Call when a prompt's own window was closed by the user.
+pub fn forget_open(win: &tauri::Window) {
+    if win.label().starts_with(OWN) {
+        win.state::<Places>().set_open(win.label(), false);
+    }
+}
+
+/// Puts a window at the "left" or "right" of its screen, as high as fits. "back" undoes it.
+pub fn snap(win: &WebviewWindow, side: &str) -> tauri::Result<()> {
+    let places = win.state::<Places>();
+    if side == "back" {
+        if let Some(b) = places.before.lock().unwrap().remove(win.label()) {
+            win.set_size(LogicalSize::new(b.width, b.height))?;
+            win.set_position(LogicalPosition::new(b.x, b.y))?;
+        }
+        return Ok(());
+    }
+    let Some(screen) = win.current_monitor()? else { return Ok(()) };
+    if win.is_maximized()? {
+        win.unmaximize()?;
+    }
+    if let Some(b) = bounds_of(&win.as_ref().window()) {
+        places.before.lock().unwrap().entry(win.label().into()).or_insert(b);
+    }
+    let (area, gap) = (screen.work_area(), (10.0 * screen.scale_factor()) as i32);
+    let width = (win.outer_size()?.width as i32).min(area.size.width as i32 / 2 - gap);
+    let x = if side == "left" { area.position.x + gap } else { area.position.x + area.size.width as i32 - width - gap };
+    win.set_size(PhysicalSize::new(width, area.size.height as i32 - 2 * gap))?;
+    win.set_position(PhysicalPosition::new(x, area.position.y + gap))
+}
+
+/* ---------- the quick bar ---------- */
+
+fn screen_with_mouse(app: &AppHandle) -> Option<Monitor> {
+    let at = app.cursor_position().ok()?;
+    app.monitor_from_point(at.x, at.y).ok().flatten().or_else(|| app.primary_monitor().ok().flatten())
+}
+
+/// Shows the quick bar, or puts it away when it's in front. With `prompt` it opens with that one,
+/// to fill in its blanks. The window is made the first time and kept after that.
+pub fn toggle_bar(app: &AppHandle, prompt: Option<String>, theme: Option<Theme>) {
+    if let Some(bar) = app.get_webview_window(BAR) {
+        if in_front(&bar) && prompt.is_none() {
+            hide_bar(&bar);
+        } else {
+            show_bar(app, &bar, prompt);
+        }
+        return;
+    }
+    let app = app.clone();
+    // Not from here: Windows can't make a window while it waits for an event to be handled.
+    tauri::async_runtime::spawn(async move {
+        let first = format!("window.PV_BAR = {};", serde_json::json!({ "prompt": prompt }));
+        let made = window(&app, BAR, "renderer/bar.html")
+            .title("Prompt Vault: find")
+            .theme(theme)
+            .inner_size(640.0, 520.0)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .initialization_script(first)
+            .build();
+        if let Err(e) = made {
+            eprintln!("Couldn't open the quick bar: {e}");
+        }
+    });
+}
+
+/// Also called by the page itself, once it's drawn for the first time.
+pub fn place_bar(app: &AppHandle, bar: &WebviewWindow) {
+    if let (Some(screen), Ok(size)) = (screen_with_mouse(app), bar.outer_size()) {
+        let area = screen.work_area();
+        let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
+        let y = area.position.y + (area.size.height as i32 - size.height as i32).max(0) * 2 / 5;
+        let _ = bar.set_position(PhysicalPosition::new(x, y));
+    }
+    rest(bar, false);
+    reveal(bar);
+}
+
+fn show_bar(app: &AppHandle, bar: &WebviewWindow, prompt: Option<String>) {
+    let _ = app.emit_to(BAR, "bar", serde_json::json!({ "prompt": prompt }));
+    place_bar(app, bar);
+}
+
+pub fn hide_bar(bar: &WebviewWindow) {
+    let _ = bar.hide();
+    rest(bar, true);
+}
+
+/* ---------- the dock on the desktop ---------- */
+
+/// The small dock is there while the main window is away: "desktop" is behind other windows, "top" in
+/// front of them, and anything else is off.
+pub fn sync_desk(app: &AppHandle, how: &str, theme: Option<Theme>) {
+    let away = was_shown_or_hidden(app) && !app.get_webview_window(MAIN).is_some_and(|w| w.is_visible().unwrap_or(false));
+    let on = matches!(how, "desktop" | "top");
+    match app.get_webview_window(DESK) {
+        Some(desk) if !on => {
+            let _ = desk.destroy();
+        }
+        Some(desk) if away => {
+            let _ = desk.set_always_on_top(how == "top");
+            let _ = desk.set_always_on_bottom(how == "desktop");
+            let _ = desk.show();
+        }
+        Some(desk) => {
+            let _ = desk.hide();
+        }
+        None if on && away => {
+            let (app, top) = (app.clone(), how == "top");
+            tauri::async_runtime::spawn(async move {
+                let desk = window(&app, DESK, "renderer/desk.html")
+                    .title("Prompt Vault: dock")
+                    .theme(theme)
+                    .inner_size(420.0, 64.0)
+                    .resizable(false)
+                    .always_on_top(top)
+                    .always_on_bottom(!top)
+                    .skip_taskbar(true)
+                    .shadow(false)
+                    .focusable(false); // what you're typing in stays the one you're typing in
+                if let Err(e) = desk.build() {
+                    eprintln!("Couldn't open the dock: {e}");
+                }
+            });
+        }
+        None => {}
+    }
+}
+
+/// The page knows how big the dock is. It keeps its middle, or starts at the bottom of the screen.
+pub fn fit_desk(app: &AppHandle, desk: &WebviewWindow, width: f64, height: f64) -> tauri::Result<()> {
+    let (width, height) = (width.clamp(60.0, 1200.0), height.clamp(40.0, 300.0));
+    let place = app.state::<Places>().of(DESK, &displays(app));
+    desk.set_size(LogicalSize::new(width, height))?;
+    if let Some(b) = place {
+        desk.set_position(LogicalPosition::new(b.x + (b.width - width) / 2.0, b.y + b.height - height))?;
+    } else if let Some(screen) = desk.primary_monitor()? {
+        let (area, scale) = (screen.work_area(), screen.scale_factor());
+        let (w, h) = ((width * scale) as i32, (height * scale) as i32);
+        desk.set_position(PhysicalPosition::new(area.position.x + (area.size.width as i32 - w) / 2, area.position.y + area.size.height as i32 - h - (8.0 * scale) as i32))?;
+    }
     Ok(())
 }
 
@@ -162,6 +407,11 @@ pub fn in_front(win: &WebviewWindow) -> bool {
     focused && win.is_visible().unwrap_or(false)
 }
 
+/// False only while the app starts and is going to open its window.
+fn was_shown_or_hidden(app: &AppHandle) -> bool {
+    was_shown(app) || app.state::<crate::Vault>().start_hidden
+}
+
 pub fn was_shown(app: &AppHandle) -> bool {
     app.state::<WindowState>().shown.load(Ordering::SeqCst)
 }
@@ -172,15 +422,13 @@ pub fn remember(win: &tauri::Window) {
     if !state.shown.load(Ordering::SeqCst) || win.is_maximized().unwrap_or(true) || win.is_minimized().unwrap_or(true) {
         return;
     }
-    if let (Ok(p), Ok(s), Ok(scale)) = (win.outer_position(), win.inner_size(), win.scale_factor()) {
-        let (p, s) = (p.to_logical::<f64>(scale), s.to_logical::<f64>(scale));
-        if s.width > 0.0 {
-            *state.bounds.lock().unwrap() = Some(Bounds { x: p.x, y: p.y, width: s.width, height: s.height, maximized: false });
-        }
+    if let Some(b) = bounds_of(win) {
+        *state.bounds.lock().unwrap() = Some(b);
     }
 }
 
 pub fn save(app: &AppHandle, file: &Path) {
+    app.state::<Places>().save();
     let Some(win) = app.get_webview_window(MAIN) else { return };
     if !was_shown(app) {
         return;
@@ -219,6 +467,25 @@ mod tests {
     fn any_id_makes_a_valid_label() {
         assert_eq!(own_label("a-é"), "own-612dc3a9");
         assert_ne!(own_label("a"), own_label("A"));
+        assert_eq!(unhex(&hex("a-é 1")).as_deref(), Some("a-é 1"));
+        assert_eq!([unhex("6"), unhex("zz"), unhex("é1"), unhex("ff")], [None, None, None, None]);
+    }
+
+    #[test]
+    fn open_windows_and_their_places_are_remembered() {
+        let file = std::env::temp_dir().join(format!("pv-places-{}.json", std::process::id()));
+        let places = Places::load(file.clone());
+        let b = Bounds { x: 50.0, y: 60.0, width: 400.0, height: 500.0, maximized: false };
+        places.set_open("own-61", true);
+        places.set_open("own-62", true);
+        places.all.lock().unwrap().get_mut("own-61").unwrap().bounds = Some(b);
+        places.set_open("own-62", false);
+        let again = Places::load(file.clone());
+        fs::remove_file(file).unwrap();
+        assert_eq!(again.open_ids(), ["a"]);
+        assert_eq!(again.of("own-61", &[SCREEN]), Some(b));
+        assert_eq!(again.of("own-61", &[(3000.0, 0.0, 800.0, 600.0)]), None, "that screen is gone");
+        assert_eq!(again.of("own-62", &[SCREEN]), None);
     }
 
     #[test]

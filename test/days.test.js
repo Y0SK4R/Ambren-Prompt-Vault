@@ -28,19 +28,45 @@ test('a row of days goes on until a day is skipped', () => {
   assert.equal(D.streak({}, at(2026, 1, 1)), 0);
 });
 
-test('the week ends today, across months and years', () => {
-  assert.deepEqual(D.week(at(2027, 1, 2)), ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+test('days off do not end a row, but do not count either', () => {
+  const days = Object.fromEntries(['2026-12-17', '2026-12-18', '2026-12-21'].map((k) => [k, [1, 0, 0, 0]])); // Thu, Fri, Mon
+  assert.equal(D.streak(days, at(2026, 12, 22), [0, 6]), 3);
+  assert.equal(D.streak(days, at(2026, 12, 22)), 1);
+  assert.equal(D.longest(days, [0, 6]), 3);
+  assert.equal(D.longest(days), 2);
+  assert.equal(D.longest({}), 0);
+  assert.equal(D.streak({}, at(2026, 12, 22), [0, 1, 2, 3, 4, 5]), 0);
 });
 
-test('months start at the first day used and line up with the weekdays', () => {
-  const m = D.months({ '2026-08-09': [1, 0, 0, 0] }, at(2026, 12, 22));
-  assert.equal(m.length, 5);
-  assert.deepEqual([m[0].month, m[4].month, m[4].keys.length], [7, 11, 31]);
-  assert.equal(m[4].lead, 1, 'December 1, 2026 is a Tuesday');
-  assert.equal(D.months({}, at(2026, 12, 22), 7)[2].lead, 2);
-  assert.equal(D.months({}, at(2026, 1, 31)).length, 3);
-  assert.equal(D.months({}, at(2026, 1, 31), 1, 2).length, 4);
-  assert.equal(D.months({ '1999-01-01': [1, 0, 0, 0] }, at(2026, 1, 31)).length, 120);
+test('weeks end with this one and start on the right day', () => {
+  const w = D.weeks(at(2027, 1, 2), 3, 1); // a Saturday
+  assert.deepEqual([w.length, w[0][0], w[2][0], w[2][6]], [3, '2026-12-14', '2026-12-28', '2027-01-03']);
+  assert.equal(D.weeks(at(2027, 1, 3), 1, 7)[0][0], '2027-01-03');
+  assert.equal(D.weeks(at(2027, 1, 3), 1, 1)[0][0], '2026-12-28');
+  assert.equal(D.thisWeek({ '2026-12-28': [1], '2027-01-03': [1], '2026-12-27': [1] }, at(2027, 1, 1), 1), 2);
+});
+
+test('a year has all its days once', () => {
+  for (const [year, first] of [[2024, 1], [2026, 7], [2028, 6], [2000, 7]]) {
+    const all = D.yearWeeks(year, first).flat().filter(Boolean);
+    assert.equal(all.length, new Date(year, 1, 29).getMonth() === 1 ? 366 : 365);
+    assert.deepEqual([all[0], all.at(-1), new Set(all).size], [`${year}-01-01`, `${year}-12-31`, all.length]);
+  }
+});
+
+test('earlier days, absences and months are looked up', () => {
+  assert.deepEqual(D.sameDayBefore(at(2026, 5, 31)).map((x) => x.key), ['2025-05-31', '2024-05-31', '2023-05-31']);
+  assert.equal(D.sameDayBefore(at(2026, 12, 22))[0].key, '2026-11-22');
+  assert.equal(D.daysAway({ '2026-12-19': [1] }, at(2026, 12, 22)), 3);
+  assert.equal(D.daysAway({}, at(2026, 12, 22)), null);
+  const uses = {};
+  D.use(uses, 'a', at(2026, 11, 3));
+  D.use(uses, 'a', at(2026, 11, 4));
+  D.use(uses, 'b', at(2026, 12, 4));
+  assert.deepEqual(D.recap({ '2026-11-03': [2, 0, 0, 0], '2026-11-04': [1, 4, 0, 0], '2026-12-04': [9, 0, 0, 0] }, uses, '2026-11'), { active: 2, counts: [3, 4, 0, 0], busiest: '2026-11-04', longest: 2, most: { id: 'a', times: 2 } });
+  assert.deepEqual(D.recap({}, {}, '2026-11').busiest, null);
+  assert.deepEqual(D.normalizeUses({ '2026-11': { a: 2, b: 'x' }, nope: { a: 1 } }), { '2026-11': { a: 2 } });
+  assert.deepEqual(D.normalizeNotes({ '2026-11-01': 'hi', x: 'no', '2026-11-02': ' ' }), { '2026-11-01': 'hi' });
 });
 
 test('a library from before the calendar gets one from the dates of its items', () => {

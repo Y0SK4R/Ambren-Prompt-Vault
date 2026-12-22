@@ -79,40 +79,112 @@
     return n >= 8 ? 3 : n >= 3 ? 2 : n ? 1 : 0;
   }
 
-  /** The last seven days, today last. */
-  const week = (now) => Array.from({ length: 7 }, (_, i) => shift(key(now), i - 6));
+  /** Is this one of the weekdays (0 is Sunday) that the user takes off? */
+  const isRest = (k, rest) => !!rest && rest.includes(dateOf(k).getDay());
 
-  /** Days in a row until now. Today still counts as possible, so an unused today doesn't end it. */
-  function streak(days, now) {
-    const today = key(now);
-    let k = days[today] ? today : shift(today, -1);
+  /**
+   * Days in a row until now. Today still counts as possible, so an unused today doesn't end it, and
+   * neither do the days off.
+   */
+  function streak(days, now, rest) {
+    let k = key(now);
     let n = 0;
-    while (days[k]) {
-      n++;
+    if (!days[k]) k = shift(k, -1);
+    for (let skipped = 0; skipped < 7; ) {
+      if (days[k]) {
+        n++;
+        skipped = 0;
+      } else if (isRest(k, rest)) skipped++;
+      else break;
       k = shift(k, -1);
     }
     return n;
   }
 
+  /** The longest row of days there has been. */
+  function longest(days, rest) {
+    const used = Object.keys(days).sort();
+    let best = 0;
+    let n = 0;
+    used.forEach((k, i) => {
+      let before = shift(k, -1);
+      while (i && before > used[i - 1] && isRest(before, rest)) before = shift(before, -1);
+      n = i && before === used[i - 1] ? n + 1 : 1;
+      best = Math.max(best, n);
+    });
+    return best;
+  }
+
   /**
-   * The months to show, oldest first: from the first day used, at least three and at most ten years.
-   * [{ year, month, lead, keys }], where `lead` is how many empty places come before the first.
-   * `first` is the day a week starts with: 1 is Monday, 7 is Sunday. `across`: how many are next to
-   * each other, so that the last line is full.
+   * The days as columns of a week, oldest first: [[key, …7]]. The last column has today in it.
+   * `first` is the day a week starts with: 1 is Monday, 7 is Sunday.
    */
-  function months(days, now, first = 1, across = 1) {
-    const end = dateOf(key(now));
-    const used = Object.keys(days).filter((k) => k <= key(now)).sort()[0];
-    const start = used ? dateOf(used) : end;
-    const span = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth() + 1;
-    const all = Math.ceil(Math.min(120, Math.max(3, span)) / across) * across;
-    return Array.from({ length: all }, (_, i) => {
-      const d = new Date(end.getFullYear(), end.getMonth() - (all - 1 - i), 1, 12);
-      const [year, month] = [d.getFullYear(), d.getMonth()];
-      const many = new Date(year, month + 1, 0, 12).getDate();
-      return { year, month, lead: (d.getDay() + 7 - (first % 7)) % 7, keys: Array.from({ length: many }, (_, n) => `${year}-${two(month + 1)}-${two(n + 1)}`) };
+  function weeks(now, many, first = 1) {
+    const today = key(now);
+    const start = shift(today, -((dateOf(today).getDay() + 7 - (first % 7)) % 7) - (many - 1) * 7);
+    return Array.from({ length: many }, (_, w) => Array.from({ length: 7 }, (_, d) => shift(start, w * 7 + d)));
+  }
+
+  /** The weeks of a calendar year; days outside it are null. */
+  function yearWeeks(year, first = 1) {
+    const end = `${year}-12-31`;
+    const lead = (new Date(year, 0, 1, 12).getDay() + 7 - (first % 7)) % 7;
+    const all = Math.round((dateOf(end) - dateOf(`${year}-01-01`)) / 864e5) + 1;
+    return weeks(dateOf(end), Math.ceil((lead + all) / 7), first).map((w) => w.map((k) => (k.startsWith(String(year)) ? k : null)));
+  }
+
+  /** How many days of this week the app was used. */
+  const thisWeek = (days, now, first) => weeks(now, 1, first)[0].filter((k) => days[k]).length;
+
+  /** How long ago the app was last used before today, in days; null when it never was. */
+  function daysAway(days, now) {
+    const today = key(now);
+    const last = Object.keys(days).filter((k) => k <= today).sort().pop();
+    return last ? Math.round((dateOf(today) - dateOf(last)) / 864e5) : null;
+  }
+
+  /** The same day one month, three months, and one or more years ago: [{ key, months }]. */
+  function sameDayBefore(now) {
+    const d = dateOf(key(now));
+    return [1, 3, 6, 12, 24, 36].flatMap((months) => {
+      const then = new Date(d.getFullYear(), d.getMonth() - months, d.getDate(), 12);
+      return then.getDate() === d.getDate() ? [{ key: key(then), months }] : []; // February has no 30th
     });
   }
 
-  return { KINDS, key, dateOf, shift, normalize, add, fromItems, merge, level, week, streak, months };
+  const NOTE = 200;
+  function normalizeNotes(raw) {
+    if (!raw || typeof raw !== 'object') return {};
+    return Object.fromEntries(Object.entries(raw).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && typeof v === 'string' && v.trim()).map(([k, v]) => [k, v.slice(0, NOTE)]));
+  }
+
+  /** What was copied how often in a month: { '2026-12': { id: times } }. The last thirteen months are kept. */
+  function normalizeUses(raw) {
+    if (!raw || typeof raw !== 'object') return {};
+    const months = Object.keys(raw).filter((k) => /^\d{4}-\d\d$/.test(k) && raw[k] && typeof raw[k] === 'object').sort().slice(-13);
+    return Object.fromEntries(months.map((m) => [m, Object.fromEntries(Object.entries(raw[m]).filter(([, n]) => Number.isFinite(n) && n > 0))]));
+  }
+
+  function use(uses, id, t) {
+    const m = key(t).slice(0, 7);
+    if (!uses[m]) uses[m] = {};
+    uses[m][id] = (uses[m][id] || 0) + 1;
+  }
+
+  /** A month ('2026-12') in numbers: { active, counts, busiest, longest, most: { id, times } }. */
+  function recap(days, uses, month, rest) {
+    const own = Object.fromEntries(Object.entries(days).filter(([k]) => k.startsWith(month)));
+    const sum = (k) => own[k].reduce((a, b) => a + b, 0);
+    const keys = Object.keys(own).sort();
+    const most = Object.entries(uses[month] || {}).sort((a, b) => b[1] - a[1])[0];
+    return {
+      active: keys.length,
+      counts: KINDS.map((_, i) => keys.reduce((n, k) => n + own[k][i], 0)),
+      busiest: keys.reduce((a, k) => (a && sum(a) >= sum(k) ? a : k), null),
+      longest: longest(own, rest),
+      most: most ? { id: most[0], times: most[1] } : null
+    };
+  }
+
+  return { KINDS, NOTE, key, dateOf, shift, normalize, add, fromItems, merge, level, streak, longest, weeks, yearWeeks, thisWeek, daysAway, sameDayBefore, normalizeNotes, normalizeUses, use, recap };
 })());

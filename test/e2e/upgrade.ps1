@@ -47,6 +47,18 @@ Check (-not (Test-Path "$data\Code Cache")) 'the old caches are cleared'
 $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'com.promptvault.app'
 Check ($run -eq "`"$new`" --hidden") "open at login points to this version ($run)"
 
+# The way the app updates itself while nobody is using it. Not -Wait: that also waits for the app it opens.
+$before = Get-Date
+$setupRun = Start-Process $Setup '/S', '/UPDATE', '/R', '/ARGS', '--hidden' -PassThru
+Check ($setupRun.WaitForExit(90000)) 'the silent update ends'
+Start-Sleep 6
+$running = @(Get-Process 'Prompt Vault' -ErrorAction SilentlyContinue)
+Check ($running.Count -eq 1 -and $running[0].StartTime -gt $before) 'the app is back after a silent update'
+Check ($running[0].MainWindowHandle -eq 0) 'without showing its window'
+Check ((Installed).Count -eq 1) 'still one entry in Installed Apps'
+Check ((Get-Content "$data\library.json" -Raw) -match 'Keep me') 'the library is still there after the update'
+Check ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'com.promptvault.app' -eq "`"$new`" --hidden") 'it still opens at login'
+
 $size = (Get-ChildItem (Split-Path $new) -Recurse | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ('Installed size: {0:N1} MB' -f $size)
 Check ($size -lt 25) 'it is small'
