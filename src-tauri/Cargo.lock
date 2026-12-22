@@ -2816,7 +2816,7 @@ dependencies = [
 
 [[package]]
 name = "prompt-vault"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "base64 0.22.1",
  "encoding_rs",
@@ -2834,7 +2834,6 @@ dependencies = [
  "tokio",
  "url",
  "windows-sys 0.59.0",
- "windows-version",
  "winreg 0.55.0",
 ]
 

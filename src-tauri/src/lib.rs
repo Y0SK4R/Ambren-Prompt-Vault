@@ -186,7 +186,6 @@ fn set_launch_at_login(on: bool) -> std::io::Result<()> {
 fn app_info(app: AppHandle, vault: State<Vault>) -> Value {
     json!({
         "version": app.package_info().version.to_string(),
-        "materialSupported": window::material_supported(),
         "platform": std::env::consts::OS,
         "portable": is_portable(),
         "startHidden": vault.start_hidden,

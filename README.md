@@ -18,15 +18,17 @@
 ## Features
 
 - **One home for every prompt.** Skill prompts, custom instructions, system prompts, templates: anything you paste into ChatGPT, Claude, Gemini or any other chatbot.
-- **Categories and tags.** Color-coded categories in the sidebar, plus as many `#tags` as you like. Drag a prompt onto a category to file it.
-- **Fill-in-the-blank prompts.** Write `{{topic}}` or `{{tone}}` anywhere in a prompt. When you copy it, Prompt Vault asks you to fill in each blank and shows a live preview.
+- **A smart dock.** One piece of glass that changes shape for what you're doing: getting around, searching, filling in blanks, filing and undoing. It tucks itself away while you type.
+- **Categories and tags.** Color-coded categories above the list, plus as many `#tags` as you like. Drag a prompt down to the dock to file, favorite or delete it, and undo it if you change your mind.
+- **Five themes, or your own.** Classic, Ocean, Forest, Sunset and Lavender, or pick the colors yourself. Text stays readable whatever you choose.
+- **Fill-in-the-blank prompts.** Write `{{topic}}` or `{{tone}}` anywhere in a prompt. When you copy it, the dock asks for each blank, and your words appear in the prompt as you type.
 - **Copy in one click.** Click **Copy** or press `Ctrl+Enter`. Prompts you use show up in **Recently Used**, with a use counter.
-- **Export as Markdown.** Click the document button next to the star (or press `Ctrl+E`) to save a prompt as a `.md` file, ready to attach to a chat or add to a project or skill. The title becomes a `# heading`, blanks are filled in first, and files that start with front matter (like a `SKILL.md`) are saved exactly as written.
+- **Export as Markdown.** Click the document button at the top right (or press `Ctrl+E`) to save a prompt as a `.md` file, ready to attach to a chat or add to a project or skill. The title becomes a `# heading`, blanks are filled in first, and files that start with front matter (like a `SKILL.md`) are saved exactly as written.
 - **Opens from anywhere.** Press `Ctrl+Shift+Space` in any app to bring Prompt Vault up with the search box ready. Type, press `Enter`, and the prompt is on your clipboard.
 - **Fast search.** Every word has to match. Title matches rank first. Type `#tag` to search tags only.
 - **Links that sort themselves.** Keep useful websites, tools and repositories next to your prompts. Copy an address and press `Ctrl+V` in Prompt Vault (or press `Ctrl+L`), and it's filed as UI & Components, Animation, Repositories, AI Tools and so on. Open it in your browser or copy it in one click.
 - **Favorites, Recently Used and Recently Deleted.** Deleted prompts stay in Recently Deleted for 30 days, so nothing is lost by accident.
-- **Looks at home on a Mac or a PC.** Frosted-glass sidebar on Windows 11, traffic-light window buttons, smooth sheets and menus, and automatic light and dark mode.
+- **Looks at home on a Mac or a PC.** Traffic-light window buttons, a frosted-glass dock, motion you can interrupt at any moment, and automatic light and dark mode. It follows Windows' settings for less motion, less transparency and more contrast.
 - **A proper entrance.** A short opening animation unlocks the vault and drops everything into place. Any click or key skips it, and you can turn it off in Settings.
 - **Small.** It uses the browser that's already part of Windows instead of bringing its own.
 - **Your data stays on your computer.** No account and no tracking. The app only goes online to [read the details of a link you save](#links), and you can turn that off. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
@@ -41,7 +43,7 @@
 
 > **"Windows protected your PC"?** The app isn't code-signed yet (signing certificates are expensive), so Windows SmartScreen shows a warning the first time. Click **More info** and then **Run anyway**. The source code is all here if you'd like to check it first.
 
-Requires Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which is part of Windows 11 and most Windows 10 PCs. The installer adds it if it's missing; the portable version doesn't. The frosted-glass sidebar needs Windows 11 22H2 or newer; older versions get a solid sidebar.
+Requires Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which is part of Windows 11 and most Windows 10 PCs. The installer adds it if it's missing; the portable version doesn't.
 
 ## Keyboard shortcuts
 
@@ -52,6 +54,8 @@ Requires Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which is part o
 | `Ctrl+L` | Add a link (or just paste a web address when you're not typing in a text field) |
 | `Ctrl+O` | Open the selected link in your browser |
 | `Ctrl+F` or `Ctrl+K` | Search |
+| `Ctrl+1` to `Ctrl+4` | Prompts, Links, Favorites, Recently Used |
+| `Ctrl+Z` | Undo what the dock just did (while its message shows) |
 | `↑` `↓` | Move through the list (works while searching too) |
 | `Enter` | Copy the selected prompt (from the search box or the list) |
 | `Ctrl+Enter` or `Ctrl+Shift+C` | Copy the selected prompt from anywhere |
@@ -59,9 +63,9 @@ Requires Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which is part o
 | `Ctrl+D` | Duplicate |
 | `Delete` | Move to Recently Deleted |
 | `Ctrl+,` | Settings |
-| `Esc` | Clear search, close a sheet or menu |
+| `Esc` | Clear or close search, cancel filling in or dragging, close a sheet or menu |
 
-Right-click prompts, categories and tags for more options.
+Right-click prompts and categories for more options. Tags, Recently Deleted and Settings are in the **⋯** menu above the list.
 
 ## Fill-in-the-blank prompts
 
@@ -73,7 +77,7 @@ You are a senior {{language}} engineer. Review the code below for bugs and secur
 {{code}}
 ```
 
-When you copy this prompt, Prompt Vault asks for `language` and `code`, then copies the finished text. Blanks you leave empty stay as they are. To copy the raw text with the braces, right-click the prompt and choose **Copy Without Filling Blanks**.
+When you copy this prompt, the dock asks for `language` and then `code`, and copies the finished text. Press `Enter` for the next blank, `Shift+Enter` for a new line and `Ctrl+Enter` to copy right away. Blanks you leave empty stay as they are. To copy the raw text with the braces, right-click the prompt and choose **Copy Without Filling Blanks**.
 
 ## Links
 

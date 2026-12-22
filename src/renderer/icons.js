@@ -41,6 +41,8 @@
     check: wrap('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
     checkBig: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
     chevronDown: wrap('<path d="M7 10l5 5 5-5"/>'),
+    back: wrap('<path d="M14 6.5 8.5 12l5.5 5.5"/>'),
+    close: wrap('<path d="M7 7l10 10M17 7 7 17"/>'),
     clear: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="currentColor"/><path d="M9.25 9.25l5.5 5.5M14.75 9.25l-5.5 5.5" stroke="var(--clear-x)" stroke-width="1.75" stroke-linecap="round"/></svg>`,
     restore: wrap('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
     plus: wrap('<path d="M12 5v14M5 12h14"/>'),

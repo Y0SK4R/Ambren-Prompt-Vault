@@ -40,7 +40,7 @@ const windowVisible = () =>
     `Add-Type -Name V -Namespace W -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, 'Prompt Vault'))`
   ) === 'True';
 
-/** The whole screen, which also shows the window's own look. Returns how light the sidebar is, 0 to 255. */
+/** The whole screen, which also shows the window's own look. Returns how light the list is, 0 to 255. */
 function photographScreen(name) {
   return powershell(
     `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(shots, name)}'); $p=$i.GetPixel(120,690); ($p.R+$p.G+$p.B)/3`
@@ -75,7 +75,7 @@ async function start(...args) {
   });
   page.setDefaultTimeout(10000);
   await page.emulateMedia({ colorScheme: null }); // Playwright pretends every page is light otherwise
-  await page.waitForSelector('.side-item', { state: 'attached' });
+  await page.waitForSelector('.row', { state: 'attached' });
   return { app, page };
 }
 
@@ -102,7 +102,7 @@ async function main() {
   await page.fill('#title-input', 'Windows prompt');
   await page.fill('#content-input', 'Copied “text” — ✨');
   await page.keyboard.press('Control+Enter');
-  await page.waitForSelector('.hud');
+  await page.locator('[data-pane=note]:not([inert])', { hasText: 'Copied' }).waitFor();
   assert.equal(powershell('[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw'), 'Copied “text” — ✨');
   await until('the save', () => library().prompts.some((p) => p.title === 'Windows prompt' && p.useCount === 1));
 
@@ -125,28 +125,46 @@ async function main() {
   await page.waitForTimeout(1700);
   await page.screenshot({ path: path.join(shots, 'links.png') });
 
-  /* dragging a prompt onto a category */
-  await page.locator('.side-item', { hasText: 'All Prompts' }).click();
-  await page.locator('.row', { hasText: 'Windows prompt' }).dragTo(page.locator('.side-item', { hasText: 'Writing' }));
+  /* dragging a prompt onto a category in the dock, and undoing it */
+  await page.locator('[data-place=all]').click();
+  const from = await page.locator('.row', { hasText: 'Windows prompt' }).boundingBox();
+  await page.mouse.move(from.x + 60, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 100, from.y + 80, { steps: 4 });
+  await page.waitForTimeout(600); // the dock turns into places to drop it
+  const to = await page.locator('.drop', { hasText: 'Writing' }).boundingBox();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.screenshot({ path: path.join(shots, 'dragging.png') });
+  await page.mouse.up();
   await until('the move', () => {
     const lib = library();
     const p = lib.prompts.find((x) => x.title === 'Windows prompt');
     return lib.categories.some((c) => c.id === p.categoryId && c.name === 'Writing');
   });
 
-  /* settings: theme, shortcut, tray */
+  await page.keyboard.press('Control+z');
+  await until('the undo', () => library().prompts.find((x) => x.title === 'Windows prompt').categoryId === null);
+
+  /* the dock asks for blanks */
+  await page.locator('.row', { hasText: 'Explain it simply' }).click();
+  await page.keyboard.press('Control+Enter');
+  await page.fill('#fill-value', 'black holes');
+  await page.keyboard.press('Enter');
+  await until('the filled in copy', () => /black holes/.test(powershell('Get-Clipboard -Raw')));
+
+  /* settings: theme, appearance, shortcut, tray */
   await page.keyboard.press('Control+,');
+  await page.click('[data-palette=ocean]');
   await page.click('[data-set-theme=dark]');
+  await until('the theme to be saved', () => library().settings.palette === 'ocean');
   await until('dark mode', () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches));
   assert.equal(await page.locator('.settings-row .warn').count(), 0, 'the global shortcut should be free');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, 'dark.png') });
-  const material = (await page.evaluate(() => window.PVApi.info())).materialSupported;
   const lightness = Number(photographScreen('desktop.png'));
-  console.log(`Dark sidebar: lightness ${lightness}, translucent: ${material}`);
-  assert.ok(lightness < 60, 'the sidebar should be dark in dark mode');
-
+  console.log(`Dark list: lightness ${lightness}`);
+  assert.ok(lightness < 60, 'the list should be dark in dark mode');
 
   /* window buttons */
   const size = () => page.evaluate(() => innerWidth);

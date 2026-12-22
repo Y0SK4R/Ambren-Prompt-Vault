@@ -62,34 +62,14 @@ pub fn create(app: &AppHandle, state_file: &Path) -> tauri::Result<WebviewWindow
         .visible(false)
         .decorations(false)
         .transparent(true)
-        .disable_drag_drop_handler() // it would swallow dragging prompts onto categories
+        .disable_drag_drop_handler() // the page does its own dragging
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || cfg!(debug_assertions));
     builder = match saved {
         Some(b) => builder.inner_size(b.width, b.height).position(b.x, b.y),
         None => builder.inner_size(1180.0, 760.0).center(),
     };
     let win = builder.build()?;
-
-    #[cfg(windows)]
-    if material_supported() {
-        use tauri::window::{Effect, EffectsBuilder};
-        win.set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build())?;
-    }
     Ok(win)
-}
-
-/// Translucent (acrylic) windows need Windows 11 22H2 (build 22621) or newer,
-/// and "Transparency effects" turned on in Windows' settings.
-pub fn material_supported() -> bool {
-    #[cfg(windows)]
-    {
-        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-        let personalize = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        let effects = personalize.and_then(|k| k.get_value::<u32, _>("EnableTransparency")).unwrap_or(1);
-        effects != 0 && windows_version::OsVersion::current().build >= 22621
-    }
-    #[cfg(not(windows))]
-    false
 }
 
 pub fn show(app: &AppHandle) {
