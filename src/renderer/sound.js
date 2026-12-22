@@ -182,6 +182,37 @@
         [1400, 1900, 9.9, 0.0105], [1900, 2500, 14.3, 0.0105], [2500, 3300, 25.8, 0.0085], [3300, 4500, 9.1, 0.009],
         [4500, 6500, 4.1, 0.0075], [6500, 9000, 18, 0.0045], [9000, 14000, 5.4, 0.0045]
       ]
+    },
+    // The rest is made by ear and by the book, not measured. level: how loud it is next to the others.
+    creamy: {
+      level: 1.15,
+      rise: 0.0012,
+      rest: 0.05,
+      after: 0.018,
+      bands: [
+        [90, 180, 12, 0.016], [180, 320, 28, 0.013], [320, 520, 28, 0.01], [520, 800, 15, 0.008],
+        [800, 1300, 8, 0.006], [1300, 2200, 6, 0.004], [2200, 4000, 3, 0.0025]
+      ]
+    },
+    office: {
+      level: 0.5,
+      rise: 0.0025,
+      rest: 0.03,
+      after: 0.014,
+      bands: [
+        [120, 300, 16, 0.012], [300, 600, 24, 0.009], [600, 1000, 22, 0.008], [1000, 1700, 18, 0.006],
+        [1700, 2800, 12, 0.005], [2800, 5000, 8, 0.004]
+      ]
+    },
+    typewriter: {
+      level: 1.15,
+      rise: 0.0002,
+      rest: 0.14,
+      after: 0.024,
+      bands: [
+        [100, 250, 10, 0.02], [250, 600, 10, 0.012], [600, 1200, 14, 0.007], [1200, 2200, 20, 0.005],
+        [2200, 3500, 22, 0.004], [3500, 5500, 16, 0.0035], [5500, 9000, 8, 0.0025]
+      ]
     }
   };
 
@@ -200,7 +231,9 @@
     erase: [[0.96, 0.85]],
     lift: [[1.07, 0.32]]
   };
-  const PARTY = [[659, 0.3, 0], [784, 0.3, 0.09], [1047, 0.5, 0.18]];
+  // Bells: [Hz, seconds, delay, loudness].
+  const PARTY = [[659, 0.3, 0, 0.06], [784, 0.3, 0.09, 0.06], [1047, 0.5, 0.18, 0.06]];
+  const CARRIAGE = [[2349, 0.8, 0.07, 0.05], [4717, 0.4, 0.07, 0.018]];
 
   /** One key press: many short tones per band, too close together to hear as tones. */
   function clatter({ rise, rest, after, bands }, rate) {
@@ -259,6 +292,51 @@
   let idle = null;
   const shapes = {};
 
+  function ring(bells) {
+    bells.forEach(([hz, long, delay, loud]) => {
+      const at = clicks.currentTime + delay;
+      const o = clicks.createOscillator();
+      const gain = clicks.createGain();
+      o.frequency.value = hz;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(loud, at + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
+      o.connect(gain).connect(clicks.destination);
+      o.start(at);
+      o.stop(at + long + 0.02);
+    });
+  }
+
+  /* ---------- your own click ---------- */
+
+  const OWN_RATE = 32000;
+  const OWN_LONG = 0.5;
+
+  /** Makes a click of a sound file: from the first real sound, half a second at most. Gives base64. */
+  async function makeOwn(file) {
+    const sound = await new OfflineAudioContext(1, 1, OWN_RATE).decodeAudioData(file);
+    const mono = new Float32Array(sound.length);
+    for (let ch = 0; ch < sound.numberOfChannels; ch++) sound.getChannelData(ch).forEach((v, i) => (mono[i] += v / sound.numberOfChannels));
+    const top = mono.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    if (top < 0.001) return null; // silence
+    const from = Math.max(0, mono.findIndex((v) => Math.abs(v) > top * 0.06) - 30);
+    const part = mono.slice(from, from + OWN_RATE * OWN_LONG);
+    const fade = Math.min(part.length, OWN_RATE * 0.03);
+    const bytes = new Uint8Array(new Int16Array(part.map((v, i) => (v / top) * 32000 * Math.min(1, (part.length - i) / fade))).buffer);
+    return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+  }
+
+  /** The user's own click, as made by makeOwn; null for none. */
+  function setOwn(base64) {
+    delete shapes.own;
+    if (!base64) return;
+    const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+    const samples = Float32Array.from(new Int16Array(bytes.buffer, 0, bytes.length >> 1), (v) => v / 32768);
+    const buffer = new AudioBuffer({ length: Math.max(1, samples.length), sampleRate: OWN_RATE });
+    buffer.copyToChannel(samples, 0);
+    shapes.own = [buffer];
+  }
+
   /** kind: one of CLICKS or 'party'. feel: one of FEELS, or of KEYS for typing. */
   async function click(kind, feel = 'soft') {
     try {
@@ -267,19 +345,13 @@
       idle = setTimeout(() => clicks.suspend(), 20000);
       if (clicks.state !== 'running') await clicks.resume();
       if (kind === 'party') {
-        PARTY.forEach(([hz, long, delay]) => {
-          const at = clicks.currentTime + delay;
-          const o = clicks.createOscillator();
-          const gain = clicks.createGain();
-          o.frequency.value = hz;
-          gain.gain.setValueAtTime(0, at);
-          gain.gain.linearRampToValueAtTime(0.06, at + 0.004);
-          gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
-          o.connect(gain).connect(clicks.destination);
-          o.start(at);
-          o.stop(at + long + 0.02);
-        });
+        ring(PARTY);
         return;
+      }
+      if (feel === 'typewriter' && kind === 'enter') ring(CARRIAGE); // the end of the line
+      if (feel === 'own') {
+        if (kind === 'release') return; // your sound is the whole click
+        if (!shapes.own) return;
       }
       // A few of each, because no two real clicks are the same, and keys differ even more.
       shapes[feel] = shapes[feel] || Array.from({ length: KEYS[feel] ? 8 : 4 }, () => {
@@ -287,6 +359,7 @@
         buffer.copyToChannel(shape(feel, clicks.sampleRate), 0);
         return buffer;
       });
+      const level = (KEYS[feel] && KEYS[feel].level) || 1;
       const pick = shapes[feel][Math.floor(Math.random() * shapes[feel].length)];
       const vary = 0.95 + Math.random() * 0.1;
       CLICKS[kind].forEach(([pitch, loud, delay = 0]) => {
@@ -294,7 +367,7 @@
         const gain = clicks.createGain();
         source.buffer = pick;
         source.playbackRate.value = pitch * vary;
-        gain.gain.value = loud * (0.8 + Math.random() * 0.2) * 0.55;
+        gain.gain.value = loud * (0.8 + Math.random() * 0.2) * 0.55 * level;
         source.connect(gain).connect(clicks.destination);
         source.start(clicks.currentTime + delay);
       });
@@ -303,5 +376,5 @@
     }
   }
 
-  window.PVSound = { open, close, compose, click, shape, CLICKS, LENGTH };
+  window.PVSound = { open, close, compose, click, shape, makeOwn, setOwn, CLICKS, LENGTH };
 })();

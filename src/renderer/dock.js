@@ -174,6 +174,27 @@
     pane.addEventListener('pointerup', endSlide);
     pane.addEventListener('pointercancel', endSlide);
 
+    /* ---------- icons that grow under the mouse ---------- */
+
+    let magnify = true;
+    const icons = Array.from(pane.querySelectorAll('.dock-btn')).map((b) => ({
+      b,
+      size: spring(0, (g) => {
+        const icon = b.querySelector('.icon');
+        if (icon) icon.style.scale = g > 0.002 ? 1 + g * (upright() ? 0.3 : 0.5) : '';
+      }, 0.002)
+    }));
+    const shrink = () => icons.forEach((i) => i.size.to(0, { response: 0.3 }));
+    pane.addEventListener('pointermove', (e) => {
+      if (!magnify || calm.matches || e.pointerType !== 'mouse' || (slide && slide.on)) return;
+      const x = along(e);
+      icons.forEach(({ b, size: s }) => {
+        const near = Math.max(0, 1 - Math.abs(start(b) + size(b) / 2 - x) / (upright() ? 80 : 105));
+        s.to(near * near * (3 - 2 * near), { response: 0.16 });
+      });
+    });
+    pane.addEventListener('pointerleave', shrink);
+
     /* ---------- messages ---------- */
 
     let noteTimer = null;
@@ -386,6 +407,11 @@
         document.documentElement.dataset.dock = s;
         away.to(0, { jump: true });
         refit();
+      },
+      /** Whether the icons grow under the mouse. */
+      set magnify(on) {
+        magnify = on;
+        if (!on) shrink();
       },
       get mode() {
         return mode;

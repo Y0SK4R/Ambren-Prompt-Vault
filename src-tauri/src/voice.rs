@@ -127,10 +127,11 @@ impl Voice {
     }
 
     /// `sound` is 16-bit mono at 16 kHz. `language` is a code such as "en", or "auto".
-    pub fn transcribe(self: &Arc<Self>, sound: &[u8], language: &str) -> Result<String, String> {
+    /// Gives the text and the language it's in.
+    pub fn transcribe(self: &Arc<Self>, sound: &[u8], language: &str) -> Result<(String, String), String> {
         let samples: Vec<f32> = sound.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
         if is_silent(&samples) {
-            return Ok(String::new());
+            return Ok(Default::default());
         }
         let context = self.prepare()?;
         write_down(&context, samples, language)
@@ -152,7 +153,7 @@ unsafe extern "C" fn stop_here(_: *mut whisper_rs_sys::whisper_context, _: *mut 
     false
 }
 
-fn write_down(context: &WhisperContext, mut samples: Vec<f32>, language: &str) -> Result<String, String> {
+fn write_down(context: &WhisperContext, mut samples: Vec<f32>, language: &str) -> Result<(String, String), String> {
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_n_threads(threads());
     params.set_language(Some(language));
@@ -186,7 +187,8 @@ fn write_down(context: &WhisperContext, mut samples: Vec<f32>, language: &str) -
         .filter(|s| s.no_speech_probability() < 0.8)
         .filter_map(|s| s.to_str_lossy().ok().map(|t| t.into_owned()))
         .collect();
-    Ok(tidy(&parts.concat()))
+    let heard = whisper_rs::get_lang_str(state.full_lang_id_from_state()).unwrap_or(language);
+    Ok((tidy(&parts.concat()), heard.into()))
 }
 
 /// Without notes such as "[BLANK_AUDIO]" or "(music)", and with single spaces.
@@ -268,7 +270,7 @@ mod tests {
     fn a_missing_model_is_reported() {
         let v = Arc::new(Voice::new(std::env::temp_dir().join("pv-no-voice")));
         assert!(!v.installed());
-        assert!(v.transcribe(&[0; 64_000], "auto").unwrap().is_empty());
+        assert!(v.transcribe(&[0; 64_000], "auto").unwrap().0.is_empty());
         assert!(v.prepare().is_err());
         assert!(v.delete().is_ok());
     }
@@ -283,8 +285,8 @@ mod tests {
             let start = std::time::Instant::now();
             voice.prepare().unwrap();
             let loaded = start.elapsed();
-            let text = voice.transcribe(&sound[44..], &std::env::var("PV_VOICE_LANG").unwrap_or("auto".into())).unwrap();
-            println!("{file}: loaded in {loaded:?}, done in {:?}: {text}", start.elapsed());
+            let (text, language) = voice.transcribe(&sound[44..], &std::env::var("PV_VOICE_LANG").unwrap_or("auto".into())).unwrap();
+            println!("{file}: loaded in {loaded:?}, done in {:?}: ({language}) {text}", start.elapsed());
         }
     }
 }

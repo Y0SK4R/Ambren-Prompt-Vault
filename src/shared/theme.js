@@ -71,16 +71,29 @@
 
   /** 'day' or 'night'. The day may start after the night does, for people who live that way. */
   function partOfDay(schedule, date) {
-    const now = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-    const { dayAt, nightAt } = schedule;
-    const day = dayAt <= nightAt ? now >= dayAt && now < nightAt : now >= dayAt || now < nightAt;
-    return day ? 'day' : 'night';
+    return isBetween(schedule.dayAt, schedule.nightAt, date) ? 'day' : 'night';
   }
 
   /** The palette to show at this moment. */
   const activePalette = (settings, date) => (settings.schedule && settings.schedule.on ? settings.schedule[partOfDay(settings.schedule, date)] : settings.palette);
 
-  /** The color variables (without "--") for settings { palette, custom }. */
+  /** Is it between two times of the day? The end may be the next morning. */
+  function isBetween(from, to, date) {
+    const now = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    return from <= to ? now >= from && now < to : now >= from || now < to;
+  }
+
+  const DEFAULT_QUIET = Object.freeze({ on: false, from: '22:00', to: '07:00' });
+  function normalizeQuiet(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return { on: src.on === true, from: isTime(src.from) ? src.from : DEFAULT_QUIET.from, to: isTime(src.to) ? src.to : DEFAULT_QUIET.to };
+  }
+  const isQuiet = (quiet, date) => quiet.on && isBetween(quiet.from, quiet.to, date);
+
+  /** The seasonal look for a day, or null. */
+  const season = (date) => ({ 3: 'blossom', 6: 'fireflies', 9: 'leaves', 11: 'snow' })[date.getMonth()] || null;
+
+  /** The color variables (without "--") for settings { palette, custom, glass }. */
   function colors(settings, dark) {
     const p = settings.palette === 'custom' ? normalizeCustom(settings.custom) : PALETTES.find((x) => x.id === settings.palette) || PALETTES[0];
     const accent = (dark && p.accentDark) || p.accent;
@@ -89,6 +102,10 @@
     const list = dark ? tinted('#1a1a1c', 0.17) : tinted('#fafafb', 0.17);
     const elevated = dark ? tinted('#303034', 0.15) : tinted('#ffffff', 0.05);
     const all = [win, list, elevated];
+    // 0 is solid, 50 is how it's meant to be, 100 is nearly clear.
+    const see = settings.glass == null ? 50 : settings.glass;
+    const normal = dark ? 0.6 : 0.62;
+    const solid = see <= 50 ? 1 - (see / 50) * (1 - normal) : normal - ((see - 50) / 50) * (normal - 0.35);
     return {
       accent,
       'accent-hover': mix(accent, dark ? '#ffffff' : '#000000', 0.13),
@@ -99,12 +116,12 @@
       detail: win,
       list,
       elevated,
-      glass: alpha(dark ? tinted('#424248', 0.22) : tinted('#ffffff', 0.12), dark ? 0.6 : 0.62),
+      glass: alpha(dark ? tinted('#424248', 0.22) : tinted('#ffffff', 0.12), Math.round(solid * 100) / 100),
       text: dark ? '#f5f5f7' : '#1d1d1f',
       'text-2': readable(dark ? '#a1a1a6' : '#6e6e73', all, 4.5, dark),
       'text-3': readable(dark ? '#86868b' : '#8e8e93', all, 3, dark)
     };
   }
 
-  return { PALETTES, SWATCHES, DEFAULT_CUSTOM, DEFAULT_SCHEDULE, colors, contrast, normalizeCustom, normalizeSchedule, partOfDay, activePalette, isPalette };
+  return { PALETTES, SWATCHES, DEFAULT_CUSTOM, DEFAULT_SCHEDULE, colors, contrast, normalizeCustom, normalizeSchedule, DEFAULT_QUIET, normalizeQuiet, isQuiet, season, partOfDay, activePalette, isPalette };
 })());

@@ -18,13 +18,14 @@
 ## Features
 
 - **One home for every prompt.** Skill prompts, custom instructions, system prompts, templates: anything you paste into ChatGPT, Claude, Gemini or any other chatbot.
-- **A smart dock.** One piece of glass that changes shape for what you're doing: getting around, searching, filling in blanks, filing and undoing. It tucks itself away while you type. Prefer it on the left or right? Right-click it.
+- **A smart dock.** One piece of glass that changes shape for what you're doing: getting around, searching, filling in blanks, filing and undoing. It tucks itself away while you type, and its icons grow under your mouse. Prefer it on the left or right? Right-click it.
 - **Categories and tags.** Color-coded categories above the list, plus as many `#tags` as you like. Drag a prompt down to the dock to file, favorite or delete it, and take back as many steps as you like with `Ctrl+Z`.
-- **Five themes, or your own.** Classic, Ocean, Forest, Sunset and Lavender, or pick the colors yourself. Text stays readable whatever you choose. They can change by themselves, too, like Ocean by day and Lavender at night.
+- **Five themes, or your own.** Classic, Ocean, Forest, Sunset and Lavender, or pick the colors yourself. Text stays readable whatever you choose. They can change by themselves, too, like Ocean by day and Lavender at night. You also decide how round the corners are and how see-through the dock is.
+- **Dressed for the season.** A little snow in December, blossom in April, fireflies in July and leaves in October. It rests while you type, and there's a switch to turn it off.
 - **Fill-in-the-blank prompts.** Write `{{topic}}` or `{{tone}}` anywhere in a prompt. When you copy it, the dock asks for each blank, and your words appear in the prompt as you type. Blanks can be numbers, dates or yes/no questions, and can have a hint.
 - **Private comments.** Write `%% like this %%` in a prompt to leave a note for yourself. It's never copied.
 - **Quick look.** Press `Space` to see the selected prompt large, like on a Mac. **Surprise Me** in the ⋯ menu opens a random one.
-- **Speak instead of typing.** Click **Speak**, talk, and your words appear in the prompt or in a blank. [Everything happens on your computer](#voice-typing), and it understands about a hundred languages.
+- **Speak instead of typing.** Click **Speak**, talk, and your words appear in the prompt or in a blank. [Everything happens on your computer](#voice-typing), and it understands about a hundred languages. Say “new line” or “question mark” and it does that, search by saying a prompt's name, or turn a voice memo into text.
 - **Titles that write themselves.** A prompt without a title gets a suggestion based on its text, made on your computer.
 - **Copy in one click.** Click **Copy** or press `Ctrl+Enter`. Prompts you use show up in **Recently Used**, with a use counter.
 - **Export as Markdown.** Click the document button at the top right (or press `Ctrl+E`) to save a prompt as a `.md` file, ready to attach to a chat or add to a project or skill. The title becomes a `# heading`, blanks are filled in first, and files that start with front matter (like a `SKILL.md`) are saved exactly as written.
@@ -33,7 +34,7 @@
 - **Links that sort themselves.** Keep useful websites, tools and repositories next to your prompts. Copy an address and press `Ctrl+V` in Prompt Vault (or press `Ctrl+L`), and it's filed as UI & Components, Animation, Repositories, AI Tools and so on. Paste a whole list to save every link in it at once. Open it in your browser or copy it in one click.
 - **Favorites, Recently Used and Recently Deleted.** Deleted prompts stay in Recently Deleted for 30 days, so nothing is lost by accident.
 - **Looks at home on a Mac or a PC.** Traffic-light window buttons, a frosted-glass dock, motion you can interrupt at any moment, and automatic light and dark mode. It follows Windows' settings for less motion, less transparency and more contrast.
-- **A proper entrance.** A short opening animation unlocks the vault and drops everything into place, with a sound for every movement. Any click or key skips it, and you can turn off the sound or the whole animation in Settings. Settings also has soft clicks for everything you press, in three flavors, and the sound of a mechanical keyboard while you type, in two.
+- **A proper entrance.** A short opening animation unlocks the vault and drops everything into place, with a sound for every movement. Any click or key skips it, and you can turn off the sound or the whole animation in Settings. Settings also has soft clicks for everything you press, in three flavors or from your own sound file, and the sound of a keyboard while you type: tight, full, creamy, quiet office or typewriter. Quiet hours keep it silent at night.
 - **Small.** It uses the browser that's already part of Windows instead of bringing its own.
 - **Your data stays on your computer.** No account and no tracking. The app only goes online to [read the details of a link you save](#links), which you can turn off, and to download the speech model if you ask for it. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
 
@@ -118,7 +119,13 @@ Sorting uses built-in rules, not AI, so it sometimes guesses wrong. Pick another
 
 Click **Speak** above a prompt, or the microphone in a blank, or press `Ctrl+M`. Talk for up to five minutes, then press `Enter`. The text lands where your cursor was, and `Ctrl+Z` takes it out again.
 
-The first time, Prompt Vault asks to download a speech model of 190 MB ([Whisper](https://github.com/openai/whisper) small, from Hugging Face). After that it works without internet. Your voice is turned into text by your own processor: the recording is never saved and never leaves your computer. Choosing your language in Settings makes it faster, and you can delete the model there too.
+The first time, Prompt Vault asks to download a speech model of 190 MB ([Whisper](https://github.com/openai/whisper) small, from Hugging Face). After that it works without internet. Your voice is turned into text by your own processor: the recording is never saved and never leaves your computer. Choosing your language in Settings makes it faster. You can also pick a microphone there, and delete the model.
+
+**Spoken commands** work in English, Dutch, German, French and Spanish: “new line”, “new paragraph”, “bullet point”, “full stop”, “comma”, “question mark”, “exclamation mark” and more. “Period” and “colon” are ordinary words too, so they only count when you pause around them. You can turn commands off in Settings.
+
+**Find by name.** Open the search (`Ctrl+F`), click the microphone and say what you're looking for. If nothing matches exactly, you get the title that sounds most like it.
+
+**Sound files.** **New → Text from Sound File…** turns a voice memo or another recording of up to two hours into a new prompt. You can keep working while it's busy; the **New** button shows how far it is.
 
 It needs a processor with AVX2, which nearly every PC since 2015 has.
 

@@ -10,10 +10,36 @@
   const LONGEST = 5 * 60; // seconds
   const BARS = 34;
 
-  /** Records from the microphone until stop() or cancel(). */
-  async function record() {
+  /** A sound file as 16-bit mono samples. */
+  async function samplesOf(file) {
+    const sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(file);
+    const out = new Int16Array(sound.length);
+    const channels = Array.from({ length: sound.numberOfChannels }, (_, i) => sound.getChannelData(i));
+    for (let i = 0; i < out.length; i++) {
+      let v = 0;
+      for (const c of channels) v += c[i];
+      out[i] = Math.max(-1, Math.min(1, v / channels.length)) * 32767;
+    }
+    return out;
+  }
+  const bytesOf = (samples) => new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+
+  /** The microphones, as { id, name }. Windows only tells their names once the microphone has been used. */
+  async function microphones() {
+    const list = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    let found = await list();
+    if (found.some((d) => !d.label)) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      found = await list();
+      stream.getTracks().forEach((t) => t.stop());
+    }
+    return found.filter((d) => d.deviceId && !['default', 'communications'].includes(d.deviceId)).map((d) => ({ id: d.deviceId, name: d.label || 'Microphone' }));
+  }
+
+  /** Records from the microphone until stop() or cancel(). When the chosen one is gone it uses another. */
+  async function record(microphone) {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true }
+      audio: { ...(microphone ? { deviceId: { ideal: microphone } } : {}), channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true }
     });
     const ctx = new AudioContext();
     const meter = ctx.createAnalyser();
@@ -42,15 +68,7 @@
           recorder.stop();
         });
         release();
-        const file = await new Blob(parts, { type: recorder.mimeType }).arrayBuffer();
-        const sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(file);
-        const out = new Int16Array(sound.length);
-        const channels = Array.from({ length: sound.numberOfChannels }, (_, i) => sound.getChannelData(i));
-        for (let i = 0; i < out.length; i++) {
-          const v = channels.reduce((n, c) => n + c[i], 0) / channels.length;
-          out[i] = Math.max(-1, Math.min(1, v)) * 32767;
-        }
-        return new Uint8Array(out.buffer);
+        return bytesOf(await samplesOf(await new Blob(parts, { type: recorder.mimeType }).arrayBuffer()));
       },
       cancel() {
         if (recorder.state !== 'inactive') recorder.stop();
@@ -63,19 +81,22 @@
   function insert(field, text, from, to) {
     const before = field.value.slice(0, from);
     const after = field.value.slice(to);
-    const lead = before && !/[\s([{“"'‘/-]$/.test(before) ? ' ' : '';
-    const tail = after && /^[\p{L}\p{N}]/u.test(after) ? ' ' : '';
+    const lead = before && !/[\s([{“"'‘/-]$/.test(before) && !/^[\s,.;:!?]/.test(text) ? ' ' : '';
+    const tail = after && !/\s$/.test(text) && /^[\p{L}\p{N}]/u.test(after) ? ' ' : '';
     field.focus();
     field.setSelectionRange(from, to);
     document.execCommand('insertText', false, lead + text + tail);
   }
 
   /**
-   * target() says where the text goes: { from, to, field() } or null; language() is a code or 'auto'.
+   * target() says where the text goes: { from, to, field() }, { use(text) } or null; options() gives
+   * { language: a code or 'auto', microphone: its id, commands: whether "new line" starts a new line }.
+   * onFile({ name, done }) tells how far a sound file is, from 0 to 1, and onFile(null) that it's over.
    */
-  function create({ api, dock, hud, openSheet, target, language, restore }) {
+  function create({ api, dock, hud, openSheet, target, options, restore, onFile }) {
     const pane = dock.pane('voice');
     let now = null; // { rec, spot, stage: 'starting' | 'listening' | 'writing' }
+    let job = null; // a sound file being written down: { name, cancelled }
     let download = null; // while it runs: { done: 0 to 1, draw() }
 
     api.on('voice-progress', (done) => {
@@ -121,24 +142,28 @@
       restore();
     }
 
+    /** Is the speech model there? If not, this offers it. */
+    async function ready() {
+      const status = await api.voice.status();
+      if (!status.supported) hud('This computer’s processor is too old for voice typing', 'warn');
+      else if (!status.installed) offer(status);
+      return status.supported && status.installed;
+    }
+
     async function start() {
       if (now) return;
-      const status = await api.voice.status();
-      if (!status.supported) {
-        hud('This computer’s processor is too old for voice typing', 'warn');
+      if (job) {
+        hud('Still writing down your sound file', 'warn');
         return;
       }
-      if (!status.installed) {
-        offer(status);
-        return;
-      }
+      if (!(await ready())) return;
       const spot = target();
       if (!spot || now) return;
       const mine = (now = { spot, stage: 'starting' });
       dock.rest = 'voice';
       api.voice.prepare().catch(() => {}); // a real problem shows up when it writes
       try {
-        const rec = await record();
+        const rec = await record(options().microphone);
         if (now !== mine) {
           rec.cancel();
           return;
@@ -165,7 +190,9 @@
       let text = '';
       let failed = null;
       try {
-        text = await api.voice.transcribe(await mine.rec.stop(), language());
+        const { language, commands } = options();
+        const said = await api.voice.transcribe(await mine.rec.stop(), language);
+        text = commands && !mine.spot.use ? window.PVSpeech.applyCommands(said.text, said.language) : said.text;
       } catch (err) {
         failed = err;
       }
@@ -180,9 +207,58 @@
         hud('Didn’t hear any words', 'warn');
         return;
       }
+      if (mine.spot.use) {
+        mine.spot.use(text);
+        return;
+      }
       const field = mine.spot.field();
       if (field) insert(field, text, mine.spot.from, mine.spot.to);
       dock.back(); // no hands on the keyboard, and Copy is probably next
+    }
+
+    /** Writes down a sound file, part by part. Resolves to the text, or null when it was stopped or failed. */
+    async function fromFile(file) {
+      if (now || job || !(await ready())) return null;
+      const mine = (job = { name: file.name, cancelled: false });
+      onFile({ name: file.name, done: 0 });
+      try {
+        let samples;
+        try {
+          samples = await samplesOf(await file.arrayBuffer());
+        } catch (err) {
+          throw 'Can’t read that file. MP3, WAV, M4A and OGG work';
+        }
+        if (samples.length > RATE * 3600 * 2) throw 'That’s longer than two hours. Try a shorter part';
+        const parts = window.PVSpeech.split(samples, RATE);
+        const texts = [];
+        let { language } = options();
+        for (const [i, part] of parts.entries()) {
+          if (mine.cancelled) return null;
+          onFile({ name: file.name, done: i / parts.length });
+          const said = await api.voice.transcribe(bytesOf(part.slice()), language);
+          if (said.text) {
+            texts.push(said.text);
+            language = said.language || language; // no need to recognize it again for every part
+          }
+        }
+        if (mine.cancelled) return null;
+        if (!texts.length) throw 'Didn’t hear any words in that file';
+        return texts.join(' ');
+      } catch (err) {
+        console.warn(err);
+        if (!mine.cancelled) hud(typeof err === 'string' ? err : 'Couldn’t write that down', 'warn');
+        return null;
+      } finally {
+        job = null;
+        onFile(null);
+      }
+    }
+
+    /** Stops after the part it's working on. */
+    function stopFile() {
+      if (!job) return;
+      job.cancelled = true;
+      onFile(null);
     }
 
     function cancel() {
@@ -272,6 +348,11 @@
       start,
       finish,
       cancel,
+      fromFile,
+      stopFile,
+      get busy() {
+        return !!job;
+      },
       get,
       get active() {
         return !!now;
@@ -282,5 +363,5 @@
     };
   }
 
-  window.PVVoice = { create, insert };
+  window.PVVoice = { create, insert, microphones };
 })();

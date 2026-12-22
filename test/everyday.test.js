@@ -103,6 +103,29 @@ test('new settings are repaired and given defaults', () => {
   assert.deepEqual(settings(JSON.parse(JSON.stringify(d))), d);
 });
 
+test('the looks, sounds and voice settings of 1.7 are repaired', () => {
+  const d = PV.normalizeSettings({});
+  assert.deepEqual([d.voiceCommands, d.microphone, d.round, d.glass, d.magnify, d.seasonal, d.ownClick, d.quiet.on], [true, null, 100, 50, true, true, null, false]);
+  const odd = PV.normalizeSettings({ round: 900, glass: 'x', quiet: { on: true, from: '9' }, microphone: { name: 'no id' }, clickFeel: 'own', ownClick: { sound: '<b>' }, keyFeel: 'toString' });
+  assert.deepEqual([odd.round, odd.glass, odd.quiet, odd.microphone, odd.clickFeel, odd.ownClick, odd.keyFeel], [150, 50, { on: true, from: '22:00', to: '07:00' }, null, 'soft', null, 'tight']);
+  const own = PV.normalizeSettings({ clickFeel: 'own', ownClick: { name: 'pop', sound: 'AAAA' }, keyFeel: 'creamy', round: 0 });
+  assert.deepEqual([own.clickFeel, own.ownClick, own.keyFeel, own.round], ['own', { name: 'pop', sound: 'AAAA' }, 'creamy', 0]);
+});
+
+test('quiet hours go past midnight, and seasons have their month', () => {
+  const at = (time, month = 0) => new Date(`2026-${String(month + 1).padStart(2, '0')}-10T${time}:00`);
+  const night = { on: true, from: '22:00', to: '07:00' };
+  assert.deepEqual(['21:59', '22:00', '03:00', '07:00'].map((t) => Theme.isQuiet(night, at(t))), [false, true, true, false]);
+  assert.equal(Theme.isQuiet({ ...night, on: false }, at('23:00')), false);
+  assert.equal(Theme.isQuiet({ on: true, from: '13:00', to: '14:00' }, at('13:30')), true);
+  assert.deepEqual([3, 6, 9, 11, 0].map((m) => Theme.season(at('12:00', m))), ['blossom', 'fireflies', 'leaves', 'snow', null]);
+});
+
+test('the glass goes from solid to nearly clear', () => {
+  const a = (glass, dark) => Number(Theme.colors({ palette: 'classic', glass }, dark).glass.match(/([\d.]+)\)$/)[1]);
+  assert.deepEqual([a(0, false), a(50, false), a(100, false), a(undefined, true)], [1, 0.62, 0.35, 0.6]);
+});
+
 test('milestones count what you kept and what you copied', () => {
   const lib = PV.normalizeLibrary({ prompts: Array.from({ length: 60 }, (_, i) => ({ title: 'p' + i, useCount: 2, deletedAt: i < 5 ? 1 : null })) });
   assert.deepEqual(PV.reachedMilestones(lib), { items: 50, copies: 100 });
