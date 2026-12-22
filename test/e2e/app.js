@@ -145,7 +145,7 @@ async function main() {
   const material = (await page.evaluate(() => window.PVApi.info())).materialSupported;
   const lightness = Number(photographScreen('desktop.png'));
   console.log(`Dark sidebar: lightness ${lightness}, translucent: ${material}`);
-  assert.ok(lightness < 90, 'the sidebar should be dark in dark mode');
+  assert.ok(lightness < 60, 'the sidebar should be dark in dark mode');
 
 
   /* window buttons */
