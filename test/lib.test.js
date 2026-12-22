@@ -286,3 +286,81 @@ test('markdownFileName makes a safe Windows file name', () => {
   assert.equal(name('COM1'), 'COM1 prompt.md');
   assert.equal(name('x'.repeat(200)).length, 83);
 });
+
+/* ---------- links ---------- */
+
+const linkLib = () => {
+  const lib = PV.normalizeLibrary({ prompts: [{ id: 'p', title: 'Buttons prompt', content: 'x' }] });
+  const link = PV.newLink('https://zzz.example/', lib);
+  lib.prompts.push(link);
+  return { lib, link };
+};
+
+test('links have their own views and stay out of All Prompts and Uncategorized', () => {
+  const { lib, link } = linkLib();
+  const ids = (view, query) => PV.getVisiblePrompts(lib, { view, query }).map((p) => p.id);
+  assert.deepEqual(ids('all'), ['p']);
+  assert.deepEqual(ids('uncategorized'), ['p']);
+  assert.deepEqual(ids('links'), [link.id]);
+  assert.deepEqual(ids('link:other'), [link.id]);
+  assert.deepEqual(ids('link:ui'), []);
+  const c = PV.countViews(lib);
+  assert.deepEqual([c.all, c.links, c.link.other, c.uncategorized], [1, 1, 1, 1]);
+});
+
+test('searching from All Prompts finds links by address, description, note and type', () => {
+  const { lib, link } = linkLib();
+  link.description = 'Fancy widgets';
+  link.content = 'for the bakery';
+  for (const query of ['zzz.example', 'widgets', 'bakery', 'other'])
+    assert.deepEqual(PV.getVisiblePrompts(lib, { view: 'all', query }).map((p) => p.id), [link.id], query);
+  link.deletedAt = Date.now();
+  assert.equal(PV.getVisiblePrompts(lib, { view: 'all', query: 'widgets' }).length, 0);
+});
+
+test('applyPreview fills details in and sorts the link', () => {
+  const { lib, link } = linkLib();
+  assert.equal(link.linkType, 'other');
+  PV.applyPreview(lib, link, { title: 'Zed UI', description: 'React components', icon: 'data:image/png;base64,AAAA' });
+  assert.equal(link.title, 'Zed UI');
+  assert.equal(link.linkType, 'ui');
+  assert.equal(link.icon, 'data:image/png;base64,AAAA');
+});
+
+test('applyPreview never replaces a title or type the user chose', () => {
+  const { lib, link } = linkLib();
+  Object.assign(link, { title: 'Mine', linkType: 'dev', typeLocked: true });
+  PV.applyPreview(lib, link, { title: 'Zed UI', description: 'React components' });
+  assert.equal(link.title, 'Mine');
+  assert.equal(link.linkType, 'dev');
+  PV.applyPreview(lib, link, null);
+  assert.equal(link.description, 'React components');
+});
+
+test('findLink matches the same page and prefers one that is not deleted', () => {
+  const { lib, link } = linkLib();
+  assert.equal(PV.findLink(lib, 'http://www.zzz.example'), link);
+  link.deletedAt = 5;
+  const again = PV.newLink('https://zzz.example/', lib);
+  lib.prompts.push(again);
+  assert.equal(PV.findLink(lib, 'https://zzz.example/'), again);
+  assert.equal(PV.findLink(lib, 'https://nope.example/'), null);
+});
+
+test('imported links are checked: unsafe addresses and icons are never kept as links', () => {
+  const bad = PV.normalizePrompt({ kind: 'link', url: 'javascript:alert(1)', content: 'note' });
+  assert.equal(PV.isLink(bad), false);
+  assert.equal(bad.content, 'javascript:alert(1)\n\nnote');
+  const odd = PV.normalizePrompt({ kind: 'link', url: 'https://a.com', icon: 'https://evil.com/x.png', linkType: 'nope', typeLocked: true });
+  assert.equal(odd.icon, '');
+  assert.equal(odd.linkType, 'other');
+  assert.equal(odd.typeLocked, false);
+});
+
+test('links survive saving, loading and merging', () => {
+  const { lib, link } = linkLib();
+  const back = PV.normalizeLibrary(JSON.parse(JSON.stringify(lib)));
+  assert.deepEqual(back.prompts[1], link);
+  const merged = PV.mergeLibraries(PV.normalizeLibrary({}), lib);
+  assert.deepEqual(merged.lib.prompts[1], link);
+});

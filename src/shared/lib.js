@@ -4,10 +4,9 @@
  * and via require() in Node for tests.
  */
 (function (root, factory) {
-  const lib = factory();
-  if (typeof module === 'object' && module.exports) module.exports = lib;
-  else root.PV = lib;
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./links'));
+  else root.PV = factory(root.PVLinks);
+})(typeof self !== 'undefined' ? self : this, function (Links) {
   'use strict';
 
   const SCHEMA_VERSION = 1;
@@ -22,7 +21,9 @@
     hotkey: DEFAULT_HOTKEY,
     closeToTray: true,
     launchAtLogin: false,
-    sort: 'updated'
+    sort: 'updated',
+    linkPreviews: true, // read a page's title, description and icon when a link is saved
+    intro: true // play the opening animation
   });
 
   // {{ name }} — any characters except braces and newlines.
@@ -113,7 +114,7 @@
     const src = p && typeof p === 'object' ? p : {};
     const createdAt = toTime(src.createdAt, t);
     const useCount = Number.isFinite(Number(src.useCount)) ? Math.max(0, Math.floor(Number(src.useCount))) : 0;
-    return {
+    const item = {
       id: str(src.id) || uid(),
       title: str(src.title),
       content: str(src.content),
@@ -126,6 +127,67 @@
       lastUsedAt: toTime(src.lastUsedAt, null),
       deletedAt: toTime(src.deletedAt, null)
     };
+    // A link is a library item with an address; its `content` is the user's own note.
+    const url = src.kind === 'link' ? Links.normalizeUrl(src.url) : null;
+    if (url) {
+      item.kind = 'link';
+      item.url = url;
+      item.categoryId = null;
+      item.description = str(src.description).slice(0, 600);
+      item.icon = isIcon(src.icon) ? src.icon : '';
+      item.typeLocked = !!src.typeLocked && !!linkType(src.linkType);
+      item.linkType = linkType(src.linkType) ? src.linkType : Links.classifyLink(item);
+    } else if (src.kind === 'link' && str(src.url).trim()) {
+      // An address that can't be opened safely is kept as text so nothing is lost.
+      item.content = [str(src.url).trim(), item.content].filter(Boolean).join('\n\n');
+    }
+    return item;
+  }
+
+  /* ---------- links ---------- */
+
+  function isLink(p) {
+    return !!p && p.kind === 'link';
+  }
+
+  function linkType(id) {
+    return Links.LINK_TYPES.find((t) => t.id === id) || null;
+  }
+
+  function isIcon(v) {
+    return typeof v === 'string' && v.length <= 60000 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v);
+  }
+
+  /** `url` must come from Links.normalizeUrl. The title stays empty until the page or the user gives one. */
+  function newLink(url, lib, fields, now) {
+    return newPrompt(
+      Object.assign({ kind: 'link', url, linkType: Links.classifyLink({ url }, lib ? lib.prompts : []) }, fields || {}),
+      now
+    );
+  }
+
+  function findLink(lib, url) {
+    const key = Links.linkKey(url);
+    const same = lib.prompts.filter((p) => isLink(p) && Links.linkKey(p.url) === key);
+    return same.find((p) => !p.deletedAt) || same[0] || null;
+  }
+
+  /** Fills in what was read from the page. Never replaces a title or type the user chose. */
+  function applyPreview(lib, link, preview) {
+    const pv = preview || {};
+    if (pv.description) link.description = str(pv.description).slice(0, 600);
+    if (isIcon(pv.icon)) link.icon = pv.icon;
+    // Repository pages have long, noisy titles; "owner/repo" from the address reads better.
+    if (!link.title.trim() && pv.title && !Links.isRepoUrl(link.url)) link.title = str(pv.title).slice(0, 200);
+    if (!link.typeLocked) {
+      link.linkType = Links.classifyLink({ url: link.url, title: pv.title, description: link.description }, lib.prompts);
+    }
+  }
+
+  /** The types in use, in their fixed order: [{ id, name, color, count }]. */
+  function usedLinkTypes(lib) {
+    const counts = countViews(lib).link;
+    return Links.LINK_TYPES.filter((t) => counts[t.id]).map((t) => Object.assign({ count: counts[t.id] }, t));
   }
 
   function normalizeCategory(c) {
@@ -144,7 +206,9 @@
       hotkey: typeof src.hotkey === 'string' ? src.hotkey : DEFAULT_SETTINGS.hotkey,
       closeToTray: typeof src.closeToTray === 'boolean' ? src.closeToTray : DEFAULT_SETTINGS.closeToTray,
       launchAtLogin: typeof src.launchAtLogin === 'boolean' ? src.launchAtLogin : DEFAULT_SETTINGS.launchAtLogin,
-      sort: SORTS.includes(src.sort) ? src.sort : DEFAULT_SETTINGS.sort
+      sort: SORTS.includes(src.sort) ? src.sort : DEFAULT_SETTINGS.sort,
+      linkPreviews: typeof src.linkPreviews === 'boolean' ? src.linkPreviews : DEFAULT_SETTINGS.linkPreviews,
+      intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro
     };
   }
 
@@ -195,7 +259,7 @@
   }
 
   function isEmptyPrompt(p) {
-    return !p.title.trim() && !p.content.trim() && p.tags.length === 0;
+    return !isLink(p) && !p.title.trim() && !p.content.trim() && p.tags.length === 0;
   }
 
   /* ---------- querying ---------- */
@@ -208,8 +272,9 @@
   /** Returns 0 when the prompt doesn't match, otherwise a relevance score. */
   function matchScore(p, tokens, catName) {
     if (!tokens.length) return 1;
-    const title = p.title.toLowerCase();
-    const content = p.content.toLowerCase();
+    const link = isLink(p);
+    const title = (link ? displayTitle(p) : p.title).toLowerCase();
+    const content = (link ? `${p.url} ${p.description} ${p.content}` : p.content).toLowerCase();
     const tags = p.tags.map((x) => x.toLowerCase());
     const cat = (catName || '').toLowerCase();
     let score = 0;
@@ -256,10 +321,12 @@
   function inView(p, view) {
     if (view === 'trash') return !!p.deletedAt;
     if (p.deletedAt) return false;
-    if (!view || view === 'all') return true;
+    if (!view || view === 'all') return !isLink(p);
+    if (view === 'links') return isLink(p);
+    if (view.startsWith('link:')) return isLink(p) && p.linkType === view.slice(5);
     if (view === 'favorites') return p.favorite;
     if (view === 'recent') return !!p.lastUsedAt;
-    if (view === 'uncategorized') return !p.categoryId;
+    if (view === 'uncategorized') return !p.categoryId && !isLink(p);
     if (view.startsWith('cat:')) return p.categoryId === view.slice(4);
     if (view.startsWith('tag:')) {
       const want = view.slice(4).toLowerCase();
@@ -279,8 +346,10 @@
 
     const scored = [];
     for (const p of lib.prompts) {
-      if (!inView(p, view)) continue;
-      const score = matchScore(p, tokens, categoryName(lib, p.categoryId));
+      // Searching from All Prompts (where the global shortcut usually lands) finds links too.
+      const everywhere = view === 'all' && tokens.length > 0 && !p.deletedAt;
+      if (!everywhere && !inView(p, view)) continue;
+      const score = matchScore(p, tokens, isLink(p) ? linkType(p.linkType).name : categoryName(lib, p.categoryId));
       if (score > 0) scored.push({ p, score });
     }
     scored.sort((a, b) => (tokens.length ? b.score - a.score : 0) || cmp(a.p, b.p));
@@ -290,16 +359,21 @@
   }
 
   function countViews(lib) {
-    const counts = { all: 0, favorites: 0, recent: 0, uncategorized: 0, trash: 0, cat: {}, tag: {} };
+    const counts = { all: 0, favorites: 0, recent: 0, uncategorized: 0, trash: 0, links: 0, cat: {}, tag: {}, link: {} };
     lib.categories.forEach((c) => (counts.cat[c.id] = 0));
     for (const p of lib.prompts) {
       if (p.deletedAt) {
         counts.trash++;
         continue;
       }
-      counts.all++;
       if (p.favorite) counts.favorites++;
       if (p.lastUsedAt) counts.recent++;
+      if (isLink(p)) {
+        counts.links++;
+        counts.link[p.linkType] = (counts.link[p.linkType] || 0) + 1;
+        continue;
+      }
+      counts.all++;
       if (!p.categoryId) counts.uncategorized++;
       else if (p.categoryId in counts.cat) counts.cat[p.categoryId]++;
     }
@@ -358,11 +432,13 @@
   function displayTitle(p) {
     const t = p.title.trim();
     if (t) return t;
+    if (isLink(p)) return Links.titleFromUrl(p.url);
     const l = firstLine(p.content);
     return l ? (l.length > 80 ? l.slice(0, 80) + '…' : l) : 'New Prompt';
   }
 
   function snippet(p) {
+    if (isLink(p)) return (p.description || p.content).replace(/\s+/g, ' ').trim().slice(0, 140);
     let body = p.content;
     if (!p.title.trim()) {
       const lines = body.split('\n');
@@ -568,6 +644,12 @@
     purgeTrash,
     daysLeftInTrash,
     isEmptyPrompt,
+    isLink,
+    linkType,
+    newLink,
+    findLink,
+    applyPreview,
+    usedLinkTypes,
     categoryName,
     matchScore,
     getVisiblePrompts,
