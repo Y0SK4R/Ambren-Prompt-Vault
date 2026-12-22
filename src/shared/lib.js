@@ -25,7 +25,8 @@
     launchAtLogin: false,
     sort: 'updated',
     linkPreviews: true, // read a page's title, description and icon when a link is saved
-    intro: true // play the opening animation
+    intro: true, // play the opening animation
+    introSound: true // and its sound
   });
 
   // {{ name }} — any characters except braces and newlines.
@@ -212,7 +213,8 @@
       launchAtLogin: typeof src.launchAtLogin === 'boolean' ? src.launchAtLogin : DEFAULT_SETTINGS.launchAtLogin,
       sort: SORTS.includes(src.sort) ? src.sort : DEFAULT_SETTINGS.sort,
       linkPreviews: typeof src.linkPreviews === 'boolean' ? src.linkPreviews : DEFAULT_SETTINGS.linkPreviews,
-      intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro
+      intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
+      introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound
     };
   }
 

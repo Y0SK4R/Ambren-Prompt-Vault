@@ -1795,7 +1795,7 @@
     themeSheet.replaceSync(`${rules(false)}\n@media (prefers-color-scheme: dark) {\n${rules(true)}\n}`);
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound'];
 
   function openSettings() {
     if (state.sheet) return;
@@ -1836,6 +1836,7 @@
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
           ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault never goes online.')}
           ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
+          ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
         </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
@@ -1934,6 +1935,7 @@
           const key = b.dataset.set;
           if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
+            if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
             await apply();
           } else if (key === 'hotkey') {
             openMenu(
@@ -2449,7 +2451,7 @@
       const intro = settings().intro && !state.info.startHidden;
       if (!intro) Intro.dismiss();
       if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
-      if (intro) Intro.play();
+      if (intro) Intro.play(settings().introSound);
     } catch (err) {
       console.error(err);
       Intro.dismiss();

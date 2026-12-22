@@ -66,6 +66,11 @@
       e.preventDefault();
       e.stopImmediatePropagation();
     }
+    skip();
+  }
+
+  function skip() {
+    window.PVSound.close();
     dismiss();
   }
 
@@ -87,7 +92,8 @@
     fly('#dock-wrap', { y: 110, start: 380 });
   }
 
-  function play() {
+  /** Plays the animation, and the sound that goes with it if `sound` is on. */
+  function play(sound) {
     if (done) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       dismiss();
@@ -95,7 +101,8 @@
     }
     root.innerHTML = ART;
     root.classList.add('playing');
-    root.addEventListener('mousedown', dismiss);
+    if (sound) window.PVSound.open();
+    root.addEventListener('mousedown', skip);
     window.addEventListener('keydown', onKey, true);
     timers.push(setTimeout(() => root.classList.add('unlocked'), UNLOCK_AT));
     timers.push(setTimeout(reveal, REVEAL_AT));

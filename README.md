@@ -29,7 +29,7 @@
 - **Links that sort themselves.** Keep useful websites, tools and repositories next to your prompts. Copy an address and press `Ctrl+V` in Prompt Vault (or press `Ctrl+L`), and it's filed as UI & Components, Animation, Repositories, AI Tools and so on. Open it in your browser or copy it in one click.
 - **Favorites, Recently Used and Recently Deleted.** Deleted prompts stay in Recently Deleted for 30 days, so nothing is lost by accident.
 - **Looks at home on a Mac or a PC.** Traffic-light window buttons, a frosted-glass dock, motion you can interrupt at any moment, and automatic light and dark mode. It follows Windows' settings for less motion, less transparency and more contrast.
-- **A proper entrance.** A short opening animation unlocks the vault and drops everything into place. Any click or key skips it, and you can turn it off in Settings.
+- **A proper entrance.** A short opening animation unlocks the vault and drops everything into place, with a sound for every movement. Any click or key skips it, and you can turn off the sound or the whole animation in Settings.
 - **Small.** It uses the browser that's already part of Windows instead of bringing its own.
 - **Your data stays on your computer.** No account and no tracking. The app only goes online to [read the details of a link you save](#links), and you can turn that off. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
 
