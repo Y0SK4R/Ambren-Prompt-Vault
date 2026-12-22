@@ -89,7 +89,8 @@
     fly('.traffic, #list-header, #chips', { x: -56, step: 60 });
     fly('#list > .row, #list > .list-empty', { y: 60, start: 120, step: 45, max: 10 });
     fly('#detail > .toolbar, #detail .detail-body > *, #detail > .detail-empty', { x: 56, start: 150, step: 45 });
-    fly('#dock-wrap', { y: 110, start: 380 });
+    const side = document.documentElement.dataset.dock;
+    fly('#dock-wrap', { x: side === 'left' ? -110 : side === 'right' ? 110 : 0, y: side === 'bottom' ? 110 : 0, start: 380 });
   }
 
   /** Plays the animation, and the sound that goes with it if `sound` is on. */

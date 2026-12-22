@@ -45,6 +45,11 @@
     close: wrap('<path d="M7 7l10 10M17 7 7 17"/>'),
     clear: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="currentColor"/><path d="M9.25 9.25l5.5 5.5M14.75 9.25l-5.5 5.5" stroke="var(--clear-x)" stroke-width="1.75" stroke-linecap="round"/></svg>`,
     restore: wrap('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
+    minus: wrap('<path d="M5 12h14"/>'),
+    undo: wrap('<path d="M8.5 13.5 4 9l4.5-4.5"/><path d="M4 9h9.5a6 6 0 0 1 0 12H9"/>'),
+    dice: wrap('<rect x="4.25" y="4.25" width="15.5" height="15.5" rx="3.5"/><circle cx="8.75" cy="8.75" r=".9" fill="currentColor"/><circle cx="15.25" cy="8.75" r=".9" fill="currentColor"/><circle cx="12" cy="12" r=".9" fill="currentColor"/><circle cx="8.75" cy="15.25" r=".9" fill="currentColor"/><circle cx="15.25" cy="15.25" r=".9" fill="currentColor"/>'),
+    eye: wrap('<path d="M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12z"/><circle cx="12" cy="12" r="2.75"/>'),
+    party: wrap('<path d="M4.25 19.75 8.5 8.5l7 7z"/><path d="M13 4.25c.6 1.6.2 2.9-1 4M19.75 11c-1.6-.6-2.9-.2-4 1M15.5 8.5l3.75-3.75"/><circle cx="17" cy="16.5" r=".6" fill="currentColor"/><circle cx="8" cy="4.75" r=".6" fill="currentColor"/>'),
     plus: wrap('<path d="M12 5v14M5 12h14"/>'),
     braces: wrap(
       '<path d="M8.5 4.5c-1.9 0-2.75.9-2.75 2.75v2c0 1.5-.75 2.5-2 2.75 1.25.25 2 1.25 2 2.75v2c0 1.85.85 2.75 2.75 2.75M15.5 4.5c1.9 0 2.75.9 2.75 2.75v2c0 1.5.75 2.5 2 2.75-1.25.25-2 1.25-2 2.75v2c0 1.85-.85 2.75-2.75 2.75"/>'

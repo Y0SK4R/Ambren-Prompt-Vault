@@ -143,5 +143,43 @@
     setTimeout(() => ctx.close().catch(() => {}), 250);
   }
 
-  window.PVSound = { open, close, compose, LENGTH };
+  /* ---------- soft clicks ---------- */
+
+  const CLICKS = {
+    tap: [[1250, 900, 0.05, 0.03]],
+    copy: [[880, 880, 0.06, 0.12], [1318, 1318, 0.05, 0.2, 0.07]],
+    move: [[520, 780, 0.07, 0.12]],
+    trash: [[420, 180, 0.1, 0.16]],
+    undo: [[780, 520, 0.07, 0.12]],
+    warn: [[240, 210, 0.1, 0.18]],
+    party: [[659, 659, 0.06, 0.3], [784, 784, 0.06, 0.3, 0.09], [1047, 1047, 0.06, 0.5, 0.18]]
+  }; // each tone: from Hz, to Hz, loudness, seconds, delay
+  let clicks = null;
+  let idle = null;
+
+  async function click(kind) {
+    try {
+      clicks = clicks || new AudioContext();
+      clearTimeout(idle);
+      idle = setTimeout(() => clicks.suspend(), 8000);
+      if (clicks.state !== 'running') await clicks.resume();
+      CLICKS[kind].forEach(([from, to, loud, long, delay = 0]) => {
+        const at = clicks.currentTime + delay;
+        const o = clicks.createOscillator();
+        const gain = clicks.createGain();
+        o.frequency.setValueAtTime(from, at);
+        o.frequency.exponentialRampToValueAtTime(to, at + long);
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(loud, at + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
+        o.connect(gain).connect(clicks.destination);
+        o.start(at);
+        o.stop(at + long + 0.02);
+      });
+    } catch (err) {
+      console.warn('No click sound', err);
+    }
+  }
+
+  window.PVSound = { open, close, compose, click, LENGTH };
 })();
