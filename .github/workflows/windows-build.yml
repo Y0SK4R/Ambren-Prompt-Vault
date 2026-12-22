@@ -33,7 +33,8 @@ jobs:
         if: github.ref_type == 'tag'
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: rust-cache
         with:
           path: |
             ~/.cargo/registry
@@ -50,6 +51,12 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*-setup.exe "dist/Prompt-Vault-Setup-$version.exe"
           cp "src-tauri/target/release/Prompt Vault.exe" "dist/Prompt-Vault-$version-Portable.exe"
           ls -l dist
+      - uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Use the real app
         timeout-minutes: 6
         shell: bash
@@ -57,6 +64,7 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright-core@1
           node test/e2e/app.js "$(ls dist/*-Portable.exe)" screenshots
       - name: Upgrade from 1.2.0
+        if: success() || failure()
         timeout-minutes: 6
         shell: pwsh
         run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/*Setup*.exe).FullName

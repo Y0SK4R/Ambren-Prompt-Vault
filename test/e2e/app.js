@@ -36,12 +36,32 @@ const powershell = (script) => execFileSync('powershell', ['-NoProfile', '-Comma
 /** Is there a visible window of this process? */
 const windowVisible = (app) => powershell(`(Get-Process -Id ${app.pid}).MainWindowHandle`) !== '0';
 
+/** The whole screen, which also shows the window's own look. */
+function photographScreen(name) {
+  powershell(
+    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(shots, name)}')`
+  );
+}
+
+function report(run) {
+  try {
+    console.error('App running:', !!run && !run.dead);
+    console.error(powershell("Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\" | Select-Object -First 3 -ExpandProperty CommandLine"));
+    console.error(powershell("Get-WinEvent -LogName Application -MaxEvents 40 | Where-Object { $_.Message -match 'Prompt' } | Select-Object -First 3 -ExpandProperty Message"));
+    photographScreen('failure.png');
+  } catch (err) {
+    console.error('No report:', err.message);
+  }
+}
+
+let current = null;
 async function start(...args) {
   const p = ++port;
   const app = spawn(exe, args, {
     stdio: 'inherit',
     env: { ...process.env, PV_DATA_DIR: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${p}` }
   });
+  current = app;
   app.ended = new Promise((r) => app.on('exit', r));
   app.on('exit', () => (app.dead = true));
   const browser = await until('the debugging port', () => chromium.connectOverCDP(`http://127.0.0.1:${p}`), 40000);
@@ -118,10 +138,8 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, 'dark.png') });
-  // the whole screen, which also shows the window's own look
-  powershell(
-    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(shots, 'desktop.png')}')`
-  );
+  photographScreen('desktop.png');
+
 
   /* window buttons */
   const size = () => page.evaluate(() => innerWidth);
@@ -171,5 +189,6 @@ async function main() {
 
 main().catch((err) => {
   console.error(err);
+  report(current);
   process.exit(1);
 });
