@@ -76,7 +76,7 @@ fn is_portable() -> bool {
 
 fn toggle_window(app: &AppHandle) {
     let Some(win) = app.get_webview_window("main") else { return };
-    if win.is_visible().unwrap_or(false) && win.is_focused().unwrap_or(false) {
+    if window::in_front(&win) {
         let _ = win.hide();
     } else {
         window::show(app);

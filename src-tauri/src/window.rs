@@ -101,6 +101,16 @@ pub fn show(app: &AppHandle) {
     let _ = win.set_focus();
 }
 
+/// Is the window the one being used right now? On Windows `is_focused` is false while the page
+/// inside the window has the focus, so this asks Windows which window is in front.
+pub fn in_front(win: &WebviewWindow) -> bool {
+    #[cfg(windows)]
+    let focused = win.hwnd().is_ok_and(|h| h.0 as isize == unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize);
+    #[cfg(not(windows))]
+    let focused = win.is_focused().unwrap_or(false);
+    focused && win.is_visible().unwrap_or(false)
+}
+
 pub fn was_shown(app: &AppHandle) -> bool {
     app.state::<WindowState>().shown.load(Ordering::SeqCst)
 }

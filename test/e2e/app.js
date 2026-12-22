@@ -34,8 +34,11 @@ async function until(what, check, ms = 15000) {
 }
 
 const powershell = (script) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
-/** Is there a visible window of this process? */
-const windowVisible = (app) => powershell(`(Get-Process -Id ${app.pid}).MainWindowHandle`) !== '0';
+/** Is the app's window on the screen? (Hidden windows still exist, so this looks it up by its title.) */
+const windowVisible = () =>
+  powershell(
+    `Add-Type -Name V -Namespace W -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, 'Prompt Vault'))`
+  ) === 'True';
 
 /** The whole screen, which also shows the window's own look. */
 function photographScreen(name) {
@@ -71,6 +74,7 @@ async function start(...args) {
     process.exitCode = 1;
   });
   page.setDefaultTimeout(10000);
+  await page.emulateMedia({ colorScheme: null }); // Playwright pretends every page is light otherwise
   await page.waitForSelector('.side-item', { state: 'attached' });
   return { app, page };
 }
@@ -86,7 +90,7 @@ async function main() {
   /* first start: opening animation, prompts */
   let run = await start();
   let { page } = run;
-  await until('the window', () => windowVisible(run.app));
+  await until('the window', () => windowVisible());
   await page.waitForSelector('#intro', { state: 'detached' });
   assert.equal(await page.locator('.row').count(), 5);
   assert.equal(await page.evaluate(() => document.fonts.check('13px "Inter Variable"')), true);
@@ -151,11 +155,11 @@ async function main() {
 
   /* closing hides to the tray; a second start brings the window back instead of opening another */
   await page.click('.tl-close');
-  await until('the window to hide', () => !windowVisible(run.app));
+  await until('the window to hide', () => !windowVisible());
   assert.ok(!run.app.dead);
   const second = spawn(exe, [], { env: { ...process.env, PV_DATA_DIR: data } });
   await new Promise((r) => second.on('exit', r));
-  await until('the window to return', () => windowVisible(run.app));
+  await until('the window to return', () => windowVisible());
 
   /* the global shortcut hides the window when it's in front, and brings it back with the search focused */
   const hotkey = () =>
@@ -165,7 +169,10 @@ async function main() {
   await page.evaluate(() => document.activeElement.blur());
   hotkey();
   await wait(700);
-  if (!windowVisible(run.app)) hotkey();
+  if (windowVisible()) hotkey(); // it wasn't in front the first time, but is now
+  await until('the shortcut to hide the window', () => !windowVisible());
+  hotkey();
+  await until('the shortcut to show the window', () => windowVisible());
   await until('the search box', () => page.evaluate(() => document.activeElement.id === 'search'));
 
   /* typing right before quitting is saved */
@@ -181,7 +188,7 @@ async function main() {
   /* started hidden: no window, no animation */
   run = await start('--hidden');
   await wait(1500);
-  assert.equal(windowVisible(run.app), false);
+  assert.equal(windowVisible(), false);
   assert.equal(await run.page.locator('#intro').count(), 0);
   await quit(run);
   console.log('The app works.');
