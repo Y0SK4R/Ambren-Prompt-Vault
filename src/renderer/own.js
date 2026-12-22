@@ -213,5 +213,11 @@
     };
   }
 
-  send('ready');
+  // Again until there's an answer: the first one can come before this page is listening.
+  const ask = () => {
+    if (item) return;
+    send('ready');
+    setTimeout(ask, 400);
+  };
+  ask();
 })();

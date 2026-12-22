@@ -1,9 +1,18 @@
-# Installs the released 1.2.0, then this version over it, and checks that the library survives,
-# the old program is gone, and the new one works and uninstalls cleanly.
+# Installs the released 1.2.0, the last one that was built and installed in another way, then this version over it, and checks that the library survives,
+# the old program is gone, and the new one works and uninstalls cleanly. In between it updates the
+# latest release to this version.
 param([Parameter(Mandatory)] [string] $Setup)
 $ErrorActionPreference = 'Stop'
 
 function Check($ok, $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
+# The first start on a new computer can take a while, so this looks again until it's true.
+function Await([scriptblock] $test, $what, $seconds = 45) {
+  $end = (Get-Date).AddSeconds($seconds)
+  while (-not (& $test) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 300 }
+  Check (& $test) $what
+}
+function Running { @(Get-Process 'Prompt Vault' -ErrorAction SilentlyContinue) }
+function AtLogin { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'com.promptvault.app' }
 function Installed { @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'Prompt Vault*' }) }
 
 $old = "$env:RUNNER_TEMP\old-setup.exe"
@@ -21,15 +30,15 @@ New-Item $data -ItemType Directory -Force | Out-Null
 $library = '{"version":1,"categories":[{"id":"c","name":"Workflow","color":"teal"}],"prompts":[{"id":"keep","title":"Keep me","content":"Important","categoryId":"c","createdAt":1,"updatedAt":2},{"id":"l","kind":"link","url":"https://uiverse.io/","title":"Uiverse","linkType":"ui"}],"settings":{"launchAtLogin":true}}'
 [IO.File]::WriteAllText("$data\library.json", $library)
 Start-Process $oldExe
-Start-Sleep 8
-Check (@(Get-Process 'Prompt Vault' -ErrorAction SilentlyContinue).Count -gt 0) '1.2.0 is running'
-Check (Test-Path "$data\Code Cache") '1.2.0 made its caches'
+Await { @(Running).Count -gt 0 } '1.2.0 is running'
+Await { Test-Path "$data\Code Cache" } '1.2.0 made its caches'
+Start-Sleep 4
 
 Start-Process $Setup '/S' -Wait
 $new = "$env:LOCALAPPDATA\Prompt Vault\Prompt Vault.exe"
 Check (Test-Path $new) 'this version is installed'
 Check (-not (Test-Path $oldExe)) '1.2.0 is gone'
-$entries = Installed
+$entries = @(Installed)
 Check ($entries.Count -eq 1) "one entry in Installed Apps ($($entries.DisplayName -join ', '))"
 Check ((Get-Content "$data\library.json" -Raw) -match 'Keep me') 'the library is still there'
 
@@ -39,31 +48,40 @@ Check ($links.Count -gt 0) 'there are shortcuts'
 foreach ($l in $links) { Check ($sh.CreateShortcut($l.FullName).TargetPath -eq $new) "$($l.FullName) opens this version" }
 
 Start-Process $new
-Start-Sleep 8
+Await { (AtLogin) -eq "`"$new`" --hidden" } 'open at login points to this version'
+Start-Sleep 3
 $lib = Get-Content "$data\library.json" -Raw | ConvertFrom-Json
 Check (($lib.prompts | Where-Object id -eq 'keep').content -eq 'Important') 'the prompt survived'
 Check (($lib.prompts | Where-Object id -eq 'l').url -eq 'https://uiverse.io/') 'the link survived'
 Check (-not (Test-Path "$data\Code Cache")) 'the old caches are cleared'
-$run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'com.promptvault.app'
-Check ($run -eq "`"$new`" --hidden") "open at login points to this version ($run)"
 
-# The way the app updates itself while nobody is using it. Not -Wait: that also waits for the app it opens.
+# From the latest release, the way the app updates itself while nobody is using it.
+$page = Invoke-WebRequest 'https://github.com/Y0SK4R/prompt-vault/releases/latest'
+$latest = $page.BaseResponse.RequestMessage.RequestUri.Segments[-1].TrimStart('v')
+$last = "$env:RUNNER_TEMP\last-setup.exe"
+Invoke-WebRequest "https://github.com/Y0SK4R/prompt-vault/releases/download/v$latest/Prompt-Vault-Setup-$latest.exe" -OutFile $last
+Start-Process $last '/S' -Wait
+Check ((Get-Item $new).VersionInfo.ProductVersion -like "$latest*") "the latest release, $latest, is installed"
+Start-Process $new
+Await { @(Running).Count -eq 1 } "$latest is running"
+Start-Sleep 5
+# Not -Wait: that also waits for the app it opens.
 $before = Get-Date
 $setupRun = Start-Process $Setup '/S', '/UPDATE', '/R', '/ARGS', '--hidden' -PassThru
 Check ($setupRun.WaitForExit(90000)) 'the silent update ends'
-Start-Sleep 6
-$running = @(Get-Process 'Prompt Vault' -ErrorAction SilentlyContinue)
-Check ($running.Count -eq 1 -and $running[0].StartTime -gt $before) 'the app is back after a silent update'
-Check ($running[0].MainWindowHandle -eq 0) 'without showing its window'
-Check ((Installed).Count -eq 1) 'still one entry in Installed Apps'
+$version = (Get-Item $Setup).VersionInfo.ProductVersion
+Check ((Get-Item $new).VersionInfo.ProductVersion -eq $version) "it is now $version"
+Await { $r = @(Running); $r.Count -eq 1 -and $r[0].StartTime -gt $before } 'the app is back after a silent update'
+Start-Sleep 8
+Check (@(Running)[0].MainWindowHandle -eq 0) 'without showing its window'
+Check (@(Installed).Count -eq 1) 'still one entry in Installed Apps'
 Check ((Get-Content "$data\library.json" -Raw) -match 'Keep me') 'the library is still there after the update'
-Check ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'com.promptvault.app' -eq "`"$new`" --hidden") 'it still opens at login'
+Check ((AtLogin) -eq "`"$new`" --hidden") 'it still opens at login'
 
 $size = (Get-ChildItem (Split-Path $new) -Recurse | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ('Installed size: {0:N1} MB' -f $size)
 Check ($size -lt 25) 'it is small'
 
 Start-Process "$env:LOCALAPPDATA\Prompt Vault\uninstall.exe" '/S' -Wait
-Start-Sleep 5
-Check (-not (Test-Path $new)) 'it uninstalls'
+Await { -not (Test-Path $new) } 'it uninstalls'
 Check (Test-Path "$data\library.json") 'uninstalling keeps the library'
