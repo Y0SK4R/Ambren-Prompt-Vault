@@ -4,9 +4,9 @@
  * and via require() in Node for tests.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./links'), require('./theme'), require('./writing'));
-  else root.PV = factory(root.PVLinks, root.PVTheme, root.PVWriting);
-})(typeof self !== 'undefined' ? self : this, function (Links, Theme, Writing) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./links'), require('./theme'), require('./writing'), require('./days'));
+  else root.PV = factory(root.PVLinks, root.PVTheme, root.PVWriting, root.PVDays);
+})(typeof self !== 'undefined' ? self : this, function (Links, Theme, Writing, Days) {
   'use strict';
 
   const SCHEMA_VERSION = 1;
@@ -24,6 +24,19 @@
     zh: 'Chinese', ja: 'Japanese', ko: 'Korean', id: 'Indonesian'
   }; // a choice only makes it faster and surer; "auto" knows many more
   const DOCK_SIDES = ['left', 'bottom', 'right'];
+  const DOCK_RESTS = [3, 5, 10, 30, 0, -1]; // seconds; 0 is only while typing, -1 never
+  // The parts of the home screen in their first order. `sized` ones can show fewer or more.
+  const HOME_PARTS = {
+    calendar: { name: 'Calendar' },
+    search: { name: 'Search' },
+    writing: { name: 'Continue Writing' },
+    recent: { name: 'Use Again', sized: true },
+    daily: { name: 'Prompt of the Day' },
+    favorites: { name: 'Favorites', sized: true },
+    links: { name: 'Links', sized: true },
+    categories: { name: 'Categories' }
+  };
+  const HOME_SIZES = { small: 3, medium: 6, large: 12 };
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
   const DEFAULT_SETTINGS = Object.freeze({
     theme: 'system', // light, dark, or what Windows uses
@@ -36,6 +49,10 @@
     linkPreviews: true, // read a page's title, description and icon when a link is saved
     intro: true, // play the opening animation
     startHome: true, // open on the home screen
+    home: Object.keys(HOME_PARTS).map((id) => ({ id, size: 'medium', off: false })), // its parts, in order
+    name: '', // for the greeting
+    lastWrite: null, // where you stopped writing: { id, at, when, words }
+    battery: true, // fewer effects on battery power
     rules: [], // the user's own sorting rules, see normalizeRules
     introSound: true, // and its sound
     clickSounds: false,
@@ -52,6 +69,10 @@
     magnify: true, // the dock's icons grow under the mouse
     seasonal: true, // snow in December
     dock: 'bottom', // or 'left', 'right'
+    dockSize: 100, // in percent
+    dockLabels: true, // names under the icons
+    dockRest: 5, // when it goes away, one of DOCK_RESTS
+    black: false, // pure black in dark mode
     schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
     milestones: null // the highest ones reached, { items, copies }; null until first counted
   });
@@ -450,6 +471,21 @@
     return { name: str(c.name).slice(0, 60) || 'My sound', sound: c.sound };
   }
 
+  function normalizeHome(list) {
+    const parts = new Map();
+    (Array.isArray(list) ? list : []).concat(Object.keys(HOME_PARTS).map((id) => ({ id }))).forEach((h) => {
+      if (!h || !Object.hasOwn(HOME_PARTS, h.id) || parts.has(h.id)) return;
+      parts.set(h.id, { id: h.id, size: Object.hasOwn(HOME_SIZES, h.size) ? h.size : 'medium', off: h.off === true });
+    });
+    return [...parts.values()];
+  }
+
+  function normalizeLastWrite(w) {
+    if (!w || typeof w !== 'object' || !w.id) return null;
+    const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+    return { id: str(w.id), at: n(w.at), when: n(w.when), words: str(w.words).slice(-160) };
+  }
+
   function normalizeSettings(s) {
     const src = s && typeof s === 'object' ? s : {};
     return {
@@ -462,6 +498,10 @@
       sort: SORTS.includes(src.sort) ? src.sort : DEFAULT_SETTINGS.sort,
       linkPreviews: typeof src.linkPreviews === 'boolean' ? src.linkPreviews : DEFAULT_SETTINGS.linkPreviews,
       startHome: src.startHome !== false,
+      home: normalizeHome(src.home),
+      name: str(src.name).slice(0, 40),
+      lastWrite: normalizeLastWrite(src.lastWrite),
+      battery: src.battery !== false,
       rules: normalizeRules(src.rules),
       intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
       introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound,
@@ -479,6 +519,10 @@
       magnify: src.magnify !== false,
       seasonal: src.seasonal !== false,
       dock: DOCK_SIDES.includes(src.dock) ? src.dock : DEFAULT_SETTINGS.dock,
+      dockSize: Math.max(75, percent(src.dockSize, 130, DEFAULT_SETTINGS.dockSize)),
+      dockLabels: src.dockLabels !== false,
+      dockRest: DOCK_RESTS.includes(src.dockRest) ? src.dockRest : DEFAULT_SETTINGS.dockRest,
+      black: src.black === true,
       schedule: Theme.normalizeSchedule(src.schedule),
       milestones: normalizeMilestones(src.milestones)
     };
@@ -512,6 +556,7 @@
       version: SCHEMA_VERSION,
       categories,
       prompts,
+      days: src.days && typeof src.days === 'object' ? Days.normalize(src.days) : Days.fromItems(prompts),
       settings: normalizeSettings(src.settings)
     };
   }
@@ -663,27 +708,45 @@
     return counts;
   }
 
-  /** What the home screen shows. Nothing is in two places. */
-  function homeSections(lib, most = 6) {
+  /** What the home screen shows, for its parts as in settings.home. Nothing is in two places. */
+  function homeSections(lib, parts = []) {
+    const most = (id) => {
+      const h = parts.find((x) => x.id === id);
+      return h && h.off ? 0 : HOME_SIZES[h ? h.size : 'medium'];
+    };
     const live = lib.prompts.filter((p) => !p.deletedAt && !p.archivedAt && !isEmptyPrompt(p));
     const taken = new Set();
-    const take = (list, cmp) =>
+    const take = (list, part, cmp) =>
       list
         .filter((p) => !taken.has(p.id))
         .sort(cmp)
-        .slice(0, most)
+        .slice(0, most(part))
         .map((p) => (taken.add(p.id), p));
     const used = live.filter((p) => !isLink(p) && p.lastUsedAt);
-    const recent = take(used, (a, b) => b.lastUsedAt - a.lastUsedAt);
-    const favorites = take(live.filter((p) => p.favorite), (a, b) => b.useCount - a.useCount || b.updatedAt - a.updatedAt);
+    const recent = take(used, 'recent', (a, b) => b.lastUsedAt - a.lastUsedAt);
+    const favorites = take(live.filter((p) => p.favorite), 'favorites', (a, b) => b.useCount - a.useCount || b.updatedAt - a.updatedAt);
     return {
       recent,
       favorites,
-      fresh: recent.length < 3 ? take(live.filter((p) => !isLink(p)), compareBy('updated')) : [],
-      links: take(live.filter(isLink), compareBy('rating')),
+      fresh: recent.length < 3 ? take(live.filter((p) => !isLink(p)), 'recent', compareBy('updated')) : [],
+      links: take(live.filter(isLink), 'links', compareBy('rating')),
       prompts: live.filter((p) => !isLink(p)).length,
       saved: live.filter(isLink).length
     };
+  }
+
+  /** One of your own prompts, another one each day. Null while there are only a few. */
+  function dailyPrompt(lib, now) {
+    const pool = lib.prompts.filter((p) => !isLink(p) && !p.deletedAt && !p.archivedAt && !isEmptyPrompt(p));
+    if (pool.length < 3) return null;
+    const day = Days.key(now);
+    const draw = (id) => {
+      let h = 2166136261;
+      for (const c of day + id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      return (h ^ (h >>> 13)) >>> 0;
+    };
+    return pool.map((p) => ({ p, n: draw(p.id) })).reduce((a, b) => (b.n < a.n ? b : a)).p;
   }
 
   /** All tags used by non-deleted prompts: [{ name, count }] sorted by name. */
@@ -876,6 +939,7 @@
         updated++;
       }
     }
+    lib.days = Days.merge(lib.days, inc.days);
     return { lib, added, updated, categoriesAdded };
   }
 
@@ -949,6 +1013,7 @@
       {
         categories: Object.values(cats),
         prompts: prompts.map((p, i) => Object.assign({ id: uid(), createdAt: t - i * 60000, updatedAt: t - i * 60000 }, p)),
+        days: {},
         settings: DEFAULT_SETTINGS
       },
       t
@@ -966,6 +1031,10 @@
     uid,
     MILESTONES,
     DOCK_SIDES,
+    DOCK_RESTS,
+    HOME_PARTS,
+    HOME_SIZES,
+    dailyPrompt,
     CLICK_FEELS,
     KEY_FEELS,
     VOICE_LANGUAGES,

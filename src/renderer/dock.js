@@ -8,16 +8,20 @@
   const { spring, tracker, glide, calm } = window.PVMotion;
   const I = window.ICONS;
   const MODES = ['places', 'search', 'fill', 'drop', 'note', 'voice'];
+  const BALL = 46; // how wide the bubble is
+  const HOP = 20; // how far it jumps before it drops
+  const GONE = 112; // far enough to be out of the window
+  const PAUSE = 4000; // without typing for this long, you're done
 
-  /** onPlace(id): a place was picked. */
-  function create({ wrap, layer, onPlace }) {
+  /** onPlace(id): a place was picked. busy(): something is open that belongs to the dock, so it has to stay. */
+  function create({ wrap, layer, onPlace, busy }) {
     const root = wrap.querySelector('#dock');
     const live = document.getElementById('live');
     const panes = {};
+    let act = ''; // what the bubble is doing: '' while there is no bubble
     let mode = 'places';
     let rest = 'places'; // the shape to return to after a message or a drag
     let place = null;
-    let typing = false; // since the last time the mouse moved
     let side = 'bottom';
     const upright = () => side !== 'bottom';
 
@@ -30,30 +34,114 @@
           el.style.opacity = o;
           el.style.transform = `translate(var(--pane-x), var(--pane-y)) scale(${0.9 + 0.1 * o})`;
           el.style.filter = o < 0.97 ? `blur(${(1 - o) * 7}px)` : '';
-          el.style.visibility = o < 0.02 && el.inert ? 'hidden' : 'visible';
+          el.style.visibility = o < 0.02 && (el.inert || act) ? 'hidden' : 'visible';
         }, 0.004)
       };
       panes[m].show.set(m === mode ? 1 : 0);
     });
 
-    const width = spring(0, (v) => (root.style.width = v + 'px'));
-    const height = spring(60, (v) => {
-      root.style.height = v + 'px';
-      if (upright()) paintRoot();
-    });
-    const away = spring(0, (p) => {
-      paintRoot();
-      root.style.opacity = 1 - p;
-      root.style.visibility = p > 0.98 ? 'hidden' : '';
+    let scale = 1;
+    const width = spring(0, () => paintBox());
+    const height = spring(64, () => paintBox());
+    const ball = spring(0, () => {
+      paintBox();
+      if (act === 'shrink' && ball.x > 0.9) hop('hop', -HOP, 0.24);
     }, 0.004);
+    // How far the bubble is from its place, out of the window being positive.
+    const drop = spring(0, () => {
+      paintRoot();
+      if (act === 'hop' && drop.x < -HOP * 0.8) hop('fall', GONE, 0.42);
+      else if (act === 'fall' && drop.x > GONE - 4) setAct('gone');
+      else if (act === 'rise' && drop.x < -HOP * 0.7) {
+        setAct('open');
+        drop.to(0, { response: 0.34, damping: 0.72 });
+        ball.to(0, { response: 0.42, damping: 0.8, done: () => act === 'open' && setAct('') });
+        panes[mode].show.to(1, { response: 0.4 });
+      }
+    });
     // On a side, the tall shapes stand in the middle and the wide ones come down to the bottom.
     const middle = spring(0, () => paintRoot(), 0.002);
+    const boxHeight = () => height.x + (BALL - height.x) * ball.x;
+    function paintBox() {
+      root.style.width = width.x + (BALL - width.x) * ball.x + 'px';
+      root.style.height = boxHeight() + 'px';
+      if (upright()) paintRoot();
+    }
     function paintRoot() {
-      const y = upright() ? (-middle.x * (window.innerHeight - 36 - height.x)) / 2 : calm.matches ? 0 : away.x * 92;
-      root.style.transform = y ? `translateY(${y}px)` : '';
+      const y = upright() ? (-middle.x * (window.innerHeight - 36 - boxHeight() * scale)) / 2 : drop.x;
+      const x = !upright() ? 0 : side === 'left' ? -drop.x : drop.x;
+      root.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    }
+
+    /* ---------- the bubble: it shrinks, hops and drops out of the window, and comes back the same way ---------- */
+
+    let restless = 5; // seconds without use before it goes; 0 is only while typing, -1 never
+    let idle = null;
+
+    function setAct(a) {
+      act = a;
+      root.dataset.act = a;
+      root.style.visibility = a === 'gone' ? 'hidden' : '';
+      root.inert = a === 'gone';
+    }
+
+    function hop(a, to, response) {
+      setAct(a);
+      drop.to(to, { response });
+    }
+
+    const free = () => mode === 'places' && rest === 'places' && restless >= 0 && !drag && !(slide && slide.on) && !busy() && !pane.matches(':hover') && !pane.querySelector(':focus-visible');
+
+    function leave() {
+      if (['shrink', 'hop', 'fall', 'gone'].includes(act)) return;
+      if (calm.matches) {
+        const fade = root.animate({ opacity: [1, 0] }, 160);
+        act = 'fall';
+        fade.finished.then(() => act === 'fall' && setAct('gone'), () => {});
+        return;
+      }
+      setAct('shrink');
+      shrink();
+      panes.places.show.to(0, { response: 0.22 });
+      ball.to(1, { response: 0.36 });
+    }
+
+    /** `now`: without the show, for a message or another shape. */
+    function come(now) {
+      clearTimeout(idle);
+      if (act && act !== 'rise' && act !== 'open') {
+        if (calm.matches || now) {
+          const was = act;
+          setAct('');
+          drop.to(0, { response: 0.34 });
+          ball.to(0, { response: 0.36 });
+          panes[mode].show.to(1, { response: 0.32 });
+          if (calm.matches && was) root.animate({ opacity: [0, 1] }, 160);
+        } else hop('rise', -HOP, act === 'gone' || act === 'fall' ? 0.42 : 0.24);
+      }
+      wait();
+    }
+
+    /** Leaves after a while without use. */
+    function wait(ms = restless * 1000) {
+      clearTimeout(idle);
+      if (restless > 0) idle = setTimeout(() => (free() ? leave() : wait()), ms);
+    }
+
+    /** The size you chose, or smaller where that doesn't fit in the window. */
+    let wanted = 1;
+    function measure() {
+      const { offsetWidth: w, offsetHeight: h } = panes.places.el;
+      const room = upright() ? (window.innerHeight - 100) / h : (window.innerWidth - 36) / w;
+      const next = Math.max(0.5, Math.min(wanted, room || 1));
+      if (next === scale) return;
+      scale = next;
+      document.documentElement.style.setProperty('--dock-size', scale);
+      paintRoot();
     }
 
     function fit(jump) {
+      measure();
       width.to(panes[mode].el.offsetWidth, { response: 0.36, jump });
       height.to(panes[mode].el.offsetHeight, { response: 0.36, jump });
       middle.to(upright() && (mode === 'places' || mode === 'drop') ? 1 : 0, { response: 0.36, jump });
@@ -67,13 +155,12 @@
         panes[k].show.to(k === m ? 1 : 0, { response: k === m ? 0.32 : 0.2 });
       });
       fit();
-      away.to(0);
+      come(true);
     }
 
     /** Back to the resting shape: the places, or the search if that's open. */
     function settle() {
       setMode(rest);
-      if (typing && rest === 'places' && !upright()) away.to(1);
       if (rest === 'search' && (!document.activeElement || document.activeElement === document.body)) root.querySelector('#search').focus();
     }
 
@@ -122,7 +209,7 @@
       const off = (b) => Math.abs(start(b) + size(b) / 2 - x);
       return buttons.reduce((a, b) => (off(b) < off(a) ? b : a));
     };
-    const along = (e) => (upright() ? e.clientY - pane.getBoundingClientRect().top : e.clientX - pane.getBoundingClientRect().left);
+    const along = (e) => (upright() ? e.clientY - pane.getBoundingClientRect().top : e.clientX - pane.getBoundingClientRect().left) / scale;
 
     pane.addEventListener('click', (e) => {
       const b = e.target.closest('[data-place]');
@@ -181,12 +268,18 @@
       b,
       size: spring(0, (g) => {
         const icon = b.querySelector('.icon');
-        if (icon) icon.style.scale = g > 0.002 ? 1 + g * (upright() ? 0.3 : 0.5) : '';
+        const text = b.querySelector('span');
+        // Icon and name stay in the middle of their bubble together, clear of its edge.
+        const grow = g < 0.002 ? 0 : g * (text && text.offsetWidth ? 0.16 : 0.4);
+        if (icon) icon.style.scale = grow ? 1 + grow : '';
+        const down = grow && text && text.offsetWidth ? `0 ${grow * 10}px` : '';
+        if (icon) icon.style.translate = down;
+        if (text) text.style.translate = down;
       }, 0.002)
     }));
     const shrink = () => icons.forEach((i) => i.size.to(0, { response: 0.3 }));
     pane.addEventListener('pointermove', (e) => {
-      if (!magnify || calm.matches || e.pointerType !== 'mouse' || (slide && slide.on)) return;
+      if (!magnify || act || calm.matches || e.pointerType !== 'mouse' || (slide && slide.on)) return;
       const x = along(e);
       icons.forEach(({ b, size: s }) => {
         const near = Math.max(0, 1 - Math.abs(start(b) + size(b) / 2 - x) / (upright() ? 80 : 105));
@@ -378,15 +471,19 @@
 
     /* ---------- out of the way while typing ---------- */
 
-    document.addEventListener('pointermove', (e) => {
-      if (!typing || Math.abs(e.movementX) + Math.abs(e.movementY) <= 1) return;
-      typing = false;
-      away.to(0);
-    });
+    // The page moving under a mouse that lies still doesn't count.
+    document.addEventListener('pointermove', (e) => Math.abs(e.movementX) + Math.abs(e.movementY) > 1 && come());
+    document.addEventListener('pointerdown', () => come(), true);
+    document.addEventListener('wheel', () => come(), { passive: true, capture: true });
+    // Keys that aren't typing: moving through a list, shortcuts, Tab towards the dock.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && act) come(true);
+      else if (!e.target.closest('input, textarea')) come();
+    }, true);
 
     const refit = () => {
-      drawPlace({ jump: true });
       fit(true);
+      drawPlace({ jump: true });
       paintRoot();
     };
     window.addEventListener('resize', refit);
@@ -405,8 +502,29 @@
         if (s === side && document.documentElement.dataset.dock) return;
         side = s;
         document.documentElement.dataset.dock = s;
-        away.to(0, { jump: true });
+        come(true);
+        drop.set(0);
+        ball.set(0);
         refit();
+      },
+      /** In percent. */
+      set size(percent) {
+        wanted = percent / 100;
+        refit();
+      },
+      /** Whether the names are under the icons. */
+      set labels(on) {
+        document.documentElement.classList.toggle('no-labels', !on);
+        refit();
+      },
+      /** How long it waits before it goes, in seconds. 0: only while you type, -1: it always stays. */
+      set waits(seconds) {
+        restless = seconds;
+        come();
+      },
+      /** '' while it's there, 'gone' while it isn't, and what the bubble does in between. */
+      get act() {
+        return act;
       },
       /** Whether the icons grow under the mouse. */
       set magnify(on) {
@@ -420,13 +538,14 @@
         rest = m;
       },
       typing() {
-        typing = true;
-        if (mode === 'places' && !upright()) away.to(1);
+        clearTimeout(idle);
+        if (restless < 0) return;
+        if (mode === 'places' && rest === 'places' && !busy()) leave();
+        idle = setTimeout(() => come(), PAUSE);
       },
       /** Comes back without waiting for the mouse. */
       back() {
-        typing = false;
-        away.to(0);
+        come();
       }
     };
   }

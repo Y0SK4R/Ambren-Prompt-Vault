@@ -30,7 +30,9 @@
 
   function edited() {
     changes++;
-    send('edit', { seen: changes, item: { title: item.title, content: item.content, folded: item.folded } });
+    const { value, selectionStart } = editor.field;
+    const writing = document.activeElement === editor.field;
+    send('edit', { seen: changes, item: { title: item.title, content: item.content, folded: item.folded, ...(writing ? { at: selectionStart, shown: value.slice(0, selectionStart) } : {}) } });
     drawBlanks();
   }
 

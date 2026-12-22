@@ -270,9 +270,25 @@
     });
     new ResizeObserver(place).observe(mirror);
 
+    /** Where on the screen a place in the text is. */
+    function heightAt(at) {
+      const walk = document.createTreeWalker(mirror, NodeFilter.SHOW_TEXT);
+      const spot = document.createRange();
+      for (let left = at, n; (n = walk.nextNode()); left -= n.length) {
+        if (left > n.length) continue;
+        spot.setStart(n, left);
+        // A cursor on an empty line has no box of its own.
+        spot.setEnd(n, Math.min(n.length, left + 1));
+        const r = spot.getBoundingClientRect();
+        if (r.height) return r.top;
+      }
+      return mirror.getBoundingClientRect().bottom;
+    }
+
     load();
     return {
       field,
+      heightAt,
       load,
       draw,
       highlight,

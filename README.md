@@ -15,6 +15,7 @@ I created this app to save, organize and copy my AI prompts. It's a Windows 11 d
 - **Saves links** to websites, tools and repositories, and sorts them by itself.
 - **Types what you say**, on your own computer.
 - **Helps with long prompts:** highlights, checklists, and sections that fold away.
+- **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something.
 - **Opens from anywhere** with `Ctrl+Shift+Space`.
 
 There's more in the app itself, like themes, keyboard sounds and a little snow in December.

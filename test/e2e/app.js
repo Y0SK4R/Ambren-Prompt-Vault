@@ -79,6 +79,13 @@ async function start(...args) {
   return { app, page };
 }
 
+/** The dock goes away while you type and after a while; moving the mouse brings it back. */
+async function toDock(page) {
+  await page.mouse.move(300, 300);
+  await page.mouse.move(400, 320, { steps: 3 });
+  await until('the dock', () => page.evaluate(() => !document.querySelector('#dock').dataset.act));
+}
+
 /** Quits the way the tray's Quit does, but through the window: close with "keep running" turned off. */
 async function quit({ app, page }) {
   page.evaluate(() => window.PVApi.window.close()).catch(() => {});
@@ -94,6 +101,7 @@ async function main() {
   await page.waitForSelector('#intro', { state: 'detached' });
   await page.locator('#home h1', { hasText: 'Good' }).waitFor();
   await page.screenshot({ path: path.join(shots, 'home.png') });
+  await toDock(page);
   await page.click('[data-place=all]');
   assert.equal(await page.locator('.row').count(), 5);
   assert.equal(await page.evaluate(() => document.fonts.check('13px "Inter Variable"')), true);
@@ -129,6 +137,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'links.png') });
 
   /* dragging a prompt onto a category in the dock, and undoing it */
+  await toDock(page);
   await page.locator('[data-place=all]').click();
   const from = await page.locator('.row', { hasText: 'Windows prompt' }).boundingBox();
   await page.mouse.move(from.x + 60, from.y + 20);
@@ -263,8 +272,7 @@ async function main() {
   await page.fill('#content-input', '2 ideas');
 
   /* settings: theme, appearance, shortcut, tray */
-  await page.mouse.move(300, 300); // the dock is away while you type
-  await page.mouse.move(400, 320, { steps: 3 });
+  await toDock(page);
   await page.click('[data-action=settings]');
   await page.click('[data-palette=ocean]');
   await page.click('[data-set-theme=dark]');

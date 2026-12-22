@@ -94,6 +94,31 @@ pub fn reveal(win: &WebviewWindow) {
     let _ = win.set_focus();
 }
 
+/// In the tray the page keeps running, because it saves and looks after the prompts in their own
+/// windows, but the browser part may give back the memory it can do without.
+fn rest(win: &WebviewWindow, on: bool) {
+    #[cfg(windows)]
+    let _ = win.with_webview(move |view| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW as LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL as NORMAL,
+        };
+        use windows_core::Interface;
+        // Older versions of WebView2 can't do this; then it stays as it is.
+        let _ = unsafe { view.controller().CoreWebView2() }
+            .and_then(|page| page.cast::<ICoreWebView2_19>())
+            .and_then(|page| unsafe { page.SetMemoryUsageTargetLevel(if on { LOW } else { NORMAL }) });
+    });
+    #[cfg(not(windows))]
+    let _ = (win, on);
+}
+
+/// Puts the main window away in the tray.
+pub fn hide(app: &AppHandle) {
+    let Some(win) = app.get_webview_window(MAIN) else { return };
+    let _ = win.hide();
+    rest(&win, true);
+}
+
 pub fn create(app: &AppHandle, state_file: &Path) -> tauri::Result<WebviewWindow> {
     let saved = load(state_file, &displays(app));
     app.manage(WindowState { bounds: Mutex::new(saved), shown: AtomicBool::new(false) });
@@ -123,6 +148,7 @@ pub fn show(app: &AppHandle) {
     if maximize {
         let _ = win.maximize();
     }
+    rest(&win, false);
     reveal(&win);
 }
 

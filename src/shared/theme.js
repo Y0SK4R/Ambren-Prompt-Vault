@@ -98,9 +98,10 @@
     const p = settings.palette === 'custom' ? normalizeCustom(settings.custom) : PALETTES.find((x) => x.id === settings.palette) || PALETTES[0];
     const accent = (dark && p.accentDark) || p.accent;
     const tinted = (base, most) => mix(base, p.tint, (most * p.strength) / 100);
-    const win = dark ? tinted('#1e1e1e', 0.13) : tinted('#ffffff', 0.09);
-    const list = dark ? tinted('#1a1a1c', 0.17) : tinted('#fafafb', 0.17);
-    const elevated = dark ? tinted('#303034', 0.15) : tinted('#ffffff', 0.05);
+    const black = dark && settings.black; // for screens that turn black pixels off
+    const win = black ? '#000000' : dark ? tinted('#1e1e1e', 0.13) : tinted('#ffffff', 0.09);
+    const list = black ? '#000000' : dark ? tinted('#1a1a1c', 0.17) : tinted('#fafafb', 0.17);
+    const elevated = dark ? tinted(black ? '#1f1f22' : '#303034', 0.15) : tinted('#ffffff', 0.05);
     const all = [win, list, elevated];
     // 0 is solid, 50 is how it's meant to be, 100 is nearly clear.
     const see = settings.glass == null ? 50 : settings.glass;
@@ -128,13 +129,13 @@
    * them is up to the browser. `previews` adds the colors for the theme cards in Settings.
    */
   function css(settings, date, previews) {
-    const { custom, glass, round } = settings;
+    const { custom, glass, round, black } = settings;
     const looks = [[':root', activePalette(settings, date)]];
     if (previews) PALETTES.map((t) => t.id).concat('custom').forEach((id) => looks.push([`[data-palette="${id}"] .theme-art`, id]));
     const rules = (dark) =>
       looks
         .map(([selector, id]) => {
-          const all = Object.entries(colors({ palette: id, custom, glass }, dark));
+          const all = Object.entries(colors({ palette: id, custom, glass, black }, dark));
           return `${selector} { ${all.map(([name, value]) => `--${name}: ${value}`).join('; ')} }`;
         })
         .join('\n');
