@@ -4,6 +4,7 @@
 name: Windows build
 
 on:
+  workflow_dispatch:
   push:
     branches: ['**']
     tags: ['v*']
@@ -51,6 +52,12 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*-setup.exe "dist/Prompt-Vault-Setup-$version.exe"
           cp "src-tauri/target/release/Prompt Vault.exe" "dist/Prompt-Vault-$version-Portable.exe"
           ls -l dist
+      # Before the checks, so that the files can be tried even when one of them fails.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Prompt-Vault-Windows
+          path: dist/*.exe
+          if-no-files-found: error
       - uses: actions/cache/save@v6
         with:
           path: |
@@ -69,11 +76,6 @@ jobs:
         timeout-minutes: 6
         shell: pwsh
         run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/*Setup*.exe).FullName
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Prompt-Vault-Windows
-          path: dist/*.exe
-          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:

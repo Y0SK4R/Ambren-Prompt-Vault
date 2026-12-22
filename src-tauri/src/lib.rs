@@ -439,6 +439,18 @@ mod tests {
     }
 
     #[test]
+    fn every_shortcut_offered_in_settings_is_understood() {
+        let page = include_str!("../../src/renderer/app.js");
+        let list = &page[page.find("const HOTKEYS").unwrap()..];
+        let list = &list[..list.find("];").unwrap()];
+        let keys: Vec<_> = list.split("value: '").skip(1).map(|s| s.split('\'').next().unwrap()).filter(|k| !k.is_empty()).collect();
+        assert!(keys.len() > 1);
+        for key in keys {
+            assert!(key.parse::<tauri_plugin_global_shortcut::Shortcut>().is_ok(), "{key}");
+        }
+    }
+
+    #[test]
     fn settings_from_older_versions_get_defaults() {
         let s: Settings = serde_json::from_str(r#"{"theme":"dark","closeToTray":false,"sort":"title"}"#).unwrap();
         assert_eq!(s.theme, "dark");
