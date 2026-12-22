@@ -64,4 +64,10 @@ jobs:
       - name: Create a draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Prompt Vault ${GITHUB_REF_NAME#v}" --generate-notes --draft --verify-tag
+        run: |
+          # Publishing a release on GitHub also creates the tag, which starts this workflow.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The release for $GITHUB_REF_NAME already exists; leaving it as it is."
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Prompt Vault ${GITHUB_REF_NAME#v}" --generate-notes --draft --verify-tag
