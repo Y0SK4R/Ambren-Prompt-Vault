@@ -1,0 +1,175 @@
+// Drives the real, built app on Windows through WebView2's debugging port.
+// Usage: node test/e2e/app.js <path to the .exe> <folder for screenshots>
+// Needs playwright-core (CI installs it). Uses a throwaway data folder.
+'use strict';
+
+const { chromium } = require('playwright-core');
+const { spawn, execFileSync } = require('child_process');
+const assert = require('assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const exe = path.resolve(process.argv[2]);
+const shots = path.resolve(process.argv[3] || 'screenshots');
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-e2e-'));
+const library = () => JSON.parse(fs.readFileSync(path.join(data, 'library.json'), 'utf8'));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let port = 9333;
+fs.mkdirSync(shots, { recursive: true });
+
+async function until(what, check, ms = 15000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      if ((last = await check())) return last;
+    } catch (err) {
+      last = err;
+    }
+    await wait(100);
+  }
+  throw new Error(`Timed out waiting for ${what}: ${last && last.message ? last.message : last}`);
+}
+
+const powershell = (script) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
+/** Is there a visible window of this process? */
+const windowVisible = (app) => powershell(`(Get-Process -Id ${app.pid}).MainWindowHandle`) !== '0';
+
+async function start(...args) {
+  const p = ++port;
+  const app = spawn(exe, args, {
+    stdio: 'inherit',
+    env: { ...process.env, PV_DATA_DIR: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${p}` }
+  });
+  app.ended = new Promise((r) => app.on('exit', r));
+  app.on('exit', () => (app.dead = true));
+  const browser = await until('the debugging port', () => chromium.connectOverCDP(`http://127.0.0.1:${p}`), 40000);
+  const page = await until('the page', () => browser.contexts()[0].pages().find((x) => x.url().includes('index.html')));
+  page.on('pageerror', (e) => {
+    console.error('Page error:', e);
+    process.exitCode = 1;
+  });
+  page.setDefaultTimeout(10000);
+  await page.waitForSelector('.side-item', { state: 'attached' });
+  return { app, page };
+}
+
+/** Quits the way the tray's Quit does, but through the window: close with "keep running" turned off. */
+async function quit({ app, page }) {
+  page.evaluate(() => window.PVApi.window.close()).catch(() => {});
+  await Promise.race([app.ended, wait(8000)]);
+  assert.ok(app.dead, 'the app should have quit');
+}
+
+async function main() {
+  /* first start: opening animation, prompts */
+  let run = await start();
+  let { page } = run;
+  await until('the window', () => windowVisible(run.app));
+  await page.waitForSelector('#intro', { state: 'detached' });
+  assert.equal(await page.locator('.row').count(), 5);
+  assert.equal(await page.evaluate(() => document.fonts.check('13px "Inter Variable"')), true);
+  await page.screenshot({ path: path.join(shots, 'prompts.png') });
+
+  await page.locator('.row', { hasText: 'Brainstorm' }).click();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Control+n');
+  await page.fill('#title-input', 'Windows prompt');
+  await page.fill('#content-input', 'Copied “text” — ✨');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForSelector('.hud');
+  assert.equal(powershell('[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw'), 'Copied “text” — ✨');
+  await until('the save', () => library().prompts.some((p) => p.title === 'Windows prompt' && p.useCount === 1));
+
+  /* links: reading a real page, and one that can't be visited */
+  const add = async (url) => {
+    await page.keyboard.press('Control+l');
+    await page.fill('#link-address', url);
+    await page.keyboard.press('Enter');
+  };
+  await page.evaluate(() => document.activeElement.blur());
+  await add('https://lucide.dev');
+  await until('the page details', () => library().prompts.some((p) => p.kind === 'link' && /lucide/i.test(p.title) && p.icon && p.description), 25000);
+  await page.evaluate(() => document.activeElement.blur());
+  await add('localhost:3000');
+  await until('the local link', () => library().prompts.some((p) => p.url === 'http://localhost:3000/'));
+  assert.equal(await page.evaluate(() => window.PVApi.previewLink('http://127.0.0.1:9333/json')), null);
+  assert.equal(await page.evaluate(() => window.PVApi.openLink('javascript:alert(1)')), false);
+  assert.equal(await page.evaluate(() => window.PVApi.openLink('file:///C:/Windows/notepad.exe')), false);
+  await page.locator('.link-row', { hasText: 'ucide' }).click();
+  await page.waitForTimeout(1700);
+  await page.screenshot({ path: path.join(shots, 'links.png') });
+
+  /* dragging a prompt onto a category */
+  await page.locator('.side-item', { hasText: 'All Prompts' }).click();
+  await page.locator('.row', { hasText: 'Windows prompt' }).dragTo(page.locator('.side-item', { hasText: 'Writing' }));
+  await until('the move', () => {
+    const lib = library();
+    const p = lib.prompts.find((x) => x.title === 'Windows prompt');
+    return lib.categories.some((c) => c.id === p.categoryId && c.name === 'Writing');
+  });
+
+  /* settings: theme, shortcut, tray */
+  await page.keyboard.press('Control+,');
+  await page.click('[data-set-theme=dark]');
+  await until('dark mode', () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches));
+  assert.equal(await page.locator('.settings-row .warn').count(), 0, 'the global shortcut should be free');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(shots, 'dark.png') });
+  // the whole screen, which also shows the window's own look
+  powershell(
+    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(shots, 'desktop.png')}')`
+  );
+
+  /* window buttons */
+  const size = () => page.evaluate(() => innerWidth);
+  const before = await size();
+  await page.click('.tl-max');
+  await until('maximize', async () => (await size()) !== before || before >= (await page.evaluate(() => screen.availWidth)));
+  await page.click('.tl-max');
+  await until('restore', async () => (await size()) === before);
+
+  /* closing hides to the tray; a second start brings the window back instead of opening another */
+  await page.click('.tl-close');
+  await until('the window to hide', () => !windowVisible(run.app));
+  assert.ok(!run.app.dead);
+  const second = spawn(exe, [], { env: { ...process.env, PV_DATA_DIR: data } });
+  await new Promise((r) => second.on('exit', r));
+  await until('the window to return', () => windowVisible(run.app));
+
+  /* the global shortcut hides the window when it's in front, and brings it back with the search focused */
+  const hotkey = () =>
+    powershell(
+      `Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, int e);'; 0x11,0x10,0x20 | % { [W.K]::keybd_event($_,0,0,0) }; Start-Sleep -m 80; 0x20,0x10,0x11 | % { [W.K]::keybd_event($_,0,2,0) }`
+    );
+  await page.evaluate(() => document.activeElement.blur());
+  hotkey();
+  await wait(700);
+  if (!windowVisible(run.app)) hotkey();
+  await until('the search box', () => page.evaluate(() => document.activeElement.id === 'search'));
+
+  /* typing right before quitting is saved */
+  await page.keyboard.press('Control+,');
+  await page.click('[data-set=closeToTray]');
+  await page.keyboard.press('Escape');
+  await page.locator('.row', { hasText: 'Windows prompt' }).click();
+  await page.fill('#content-input', 'last words');
+  await quit(run);
+  assert.ok(library().prompts.some((p) => p.content === 'last words'), 'the last edit should be saved');
+  assert.ok(fs.existsSync(path.join(data, 'window-state.json')));
+
+  /* started hidden: no window, no animation */
+  run = await start('--hidden');
+  await wait(1500);
+  assert.equal(windowVisible(run.app), false);
+  assert.equal(await run.page.locator('#intro').count(), 0);
+  await quit(run);
+  console.log('The app works.');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

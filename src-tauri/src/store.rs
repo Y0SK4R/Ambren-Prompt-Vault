@@ -1,0 +1,197 @@
+//! Stores the library as JSON in the user's app-data folder.
+//! Writes are atomic (temp file + rename) and the previous good copy is kept as a .bak.
+//! A file that can't be read is set aside (never overwritten) so nothing is lost.
+
+use serde_json::Value;
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+pub struct Store {
+    pub dir: PathBuf,
+}
+
+enum Read {
+    Missing,
+    Unreadable,
+    Library(Value),
+}
+
+fn is_library(v: &Value) -> bool {
+    v.get("prompts").is_some_and(Value::is_array)
+}
+
+/// Another program (antivirus, backup) may hold the file for a moment, so a failed read is tried again.
+fn read_patiently(file: &Path) -> io::Result<Vec<u8>> {
+    for _ in 0..5 {
+        match fs::read(file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => thread::sleep(Duration::from_millis(100)),
+            done => return done,
+        }
+    }
+    fs::read(file)
+}
+
+fn read(file: &Path) -> Read {
+    match read_patiently(file) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Read::Missing,
+        Err(_) => Read::Unreadable,
+        Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
+            Ok(v) if is_library(&v) => Read::Library(v),
+            _ => Read::Unreadable,
+        },
+    }
+}
+
+impl Store {
+    pub fn new(dir: PathBuf) -> Self {
+        Store { dir }
+    }
+
+    pub fn file(&self) -> PathBuf {
+        self.dir.join("library.json")
+    }
+
+    fn backup(&self) -> PathBuf {
+        self.dir.join("library.json.bak")
+    }
+
+    /// The saved library, or None when there is none yet.
+    pub fn load(&self) -> Option<Value> {
+        match read(&self.file()) {
+            Read::Library(v) => return Some(v),
+            Read::Unreadable => self.set_aside(),
+            Read::Missing => {}
+        }
+        match read(&self.backup()) {
+            Read::Library(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    fn set_aside(&self) {
+        let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        // If this fails the file stays where it is, and the first save copies it to the backup.
+        let _ = fs::rename(self.file(), self.dir.join(format!("library.unreadable-{ms}.json")));
+    }
+
+    pub fn save(&self, data: &Value) -> Result<(), String> {
+        if !is_library(data) {
+            return Err("Refusing to save an invalid library".into());
+        }
+        let json = serde_json::to_vec_pretty(data).map_err(|e| e.to_string())?;
+        self.write(&json).map_err(|e| e.to_string())
+    }
+
+    fn write(&self, json: &[u8]) -> io::Result<()> {
+        let (file, tmp) = (self.file(), self.dir.join("library.json.tmp"));
+        fs::create_dir_all(&self.dir)?;
+        fs::write(&tmp, json)?;
+        if file.exists() {
+            let _ = fs::copy(&file, self.backup()); // best effort
+        }
+        if fs::rename(&tmp, &file).is_err() {
+            // Another program may briefly lock the file; write to it directly instead.
+            fs::write(&file, json)?;
+            let _ = fs::remove_file(&tmp);
+        }
+        Ok(())
+    }
+
+    /// Versions up to 1.2.0 left browser caches next to the library. They're of no use any more.
+    pub fn remove_old_caches(&self) {
+        const CACHES: [&str; 8] = [
+            "Cache",
+            "Code Cache",
+            "GPUCache",
+            "DawnCache",
+            "DawnGraphiteCache",
+            "DawnWebGPUCache",
+            "blob_storage",
+            "Shared Dictionary",
+        ];
+        for name in CACHES {
+            let _ = fs::remove_dir_all(self.dir.join(name));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    fn store() -> Store {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!("pv-store-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+        let _ = fs::remove_dir_all(&dir);
+        Store::new(dir)
+    }
+
+    fn set_aside_files(s: &Store) -> Vec<PathBuf> {
+        fs::read_dir(&s.dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("library.unreadable-"))
+            .collect()
+    }
+
+    #[test]
+    fn nothing_saved_yet() {
+        assert!(store().load().is_none());
+    }
+
+    #[test]
+    fn round_trips_and_keeps_a_backup() {
+        let s = store();
+        let (a, b) = (json!({"prompts": [{"id": "1", "title": "Café ✨"}]}), json!({"prompts": [{"id": "2"}]}));
+        s.save(&a).unwrap();
+        s.save(&b).unwrap();
+        assert_eq!(s.load().unwrap(), b);
+        assert_eq!(serde_json::from_slice::<Value>(&fs::read(s.backup()).unwrap()).unwrap(), a);
+        assert!(!s.dir.join("library.json.tmp").exists());
+    }
+
+    #[test]
+    fn refuses_invalid_data() {
+        for bad in [json!(null), json!([]), json!({"prompts": "x"})] {
+            assert!(store().save(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn a_corrupt_file_is_set_aside_and_the_backup_used() {
+        let s = store();
+        s.save(&json!({"prompts": [{"id": "good"}]})).unwrap();
+        s.save(&json!({"prompts": [{"id": "newer"}]})).unwrap();
+        fs::write(s.file(), "{ this is not json").unwrap();
+        assert_eq!(s.load().unwrap(), json!({"prompts": [{"id": "good"}]}));
+        let aside = set_aside_files(&s);
+        assert_eq!(aside.len(), 1);
+        assert_eq!(fs::read_to_string(&aside[0]).unwrap(), "{ this is not json");
+    }
+
+    #[test]
+    fn the_wrong_shape_counts_as_unreadable() {
+        let s = store();
+        fs::create_dir_all(&s.dir).unwrap();
+        fs::write(s.file(), r#"{"hello":"world"}"#).unwrap();
+        assert!(s.load().is_none());
+        assert!(!s.file().exists());
+        assert_eq!(set_aside_files(&s).len(), 1);
+    }
+
+    #[test]
+    fn clearing_old_caches_leaves_the_library() {
+        let s = store();
+        s.save(&json!({"prompts": []})).unwrap();
+        fs::create_dir_all(s.dir.join("Code Cache/js")).unwrap();
+        s.remove_old_caches();
+        assert!(!s.dir.join("Code Cache").exists());
+        assert!(s.load().is_some());
+    }
+}

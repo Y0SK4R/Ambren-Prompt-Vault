@@ -28,6 +28,7 @@
 - **Favorites, Recently Used and Recently Deleted.** Deleted prompts stay in Recently Deleted for 30 days, so nothing is lost by accident.
 - **Looks at home on a Mac or a PC.** Frosted-glass sidebar on Windows 11, traffic-light window buttons, smooth sheets and menus, and automatic light and dark mode.
 - **A proper entrance.** A short opening animation unlocks the vault and drops everything into place. Any click or key skips it, and you can turn it off in Settings.
+- **Small.** It uses the browser that's already part of Windows instead of bringing its own.
 - **Your data stays on your computer.** No account and no tracking. The app only goes online to [read the details of a link you save](#links), and you can turn that off. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
 
 ![Prompt Vault in dark mode](docs/screenshot-dark.png)
@@ -40,7 +41,7 @@
 
 > **"Windows protected your PC"?** The app isn't code-signed yet (signing certificates are expensive), so Windows SmartScreen shows a warning the first time. Click **More info** and then **Run anyway**. The source code is all here if you'd like to check it first.
 
-Requires Windows 10 or 11 (64-bit). The frosted-glass sidebar needs Windows 11 22H2 or newer; older versions get a solid sidebar.
+Requires Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which is part of Windows 11 and most Windows 10 PCs. The installer adds it if it's missing; the portable version doesn't. The frosted-glass sidebar needs Windows 11 22H2 or newer; older versions get a solid sidebar.
 
 ## Keyboard shortcuts
 
@@ -88,25 +89,26 @@ Your library is a single file at `%APPDATA%\Prompt Vault\library.json`, with a b
 
 ## Building from source
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+You need [Node.js](https://nodejs.org) 20 or newer, [Rust](https://rustup.rs), and the Microsoft C++ Build Tools (see [Tauri's guide](https://tauri.app/start/prerequisites/)).
 
 ```powershell
 git clone https://github.com/Y0SK4R/prompt-vault.git
 cd prompt-vault
 npm install
 npm start          # run the app
-npm test           # run the tests
-npm run dist       # build the installer and portable .exe into dist/
+npm test           # test the shared logic
+npm run test:native  # test the native part
+npm run dist       # build the installer into src-tauri/target/release/bundle/nsis/
 ```
 
-Other scripts: `npm run icon` re-renders `assets/icon.png` from `assets/icon.svg`, and `npm run screenshot` re-captures the README screenshots.
+GitHub also builds and tests every push on Windows (`.github/workflows/windows-build.yml`), including a run of the real app and an upgrade from 1.2.0.
 
 ### How it's built
 
-- [Electron](https://www.electronjs.org/) with a sandboxed, context-isolated renderer and no remote content (the page reader for links is in `src/main/link-preview.js`)
-- Plain HTML, CSS and JavaScript, no UI framework
+- [Tauri](https://tauri.app) with a small native part in Rust (`src-tauri/`): files, tray, global shortcut and reading link details
+- Plain HTML, CSS and JavaScript for everything you see (`src/`), with no UI framework, build step or remote content. The page can only use the commands listed in `src/renderer/api.js`
+- All networking is in `src-tauri/src/fetch.rs`
 - [Inter](https://rsms.me/inter/) typeface (SIL Open Font License), bundled so it works offline
-- [electron-builder](https://www.electron.build/) for the NSIS installer and portable build
 
 ## License
 

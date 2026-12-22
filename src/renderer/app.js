@@ -6,7 +6,7 @@
   const Links = window.PVLinks;
   const I = window.ICONS;
   const Intro = window.PVIntro;
-  const api = window.api || createBrowserMock();
+  const api = window.PVApi || createBrowserMock();
 
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
@@ -1990,6 +1990,11 @@
     document.addEventListener('keydown', onKeyDown);
 
     // events from the main process
+    // The app is about to quit and waits for this page to save.
+    api.on('flush', async () => {
+      await flush();
+      api.flushed();
+    });
     api.on('focus-search', () => {
       Intro.dismiss();
       if (state.sheet) return;
@@ -2095,7 +2100,8 @@
         return true;
       },
       previewLink: async (url) => (window.__previewLink ? window.__previewLink(url) : null),
-      whenShown: async () => true,
+      showWindow: async () => true,
+      flushed() {},
       openDataFolder: async () => {},
       window: { minimize() {}, toggleMaximize() {}, close() {} },
       on: () => () => {}
@@ -2130,16 +2136,17 @@
       ensureSelection();
       renderAll();
 
-      if (settings().intro && !state.info.startHidden && !state.info.screenshot) {
-        await api.whenShown();
-        Intro.play();
-      } else Intro.dismiss();
+      const intro = settings().intro && !state.info.startHidden;
+      if (!intro) Intro.dismiss();
+      if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
+      if (intro) Intro.play();
     } catch (err) {
       console.error(err);
       Intro.dismiss();
       document.body.innerHTML = `<div class="detail-empty" style="height:100vh"><strong>Prompt Vault couldn’t start</strong><span>${esc(
         err && err.message
       )}</span></div>`;
+      api.showWindow();
     }
   }
 

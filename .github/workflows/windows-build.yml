@@ -33,22 +33,43 @@ jobs:
         if: github.ref_type == 'tag'
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-      - name: Start the real app and take a screenshot
-        run: |
-          node node_modules/electron/install.js
-          npm run screenshot
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - run: npm run test:native -- --locked --release
       - run: npm run dist
+      - name: Collect the installer and the portable .exe
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "dist/Prompt-Vault-Setup-$version.exe"
+          cp "src-tauri/target/release/Prompt Vault.exe" "dist/Prompt-Vault-$version-Portable.exe"
+          ls -l dist
+      - name: Use the real app
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1
+          node test/e2e/app.js "$(ls dist/*-Portable.exe)" screenshots
+      - name: Upgrade from 1.2.0
+        timeout-minutes: 6
+        shell: pwsh
+        run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/*Setup*.exe).FullName
       - uses: actions/upload-artifact@v7
         with:
           name: Prompt-Vault-Windows
-          path: |
-            dist/*.exe
-            dist/*.blockmap
+          path: dist/*.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: screenshots
-          path: docs/screenshot-*.png
+          path: screenshots
 
   release:
     if: github.ref_type == 'tag'

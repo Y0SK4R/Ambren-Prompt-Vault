@@ -151,17 +151,6 @@ textarea {
   outline-offset: 1px;
 }
 
-.drag {
-  -webkit-app-region: drag;
-}
-
-.no-drag,
-.drag button,
-.drag input,
-.drag label {
-  -webkit-app-region: no-drag;
-}
-
 .icon {
   width: 17px;
   height: 17px;
@@ -1087,7 +1076,6 @@ kbd {
   background: var(--elevated);
   box-shadow: var(--shadow-pop);
   animation: pop-in 0.12s ease-out;
-  -webkit-app-region: no-drag;
 }
 
 @keyframes pop-in {
@@ -1212,7 +1200,6 @@ kbd {
   align-items: flex-start;
   padding-top: 64px;
   animation: fade-in 0.15s ease-out;
-  -webkit-app-region: no-drag;
 }
 
 .scrim.closing {
