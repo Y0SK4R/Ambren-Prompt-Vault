@@ -1,0 +1,67 @@
+# Tests the app and builds the Windows installer and portable .exe.
+# Every push: the files are attached to the run (Actions → the run → Artifacts).
+# Pushing a version tag such as v1.2.0: they're also added to a draft release to review and publish.
+name: Windows build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check that the tag matches the version in package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Start the real app and take a screenshot
+        run: |
+          node node_modules/electron/install.js
+          npm run screenshot
+      - run: npm run dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Prompt-Vault-Windows
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: docs/screenshot-*.png
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Prompt-Vault-Windows
+          path: files
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Prompt Vault ${GITHUB_REF_NAME#v}" --generate-notes --draft --verify-tag
