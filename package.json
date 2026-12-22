@@ -1,7 +1,7 @@
 {
   "name": "prompt-vault",
   "productName": "Prompt Vault",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "A clean, Apple-style desktop app for Windows to save, organize and quickly copy your AI chatbot prompts and useful links.",
   "author": "Prompt Vault",
   "license": "MIT",

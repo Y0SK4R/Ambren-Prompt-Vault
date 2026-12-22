@@ -64,6 +64,7 @@ test('normalizeLibrary repairs bad data without throwing', () => {
   assert.equal(l.settings.theme, 'system');
   assert.equal(l.settings.sort, 'title');
   assert.equal(l.settings.closeToTray, false);
+  assert.equal(l.settings.introSound, true);
   assert.equal(l.settings.hotkey, PV.DEFAULT_HOTKEY);
 });
 

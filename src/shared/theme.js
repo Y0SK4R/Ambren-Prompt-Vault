@@ -58,6 +58,28 @@
     };
   }
 
+  /* ---------- themes that change by themselves ---------- */
+
+  const DEFAULT_SCHEDULE = Object.freeze({ on: false, day: 'ocean', night: 'lavender', dayAt: '07:00', nightAt: '19:00' });
+  const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+  function normalizeSchedule(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const or = (ok, key) => (ok(src[key]) ? src[key] : DEFAULT_SCHEDULE[key]);
+    return { on: src.on === true, day: or(isPalette, 'day'), night: or(isPalette, 'night'), dayAt: or(isTime, 'dayAt'), nightAt: or(isTime, 'nightAt') };
+  }
+
+  /** 'day' or 'night'. The day may start after the night does, for people who live that way. */
+  function partOfDay(schedule, date) {
+    const now = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    const { dayAt, nightAt } = schedule;
+    const day = dayAt <= nightAt ? now >= dayAt && now < nightAt : now >= dayAt || now < nightAt;
+    return day ? 'day' : 'night';
+  }
+
+  /** The palette to show at this moment. */
+  const activePalette = (settings, date) => (settings.schedule && settings.schedule.on ? settings.schedule[partOfDay(settings.schedule, date)] : settings.palette);
+
   /** The color variables (without "--") for settings { palette, custom }. */
   function colors(settings, dark) {
     const p = settings.palette === 'custom' ? normalizeCustom(settings.custom) : PALETTES.find((x) => x.id === settings.palette) || PALETTES[0];
@@ -84,5 +106,5 @@
     };
   }
 
-  return { PALETTES, SWATCHES, DEFAULT_CUSTOM, colors, contrast, normalizeCustom, isPalette };
+  return { PALETTES, SWATCHES, DEFAULT_CUSTOM, DEFAULT_SCHEDULE, colors, contrast, normalizeCustom, normalizeSchedule, partOfDay, activePalette, isPalette };
 })());

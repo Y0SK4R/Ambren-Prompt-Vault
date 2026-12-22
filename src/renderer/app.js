@@ -40,6 +40,8 @@
     varValues: new Map(),
     menu: null,
     sheet: null,
+    peek: null, // the item shown large
+    past: [], // what can be undone, newest last: { text, undo }
     reading: new Set(), // ids of links whose pages are being read
     lastClosedAnchor: null,
     lastClosedAt: 0
@@ -149,6 +151,7 @@
       console.error(err);
       hud('Couldn’t save your changes', 'warn');
     }
+    celebrate();
   }
 
   function flushSync() {
@@ -560,6 +563,7 @@
         }
         <div class="meta"><span id="meta">${esc(metaText(p))}</span><span id="stats"></span></div>
         <input class="title-input" id="title-input" placeholder="Title" aria-label="Title" ${trash ? 'readonly' : ''} />
+        <button class="suggest" id="suggest" data-action="use-title" title="Use this title" hidden></button>
         <div class="tags-editor" id="tags-editor"></div>
         <div class="editor"><div class="mirror" aria-hidden="true"></div><textarea class="content-input" id="content-input" aria-label="Prompt" spellcheck="true" ${trash ? 'readonly' : ''}
           placeholder="Write your prompt here…&#10;&#10;Tip: type {{something}} to add a blank you fill in each time you copy."></textarea></div>
@@ -579,6 +583,7 @@
       dock.typing();
       touch(p);
       renderList();
+      renderSuggestion(p);
     });
     title.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
@@ -756,13 +761,62 @@
     const fill = state.fill && state.fill.id === p.id ? state.fill : null;
     const link = PV.isLink(p);
     editor.classList.toggle('filling', !!fill);
-    $('.mirror', editor).innerHTML = (link ? esc(p.content) : previewHtml(p.content, fill ? fill.values : {}, fill && fill.vars[fill.at])) + '\u200b';
+    $('.mirror', editor).innerHTML = (link ? esc(p.content) : fill ? previewHtml(p.content, fill.values, fill.blanks[fill.at].name) : mirrorHtml(p.content)) + '\u200b';
     $('#content-input').inert = !!fill;
     const stats = $('#stats');
     if (stats) {
       const n = PV.textStats(p.content);
       stats.textContent = `${plural(n.words, 'word')} · ${plural(n.chars, 'character')} · ~${plural(n.tokens, 'token')}`;
     }
+    renderSuggestion(p);
+  }
+
+  /** A title made from the text, offered while there isn't one. */
+  function renderSuggestion(p) {
+    const b = $('#suggest');
+    if (!b) return;
+    const title = p.deletedAt || p.title.trim() ? '' : PV.suggestTitle(p.content);
+    b.hidden = !title;
+    b.dataset.title = title;
+    b.innerHTML = `${I.type.ai}<span>${esc(title)}</span><small>Use as title</small>`;
+  }
+
+  /** Puts text where the cursor is, with the part from `from` to `to` selected to type over. */
+  function insertText(text, from, to) {
+    const t = $('#content-input');
+    if (!t || t.readOnly) return;
+    t.focus();
+    const at = t.selectionStart;
+    document.execCommand('insertText', false, text);
+    t.setSelectionRange(at + from, at + to);
+  }
+
+  function insertMenuItems() {
+    const t = $('#content-input');
+    const picked = t.value.slice(t.selectionStart, t.selectionEnd);
+    const word = /^[^{}|\n]+$/.test(picked) ? picked.trim() : '';
+    const blank = (label, name, rest, hint) => ({
+      label,
+      hint: `{{…${hint}}}`,
+      action: () => insertText(`{{${word || name}${rest}}}`, 2, 2 + (word || name).length)
+    });
+    return [
+      { heading: 'Blanks' },
+      blank('Text', 'name', '', ''),
+      blank('Number', 'number', ': number', ': number'),
+      blank('Date', 'date', ': date', ': date'),
+      blank('Yes or No', 'question', ': yes/no', ': yes/no'),
+      blank('Text With a Hint', 'name', ' | what to type here', ' | hint'),
+      { sep: true },
+      {
+        label: 'Private Comment',
+        hint: '%% … %%',
+        action: () => {
+          const note = picked.trim() || 'only for you, never copied';
+          insertText(`%% ${note} %%`, 3, 3 + note.length);
+        }
+      }
+    ];
   }
 
   function updateMeta(p) {
@@ -803,19 +857,208 @@
     const view = state.view;
     const id = state.selectedId;
     fn();
+    const after = p.updatedAt;
+    remember(text, () => {
+      const now = findPrompt(p.id); // an import may have replaced it
+      if (!now) return false;
+      const edited = now.updatedAt !== after ? { updatedAt: now.updatedAt } : {};
+      Object.assign(now, was, edited);
+      if (!findCategory(now.categoryId)) now.categoryId = null;
+      if (!view.startsWith('cat:') || findCategory(view.slice(4))) state.view = view;
+      changeSelection(findPrompt(id) ? id : now.id);
+      return true;
+    });
     scheduleSave();
     ensureSelection();
     renderAll();
-    hud(text, icon, () => {
-      if (!state.lib.prompts.includes(p)) return; // an import replaced it
-      Object.assign(p, was);
-      if (!view.startsWith('cat:') || findCategory(view.slice(4))) state.view = view;
-      changeSelection(findPrompt(id) ? id : p.id);
-      scheduleSave();
-      ensureSelection();
-      renderAll();
-      showSelected();
+    hud(text, icon || 'move', true);
+  }
+
+  /** undo() puts the library back and returns false if there's nothing left to put back. */
+  function remember(text, undo) {
+    state.past.push({ text, undo });
+    if (state.past.length > 50) state.past.shift();
+  }
+
+  /** Takes back the last thing, or the last few. */
+  function undoLast(steps = 1) {
+    let last = null;
+    while (steps > 0 && state.past.length) {
+      const entry = state.past.pop();
+      if (!entry.undo()) continue;
+      last = entry;
+      steps--;
+    }
+    if (!last) {
+      if (dock.mode === 'note') dock.settle();
+      return false;
+    }
+    if (state.searching) endSearch(false);
+    scheduleSave();
+    ensureSelection();
+    renderAll();
+    showSelected();
+    hud(`Undone: ${last.text}`, 'undo', state.past.length > 0);
+    return true;
+  }
+
+  function historyMenuItems() {
+    return [
+      { heading: 'Undo Back To' },
+      ...state.past
+        .slice(-12)
+        .reverse()
+        .map((h, i) => ({ label: h.text, icon: I.undo, hint: i ? '' : 'Ctrl+Z', action: () => undoLast(i + 1) }))
+    ];
+  }
+
+  /* ---------- quick look ---------- */
+
+  function peekHtml(p) {
+    const link = PV.isLink(p);
+    const cat = findCategory(p.categoryId);
+    const label = link ? PV.linkType(p.linkType) : cat;
+    const values = state.varValues.get(p.id) || {};
+    const note = link ? [p.description, p.content].filter(Boolean).map(esc).join('\n\n') : previewHtml(p.content, values);
+    return `<div class="peek-head">${link ? linkIconHtml(p) : ''}<div class="grow"><h2>${esc(PV.displayTitle(p))}</h2>
+        <div class="meta">${label ? `<span class="cat"><span class="dot c-${label.color}"></span>${esc(label.name)}</span>` : ''}${
+          link ? `<span>${esc(Links.hostOf(p.url))}</span>` : ''
+        }${p.tags.map((t) => `<span>#${esc(t)}</span>`).join('')}</div></div>
+        <button class="btn btn-primary btn-pill" data-action="main">${p.deletedAt ? I.restore + 'Restore' : link ? I.openOut + 'Open' : I.copy + 'Copy'}</button>
+        <button class="icon-btn" data-action="peek" title="Close (Space)" aria-label="Close">${I.close}</button></div>
+      <div class="peek-text scroll" tabindex="-1">${note || '<span class="muted">No additional text</span>'}</div>`;
+  }
+
+  /** Shows the selected item large, or puts it away again. */
+  function togglePeek() {
+    if (state.peek) {
+      closePeek();
+      return;
+    }
+    const p = selected();
+    if (!p || state.sheet || state.fill) return;
+    closeMenu();
+    const el = document.createElement('div');
+    el.className = 'peek-scrim';
+    el.innerHTML = `<div class="peek" role="dialog" aria-modal="true" aria-label="Quick look"></div>`;
+    const panel = el.firstElementChild;
+    panel.innerHTML = peekHtml(p);
+    el.addEventListener('mousedown', (e) => {
+      if (e.target === el) closePeek();
     });
+    els.overlay.append(el);
+    state.peek = { el, panel, id: p.id, at: performance.now() };
+    $('.peek-text', panel).focus({ preventScroll: true });
+    movePeek(panel, false);
+  }
+
+  /** It grows out of the item's row and shrinks back into it. */
+  function movePeek(panel, away) {
+    const r = rows.get(state.selectedId);
+    const from = r && r.el.isConnected ? r.el.getBoundingClientRect() : els.list.getBoundingClientRect();
+    const to = panel.getBoundingClientRect();
+    const small = calm.matches
+      ? { opacity: 0 }
+      : {
+          opacity: 0,
+          transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${Math.max(0.2, from.width / to.width)})`
+        };
+    const frames = [small, { opacity: 1, transform: 'none' }];
+    return panel.animate(away ? frames.reverse() : frames, {
+      duration: calm.matches ? 80 : away ? 190 : 300,
+      easing: away ? 'cubic-bezier(0.5, 0, 0.8, 0.4)' : 'cubic-bezier(0.2, 0.95, 0.3, 1)',
+      fill: 'forwards'
+    });
+  }
+
+  function closePeek() {
+    const { el, panel } = state.peek;
+    state.peek = null;
+    el.classList.add('closing');
+    movePeek(panel, true).finished.then(() => el.remove(), () => el.remove());
+    els.list.focus({ preventScroll: true });
+  }
+
+  /** After the selection or the item changed. */
+  function drawPeek() {
+    const p = selected();
+    if (!state.peek) return;
+    if (!p) {
+      closePeek();
+      return;
+    }
+    const fresh = state.peek.id !== p.id;
+    state.peek.id = p.id;
+    state.peek.panel.innerHTML = peekHtml(p);
+    const text = $('.peek-text', state.peek.panel);
+    text.focus({ preventScroll: true });
+    if (fresh && !calm.matches) text.animate([{ opacity: 0.1 }, { opacity: 1 }], 180);
+  }
+
+  /** Opens something at random: a link while looking at links, otherwise a prompt. */
+  function surprise() {
+    const links = isLinkView(state.view);
+    const pool = state.lib.prompts.filter((p) => !p.deletedAt && PV.isLink(p) === links && p.id !== state.selectedId);
+    if (!pool.length) {
+      hud('Nothing else to show yet', 'warn');
+      return;
+    }
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    endSearch(false);
+    state.view = links ? 'links' : 'all';
+    changeSelection(p.id);
+    renderAll();
+    showSelected();
+    hud(short(PV.displayTitle(p)), 'dice');
+  }
+
+  /* ---------- milestones ---------- */
+
+  let partyTimer = null;
+
+  /** A small party for the 100th prompt and such. Waits until you're done typing. */
+  function celebrate() {
+    const now = PV.reachedMilestones(state.lib);
+    const seen = settings().milestones;
+    if (!seen) {
+      settings().milestones = now; // what was there before isn't news
+      return;
+    }
+    if (now.items <= seen.items && now.copies <= seen.copies) return;
+    clearTimeout(partyTimer);
+    if (dock.mode !== 'places' || state.sheet || state.peek || isEditable(document.activeElement) || $('#intro') || !document.documentElement.dataset.ready) {
+      partyTimer = setTimeout(celebrate, 1500);
+      return;
+    }
+    const items = now.items > seen.items;
+    settings().milestones = { items: Math.max(now.items, seen.items), copies: Math.max(now.copies, seen.copies) };
+    dirty = true;
+    saveTimer = setTimeout(flush, 350);
+    hud(items ? `${now.items.toLocaleString()} prompts and links saved!` : `${now.copies.toLocaleString()} prompts copied!`, 'party');
+    confetti();
+  }
+
+  function confetti() {
+    if (calm.matches) return;
+    const r = $('#dock').getBoundingClientRect();
+    for (let i = 0; i < 44; i++) {
+      const bit = document.createElement('i');
+      bit.className = `confetti c-${PV.COLORS[i % (PV.COLORS.length - 1)]}`;
+      bit.style.left = `${r.left + r.width / 2}px`;
+      bit.style.top = `${r.top + r.height / 2}px`;
+      els.overlay.append(bit);
+      const x = (Math.random() - 0.5) * 520;
+      const y = -120 - Math.random() * 260;
+      const turn = (Math.random() - 0.5) * 900;
+      bit.animate(
+        [
+          { transform: 'none', opacity: 1, easing: 'cubic-bezier(0.1, 0.7, 0.4, 1)' },
+          { transform: `translate(${x * 0.8}px, ${y}px) rotate(${turn * 0.6}deg)`, opacity: 1, offset: 0.38, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' },
+          { transform: `translate(${x}px, ${y + 420}px) rotate(${turn}deg)`, opacity: 0 }
+        ],
+        { duration: 1500 + Math.random() * 700 }
+      ).finished.then(() => bit.remove(), () => bit.remove());
+    }
   }
 
   function duplicatePrompt(p) {
@@ -948,18 +1191,19 @@
       await finishCopy(p, p.url);
       return;
     }
-    if (!p.content.trim()) {
+    if (!PV.stripComments(p.content).trim()) {
       hud('This prompt is empty', 'warn');
       return;
     }
-    const vars = PV.extractVariables(p.content);
-    if (vars.length && !raw) {
-      const values = await fillBlanks(p, vars);
+    const text = PV.stripComments(p.content);
+    const blanks = PV.extractBlanks(text);
+    if (blanks.length && !raw) {
+      const values = await fillBlanks(p, blanks);
       if (!values) return;
       state.varValues.set(p.id, values);
-      await finishCopy(p, PV.fillVariables(p.content, values));
+      await finishCopy(p, PV.fillVariables(text, values));
     } else {
-      await finishCopy(p, p.content);
+      await finishCopy(p, text);
     }
   }
 
@@ -970,13 +1214,13 @@
       hud('This prompt is empty', 'warn');
       return;
     }
-    let text = p.content;
-    const vars = PV.extractVariables(p.content);
-    if (vars.length && !raw) {
-      const values = await fillBlanks(p, vars, 'export');
+    let text = PV.stripComments(p.content);
+    const blanks = PV.extractBlanks(text);
+    if (blanks.length && !raw) {
+      const values = await fillBlanks(p, blanks, 'export');
       if (!values) return;
       state.varValues.set(p.id, values);
-      text = PV.fillVariables(p.content, values);
+      text = PV.fillVariables(text, values);
     }
     let res;
     try {
@@ -999,7 +1243,7 @@
       return;
     }
     markUsed(p);
-    hud('Copied');
+    hud('Copied', 'copy');
   }
 
   function markUsed(p) {
@@ -1048,6 +1292,59 @@
     renderAll();
     showSelected();
     hud(isNew ? 'Link Saved' : restored ? 'Restored' : 'You already saved this link');
+  }
+
+  /** Saves a whole list of links at once. They're read a few at a time. */
+  function addLinks(urls) {
+    if (urls.length < 2) {
+      if (urls.length) addLink(urls[0]);
+      return;
+    }
+    closeMenu();
+    endSearch(false);
+    const tag = state.view.startsWith('tag:') ? { tags: [state.view.slice(4)] } : {};
+    const now = Date.now();
+    const added = [];
+    const restored = [];
+    urls.forEach((url, i) => {
+      const known = PV.findLink(state.lib, url);
+      if (!known) added.push(PV.newLink(url, state.lib, tag, now - i)); // the list keeps its order
+      else if (known.deletedAt) restored.push(known);
+    });
+    const kept = urls.length - added.length - restored.length;
+    const was = restored.map((p) => p.deletedAt);
+    state.lib.prompts.unshift(...added);
+    restored.forEach((p) => (p.deletedAt = null));
+    if (!tag.tags) state.view = 'links';
+    const text = added.length || restored.length ? `${plural(added.length + restored.length, 'link')} saved` : 'You already saved these links';
+    if (added.length || restored.length) {
+      remember(text, () => {
+        const ids = new Set(added.map((p) => p.id));
+        const before = state.lib.prompts.length;
+        state.lib.prompts = state.lib.prompts.filter((p) => !ids.has(p.id));
+        let back = 0;
+        restored.forEach((p, i) => {
+          const now = findPrompt(p.id);
+          if (now) now.deletedAt = was[i];
+          back += now ? 1 : 0;
+        });
+        return back > 0 || state.lib.prompts.length < before;
+      });
+    }
+    const first = added[0] || restored[0] || PV.findLink(state.lib, urls[0]);
+    changeSelection(first.id);
+    scheduleSave();
+    renderAll();
+    showSelected();
+    hud(kept && kept < urls.length ? `${text}, ${kept} you already had` : text, 'link', added.length + restored.length > 0);
+    const queue = added.slice();
+    const next = async () => {
+      while (queue.length) {
+        const p = queue.shift();
+        if (findPrompt(p.id)) await readLink(p);
+      }
+    };
+    for (let i = 0; i < 3; i++) next();
   }
 
   /** Reads the page's title, description and icon, unless that's turned off. */
@@ -1105,12 +1402,17 @@
     return canvas.toDataURL('image/png');
   }
 
-  /** Asks for an address. Resolves to a normalized address or null. */
+  /** Asks for an address, or for a whole list when it's not about an `existing` link. Resolves to normalized addresses, or null. */
   async function linkSheet(existing) {
+    const read = (text) => (existing ? [Links.normalizeUrl(text)].filter(Boolean) : Links.findUrls(text, true));
     const res = await openSheet({
       html: `<h2>${existing ? 'Change Address' : 'Add Link'}</h2>
-        <p>${existing ? 'Your title, note and tags stay as they are.' : 'A website, a tool or a repository. It’s sorted for you.'}</p>
-        <label class="field"><span>Web address</span><input class="text-field" id="link-address" placeholder="https://…" spellcheck="false" autocomplete="off" /></label>
+        <p>${existing ? 'Your title, note and tags stay as they are.' : 'A website, a tool or a repository. It’s sorted for you. You can paste a whole list, too.'}</p>
+        <label class="field"><span>Web address</span>${
+          existing
+            ? '<input class="text-field" id="link-address" placeholder="https://…" spellcheck="false" autocomplete="off" />'
+            : '<textarea class="text-field" id="link-address" rows="1" placeholder="https://…" spellcheck="false"></textarea>'
+        }</label>
         <div class="link-guess" id="link-guess" role="status"></div>`,
       actions: [
         { label: 'Cancel', value: null },
@@ -1120,17 +1422,23 @@
         const input = $('#link-address', sheet);
         const guess = $('#link-guess', sheet);
         input.addEventListener('input', () => {
-          const url = Links.normalizeUrl(input.value);
+          if (!existing) autosize(input);
+          const urls = read(input.value);
+          if (urls.length > 1) {
+            guess.textContent = plural(urls.length, 'link');
+            return;
+          }
+          const url = urls[0];
           const t = url && PV.linkType(Links.classifyLink({ url }, state.lib.prompts));
           guess.innerHTML = t && t.id !== 'other' ? `<span class="dot c-${t.color}"></span>${esc(t.name)}` : '';
         });
         if (existing) input.value = existing.url;
         input.focus();
         input.select();
-        return () => Links.normalizeUrl(input.value);
+        return () => read(input.value);
       },
       validate(value, data, sheet) {
-        if (value !== 'ok' || data) return true;
+        if (value !== 'ok' || data.length) return true;
         $('#link-guess', sheet).innerHTML = '<span class="warn">That doesn’t look like a web address.</span>';
         $('#link-address', sheet).focus();
         return false;
@@ -1141,12 +1449,12 @@
 
   async function addLinkFlow() {
     if (state.sheet) return;
-    const url = await linkSheet();
-    if (url) addLink(url);
+    const urls = await linkSheet();
+    if (urls) addLinks(urls);
   }
 
   async function changeAddress(p) {
-    const url = await linkSheet(p);
+    const [url] = (await linkSheet(p)) || [];
     if (!url || url === p.url) return;
     p.url = url;
     p.icon = '';
@@ -1179,6 +1487,7 @@
     return [
       { label: 'Open in Browser', icon: I.openOut, hint: 'Ctrl+O', action: () => openLink(p) },
       { label: 'Copy Link', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      { label: 'Quick Look', icon: I.eye, hint: 'Space', action: togglePeek },
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       { label: 'Change Type…', icon: I.folder, action: (pos) => openMenu(linkTypeMenuItems(p), pickerAnchor || pos) },
@@ -1200,19 +1509,24 @@
     ];
   }
 
+  /** What will be copied: filled in as far as it goes, without private comments. `now` is the blank being asked for. */
   function previewHtml(content, values, now) {
-    const re = /\{\{\s*([^{}\n]+?)\s*\}\}/g;
-    let out = '';
-    let last = 0;
-    let m;
-    while ((m = re.exec(content)) !== null) {
-      out += esc(content.slice(last, m.index));
-      const name = m[1].trim();
-      const v = values[name];
-      out += `<mark class="${v ? 'filled' : ''}${name === now ? ' now' : ''}">${esc(v || m[0])}</mark>`;
-      last = m.index + m[0].length;
-    }
-    return out + esc(content.slice(last));
+    return PV.splitBlanks(PV.stripComments(content), values)
+      .map((b) => (b.name ? `<mark class="${b.value ? 'filled' : ''}${b.name === now ? ' now' : ''}">${esc(b.value || `{{${b.name}}}`)}</mark>` : esc(b.text)))
+      .join('');
+  }
+
+  /** The layer behind the text field, character for character the same as the text. */
+  function mirrorHtml(content) {
+    return PV.splitComments(content)
+      .map((c) =>
+        c.comment
+          ? `<mark class="aside">${esc(c.text)}</mark>`
+          : PV.splitBlanks(c.text)
+              .map((b) => (b.name ? `<mark>${esc(b.text)}</mark>` : esc(b.text)))
+              .join('')
+      )
+      .join('');
   }
 
   function autosize(t) {
@@ -1220,18 +1534,77 @@
     t.style.height = Math.min(t.scrollHeight, 142) + 'px';
   }
 
+  /** The control for one blank. `change(value)` is called with every change. */
+  function blankField(blank, value, change) {
+    const box = document.createElement('div');
+    box.className = `blank-field ${blank.kind}`;
+    if (blank.kind === 'yesno') {
+      box.innerHTML = `<div id="fill-value" class="yesno" role="radiogroup" tabindex="0" aria-label="${esc(blank.name)}">${['yes', 'no']
+        .map((v) => `<button type="button" tabindex="-1" role="radio" data-value="${v}">${v === 'yes' ? 'Yes' : 'No'}</button>`)
+        .join('')}</div>`;
+      const mark = (v) => $$('button', box).forEach((b) => {
+        b.classList.toggle('on', b.dataset.value === v);
+        b.setAttribute('aria-checked', String(b.dataset.value === v));
+      });
+      const pick = (v) => {
+        mark(v);
+        change(v);
+      };
+      mark(value);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-value]');
+        if (b) pick(b.dataset.value);
+        $('#fill-value', box).focus();
+      });
+      box.firstElementChild.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const k = e.key.toLowerCase();
+        if (k === 'y' || k === 'arrowleft') pick('yes');
+        else if (k === 'n' || k === 'arrowright') pick('no');
+        else return;
+        e.preventDefault();
+      });
+      return box;
+    }
+    const extra = {
+      number: `<button type="button" data-step="-1" tabindex="-1" aria-label="Less">${I.minus}</button><button type="button" data-step="1" tabindex="-1" aria-label="More">${I.plus}</button>`,
+      date: '<button type="button" data-day="0" tabindex="-1">Today</button><button type="button" data-day="1" tabindex="-1">Tomorrow</button>',
+      text: ''
+    }[blank.kind];
+    box.innerHTML =
+      (blank.kind === 'text'
+        ? '<textarea id="fill-value" rows="1" placeholder="Leave empty to keep the blank" spellcheck="true"></textarea>'
+        : `<input id="fill-value" type="${blank.kind}"${blank.kind === 'number' ? ' step="any" placeholder="0"' : ''} aria-label="${esc(blank.name)}" />`) + extra;
+    const field = box.firstElementChild;
+    field.value = value;
+    field.addEventListener('input', () => change(field.value));
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.step) field.value = String(+((Number(field.value) || 0) + Number(b.dataset.step)).toFixed(6));
+      else {
+        const d = new Date();
+        d.setDate(d.getDate() + Number(b.dataset.day));
+        field.value = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+      }
+      change(field.value);
+      field.focus();
+    });
+    return box;
+  }
+
   /**
    * Fills in the blanks one at a time in the dock, with the text itself as the preview.
    * verb: 'copy' or 'export'. Resolves to the values, or null when cancelled.
    */
-  function fillBlanks(p, vars, verb = 'copy') {
+  function fillBlanks(p, blanks, verb = 'copy') {
     if (state.fill) state.fill.finish(null);
     if (state.selectedId !== p.id) select(p.id);
     return new Promise((resolve) => {
       const pane = dock.pane('fill');
       const saved = state.varValues.get(p.id) || {};
-      const values = Object.fromEntries(vars.map((v) => [v, saved[v] || '']));
-      const fill = { id: p.id, vars, values, at: 0 };
+      const values = Object.fromEntries(blanks.map((b) => [b.name, saved[b.name] || '']));
+      const fill = { id: p.id, blanks, values, at: 0 };
 
       fill.finish = (result) => {
         if (state.fill !== fill) return;
@@ -1243,7 +1616,7 @@
         resolve(result);
       };
       fill.go = (step) => {
-        if (fill.at + step >= vars.length) {
+        if (fill.at + step >= blanks.length) {
           fill.finish(values);
           return;
         }
@@ -1252,38 +1625,50 @@
       };
 
       function ask() {
-        const name = vars[fill.at];
-        const last = fill.at === vars.length - 1;
+        const blank = blanks[fill.at];
+        const { name } = blank;
+        const last = fill.at === blanks.length - 1;
         pane.innerHTML = `<button class="dock-btn round" data-action="${fill.at ? 'fill-back' : 'fill-cancel'}" title="${fill.at ? 'Back (Shift+Tab)' : 'Cancel (Esc)'}" aria-label="${
           fill.at ? 'Back' : 'Cancel'
         }">${fill.at ? I.back : I.close}</button>
-          <label class="dock-field"><em title="${esc(name)}">${esc(name)}</em><textarea id="fill-value" rows="1" placeholder="Leave empty to keep the blank" spellcheck="true"></textarea>${
-            vars.length > 1 ? `<small>${fill.at + 1} of ${vars.length}</small>` : ''
-          }</label>
+          <div class="fill">${blank.hint ? `<div class="fill-hint" id="fill-hint">${esc(blank.hint)}</div>` : ''}<div class="dock-field"><em title="${esc(name)}">${esc(name)}</em>${
+            blanks.length > 1 ? `<small>${fill.at + 1} of ${blanks.length}</small>` : ''
+          }</div></div>
           <button class="dock-main" data-action="fill-next" title="Enter">${last ? (verb === 'export' ? I.exportDoc + '<span>Export</span>' : I.copy + '<span>Copy</span>') : '<span>Next</span>'}</button>`;
-        const field = $('#fill-value');
-        field.value = values[name];
-        autosize(field);
-        dock.setMode('fill');
-        renderText(p);
-        field.focus();
-        field.select();
-        const mark = $('.mirror .now');
-        if (mark) mark.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
-        field.addEventListener('input', () => {
-          values[name] = field.value;
-          autosize(field);
+        const box = blankField(blank, values[name], (v) => {
+          values[name] = v;
+          if (field.tagName === 'TEXTAREA') autosize(field);
           dock.fit();
           renderText(p);
         });
+        $('em', pane).after(box);
+        const field = $('#fill-value');
+        if (blank.hint) field.setAttribute('aria-describedby', 'fill-hint');
+        if (field.tagName === 'TEXTAREA') autosize(field);
+        dock.setMode('fill');
+        renderText(p);
+        field.focus();
+        if (field.select) field.select();
+        const mark = $('.mirror .now');
+        if (mark) mark.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
         field.addEventListener('keydown', (e) => {
           const back = e.key === 'Tab' && e.shiftKey;
           if ((e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) || (e.key === 'Tab' && !e.shiftKey && !last)) fill.go(1);
           else if (back && fill.at) fill.go(-1);
           else if (e.key === 'Escape') fill.finish(null);
-          else return;
+          else {
+            // Arrows and Delete belong to the field, not to the list.
+            if (!e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation();
+            return;
+          }
           e.preventDefault();
           e.stopPropagation();
+        });
+        // A click anywhere in the capsule types in it.
+        $('.dock-field', pane).addEventListener('mousedown', (e) => {
+          if (e.target.closest('#fill-value, button')) return;
+          e.preventDefault();
+          field.focus();
         });
       }
 
@@ -1500,6 +1885,8 @@
         tag ? { label: 'Rename Tag…', icon: I.pencil, action: () => renameTagFlow(tag) } : null,
         tag ? { label: 'Remove Tag…', icon: I.trash, danger: true, action: () => deleteTagFlow(tag) } : null,
         { label: 'New Category…', icon: I.folder, action: () => newCategory(null) },
+        { label: 'Surprise Me', icon: I.dice, action: surprise },
+        state.past.length ? { label: 'Undo History…', icon: I.undo, action: (pos) => openMenu(historyMenuItems(), pos) } : null,
         { sep: true },
         { label: 'Settings…', icon: I.sliders, hint: 'Ctrl+,', action: openSettings }
       ],
@@ -1519,6 +1906,7 @@
     return [
       { label: 'Copy Prompt', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
       PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', action: () => copyPrompt(p, true) } : null,
+      { label: 'Quick Look', icon: I.eye, hint: 'Space', action: togglePeek },
       { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', action: () => exportMarkdown(p) },
       PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', action: () => exportMarkdown(p, true) } : null,
       { sep: true },
@@ -1735,7 +2123,7 @@
           e.preventDefault();
           e.stopPropagation();
           finish(null);
-        } else if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+        } else if (e.key === 'Enter' && !e.shiftKey && (e.target.tagName === 'INPUT' || e.target.id === 'link-address')) {
           e.preventDefault();
           const primary = actions.find((a) => a.primary);
           if (primary) submit(primary.value);
@@ -1778,12 +2166,14 @@
   const themeSheet = new CSSStyleSheet();
   document.adoptedStyleSheets = [themeSheet];
   let themeTimer = null;
+  let shownPalette = '';
   function applyTheme(smooth) {
     const root = document.documentElement;
     clearTimeout(themeTimer);
     root.classList.toggle('theming', !!smooth);
     themeTimer = setTimeout(() => root.classList.remove('theming'), 600);
-    const { palette, custom } = settings();
+    const { custom } = settings();
+    const palette = (shownPalette = Theme.activePalette(settings(), new Date()));
     const looks = [[':root', palette], ...Theme.PALETTES.map((t) => t.id).concat('custom').map((id) => [`[data-palette="${id}"] .theme-art`, id])];
     const rules = (dark) =>
       looks
@@ -1795,7 +2185,18 @@
     themeSheet.replaceSync(`${rules(false)}\n@media (prefers-color-scheme: dark) {\n${rules(true)}\n}`);
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro'];
+  /** Themes that change by themselves. */
+  function followClock() {
+    if (shownPalette !== Theme.activePalette(settings(), new Date())) applyTheme(true);
+  }
+
+  function moveDock(side) {
+    settings().dock = side;
+    scheduleSave();
+    dock.side = side;
+  }
+
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds'];
 
   function openSettings() {
     if (state.sheet) return;
@@ -1806,6 +2207,9 @@
       <div class="swatches" data-color-for="${key}">${Theme.SWATCHES.map((c) => `<button class="color-btn" data-hex="${c}" style="--dot: ${c}" title="${c}" aria-label="${c}"></button>`).join('')}
         <label class="any-color" title="Any color"><input type="color" aria-label="${label}: any color" /></label></div></div>`;
     const cards = Theme.PALETTES.concat({ id: 'custom', name: 'Custom' });
+    const scheduleRow = (part, label) => `<div class="settings-row"><div class="lbl">${label}</div><div class="pair">
+      <button class="select-btn" data-part="${part}" aria-label="${label} theme"></button><span>from</span>
+      <input type="time" class="time" data-time="${part}At" aria-label="${label} starts at" /></div></div>`;
 
     const render = () => {
       body.innerHTML = `
@@ -1826,6 +2230,13 @@
             <div class="segmented" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark']
               .map((t) => `<button data-set-theme="${t}" role="radio">${t[0].toUpperCase() + t.slice(1)}</button>`)
               .join('')}</div></div>
+          ${toggle('schedule', 'Change by time of day', 'One theme for the day and one for the night.')}
+          <div class="unfold" id="schedule"><div>
+            ${scheduleRow('day', 'Day')}
+            ${scheduleRow('night', 'Night')}
+          </div></div>
+          <div class="settings-row"><div class="lbl">Dock position</div>
+            <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
         </div></div>
         <div class="settings-group"><h3>General</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Quick open shortcut<small id="hotkey-hint"></small></div>
@@ -1836,6 +2247,10 @@
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
           ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault never goes online.')}
           ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
+        </div></div>
+        <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
+          ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
+          ${toggle('clickSounds', 'Click sounds', 'Soft sounds when you click, copy, move and delete.')}
         </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
@@ -1852,21 +2267,31 @@
     /** Shows the current settings without redrawing, so that the controls can move. */
     const sync = () => {
       const s = settings();
+      const palette = Theme.activePalette(s, new Date());
       const mark = (b, on) => {
         b.classList.toggle('on', on);
         b.setAttribute('aria-checked', String(on));
       };
       $$('[data-set-theme]', body).forEach((b) => mark(b, s.theme === b.dataset.setTheme));
       $$('[data-palette]', body).forEach((b) => {
-        mark(b, s.palette === b.dataset.palette);
+        mark(b, palette === b.dataset.palette);
+      });
+      $$('[data-set-dock]', body).forEach((b) => mark(b, s.dock === b.dataset.setDock));
+      mark($('[data-set=schedule]', body), s.schedule.on);
+      const plan = $('#schedule', body);
+      plan.classList.toggle('open', s.schedule.on);
+      plan.inert = !s.schedule.on;
+      $$('[data-part]', body).forEach((b) => (b.innerHTML = esc(cards.find((c) => c.id === s.schedule[b.dataset.part]).name) + I.chevronDown));
+      $$('[data-time]', body).forEach((t) => {
+        if (document.activeElement !== t) t.value = s.schedule[t.dataset.time];
       });
       SWITCHES.forEach((k) => {
         const b = $(`[data-set="${k}"]`, body);
         if (b) mark(b, s[k]);
       });
       const custom = $('.custom-theme', body);
-      custom.classList.toggle('open', s.palette === 'custom');
-      custom.inert = s.palette !== 'custom';
+      custom.classList.toggle('open', palette === 'custom');
+      custom.inert = palette !== 'custom';
       $$('[data-color-for]', body).forEach((row) => {
         const value = s.custom[row.dataset.colorFor];
         $$('[data-hex]', row).forEach((b) => b.classList.toggle('selected', b.dataset.hex === value));
@@ -1888,6 +2313,7 @@
       applyTheme(smooth);
       sync();
     };
+    const setSchedule = (change) => paint({ schedule: Theme.normalizeSchedule({ ...settings().schedule, ...change }) }, true);
     const setCustom = (change, smooth) => paint({ custom: Theme.normalizeCustom({ ...settings().custom, ...change }) }, smooth);
 
     const apply = async () => {
@@ -1909,12 +2335,16 @@
         render();
         body.addEventListener('input', (e) => {
           if (e.target.type === 'range') setCustom({ strength: e.target.value });
+          else if (e.target.type === 'time') setSchedule(e.target.value ? { [e.target.dataset.time]: e.target.value } : {});
           else if (e.target.type === 'color') setCustom({ [e.target.closest('[data-color-for]').dataset.colorFor]: e.target.value });
         });
         body.addEventListener('click', async (e) => {
           const card = e.target.closest('[data-palette]');
           if (card) {
-            paint({ palette: card.dataset.palette }, true);
+            // With a schedule, this changes the theme you're looking at: the day's or the night's.
+            const { schedule } = settings();
+            if (schedule.on) setSchedule({ [Theme.partOfDay(schedule, new Date())]: card.dataset.palette });
+            else paint({ palette: card.dataset.palette }, true);
             return;
           }
           const swatch = e.target.closest('[data-hex]');
@@ -1929,11 +2359,32 @@
             await apply();
             return;
           }
+          const side = e.target.closest('[data-set-dock]');
+          if (side) {
+            moveDock(side.dataset.setDock);
+            sync();
+            return;
+          }
+          const part = e.target.closest('[data-part]');
+          if (part) {
+            openMenu(
+              cards.map((c) => ({
+                label: c.name,
+                checked: settings().schedule[part.dataset.part] === c.id,
+                action: () => setSchedule({ [part.dataset.part]: c.id })
+              })),
+              part
+            );
+            if (state.menu) state.menu.el.style.zIndex = 70;
+            return;
+          }
           const b = e.target.closest('[data-set]');
           if (!b) return;
           const key = b.dataset.set;
-          if (SWITCHES.includes(key)) {
+          if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
+          else if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
+            if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
             await apply();
           } else if (key === 'hotkey') {
             openMenu(
@@ -1996,12 +2447,21 @@
 
   const short = (text) => (text.length > 32 ? text.slice(0, 31).trimEnd() + '…' : text);
 
+  /** Soft sounds for what you do, if they're turned on. */
+  function click(kind) {
+    if (state.lib && settings().clickSounds) window.PVSound.click(kind);
+  }
+
   let hudTimer = null;
-  /** Says what happened, in the dock. While a sheet covers the dock it floats above it instead. */
+  /**
+   * Says what happened, in the dock. While something covers the dock it floats above it instead.
+   * `undo` adds a button that takes back the last thing.
+   */
   function hud(text, kind, undo) {
-    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut }[kind];
-    if (!state.sheet) {
-      dock.note(text, { icon, warn: kind === 'warn', undo });
+    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, dice: I.dice, party: I.party }[kind];
+    click({ warn: 'warn', trash: 'trash', undo: 'undo', party: 'party', copy: 'copy' }[kind] || 'move');
+    if (!state.sheet && !state.peek) {
+      dock.note(text, { icon, warn: kind === 'warn', undo, long: kind !== 'undo' });
       return;
     }
     $$('.hud', els.overlay).forEach((h) => h.remove());
@@ -2107,7 +2567,17 @@
     library: (el) => libraryMenu(el),
     search: () => focusSearch(),
     'close-search': () => endSearch(),
-    undo: () => dock.runUndo(),
+    undo: () => undoLast(),
+    peek: () => togglePeek(),
+    'use-title': (el) => {
+      const p = selected();
+      const t = $('#title-input');
+      if (!p || !t) return;
+      p.title = t.value = el.dataset.title;
+      touch(p);
+      renderList();
+      renderSuggestion(p);
+    },
     'fill-next': () => state.fill && state.fill.go(1),
     'fill-back': () => state.fill && state.fill.go(-1),
     'fill-cancel': () => state.fill && state.fill.finish(null),
@@ -2122,6 +2592,8 @@
     main: () => {
       const p = selected();
       if (!p) return;
+      // Copying may ask for blanks, which happens in the dock.
+      if (state.peek) closePeek();
       if (p.deletedAt) restorePrompt(p);
       else if (PV.isLink(p)) openLink(p);
       else copyPrompt(p);
@@ -2148,6 +2620,9 @@
       }
       openMenu(
         [
+          { label: 'Insert…', icon: I.braces, action: (pos) => openMenu(insertMenuItems(), pos) },
+          { label: 'Quick Look', icon: I.eye, hint: 'Space', action: togglePeek },
+          { sep: true },
           PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', icon: I.copy, action: () => copyPrompt(p, true) } : null,
           { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', action: () => exportMarkdown(p) },
           PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', action: () => exportMarkdown(p, true) } : null,
@@ -2194,6 +2669,10 @@
 
     els.search.addEventListener('input', onSearchInput);
     els.sortBtn.addEventListener('click', () => sortMenu(els.sortBtn));
+
+    document.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && e.target.closest('button:not(:disabled), .row')) click('tap');
+    });
 
     // delegated [data-action] buttons
     document.addEventListener('click', (e) => {
@@ -2251,6 +2730,12 @@
       e.preventDefault();
       if (state.sheet) return;
       const pos = { x: e.clientX, y: e.clientY };
+      if (state.peek) return;
+      if (e.target.closest('#dock')) {
+        const names = { left: 'Left', bottom: 'Bottom', right: 'Right' };
+        openMenu([{ heading: 'Dock Position' }, ...PV.DOCK_SIDES.map((s) => ({ label: names[s], checked: settings().dock === s, action: () => moveDock(s) }))], pos);
+        return;
+      }
       const row = e.target.closest('.row');
       if (row) {
         select(row.dataset.id);
@@ -2287,17 +2772,26 @@
     window.addEventListener('blur', closeMenu);
     window.addEventListener('resize', closeMenu);
 
-    // pasting a web address anywhere outside a text field saves it as a link
+    // pasting a web address, or a list of them, anywhere outside a text field saves it
     document.addEventListener('paste', (e) => {
       if (state.sheet || state.menu || isEditable(e.target) || isEditable(document.activeElement)) return;
-      const url = Links.pastedUrl(e.clipboardData ? e.clipboardData.getData('text/plain') : '');
-      if (!url) return;
+      const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+      const url = Links.pastedUrl(text);
+      const urls = url ? [url] : Links.pastedList(text);
+      if (!urls.length) return;
       e.preventDefault();
-      addLink(url);
+      if (state.peek) closePeek();
+      addLinks(urls);
     });
 
     // keyboard
     document.addEventListener('keydown', onKeyDown);
+    // Holding Space looks for as long as you hold it.
+    document.addEventListener('keyup', (e) => {
+      if (e.key === ' ' && state.peek && performance.now() - state.peek.at > 450 && state.peek.held) closePeek();
+      else if (e.key === ' ' && state.peek) state.peek.held = false;
+    });
+    setInterval(followClock, 20000);
 
     // events from the main process
     // The app is about to quit and waits for this page to save.
@@ -2308,15 +2802,19 @@
     api.on('focus-search', () => {
       Intro.dismiss();
       if (state.sheet) return;
+      if (state.peek) closePeek();
       focusSearch();
     });
     api.on('new-prompt', () => {
       Intro.dismiss();
+      if (state.peek) closePeek();
       createPrompt();
     });
     api.on('window-focus', (focused) => {
       document.documentElement.classList.toggle('inactive', !focused);
-      if (focused) renderList(); // refresh relative dates
+      if (!focused) return;
+      renderList(); // refresh relative dates
+      followClock();
     });
   }
 
@@ -2334,6 +2832,22 @@
       return;
     }
 
+    if (state.peek) {
+      const k = e.key.toLowerCase();
+      if (k === ' ' && !e.repeat) closePeek();
+      else if (k === 'escape') closePeek();
+      else if (k === 'arrowdown' || k === 'arrowup') {
+        moveSelection(k === 'arrowdown' ? 1 : -1);
+        drawPeek();
+      } else if (k === 'enter') ACTIONS.main();
+      else if (k === 'delete') {
+        trashPrompt(selected());
+        drawPeek();
+      } else if (k !== ' ' && k !== 'tab') return; // Page Up, Page Down, Ctrl+C
+      e.preventDefault();
+      return;
+    }
+
     const a = document.activeElement;
     const editable = isEditable(a);
     const inSearch = a === els.search;
@@ -2348,7 +2862,7 @@
       else if (k === 'o' && !e.shiftKey) openLink(selected());
       else if (k === 'f' || k === 'k') focusSearch();
       else if (['1', '2', '3', '4'].includes(k) && !e.shiftKey) goTo(['all', 'links', 'favorites', 'recent'][k - 1]);
-      else if (k === 'z' && !e.shiftKey && !editable) handled = dock.runUndo();
+      else if (k === 'z' && !e.shiftKey && !editable) handled = undoLast();
       else if (k === 'enter') copyPrompt(selected());
       else if (k === 'c' && e.shiftKey) copyPrompt(selected());
       else if (k === ',') openSettings();
@@ -2360,7 +2874,10 @@
       if ((k === 'arrowdown' || k === 'arrowup') && (!editable || inSearch)) moveSelection(k === 'arrowdown' ? 1 : -1);
       else if (k === 'enter' && (inSearch || (!editable && !onButton && a && a.closest && a.closest('#list')))) copyPrompt(selected());
       else if ((k === 'delete' || (k === 'backspace' && a === els.list)) && !editable) trashPrompt(selected());
-      else if (k === 'escape' && state.fill) state.fill.finish(null);
+      else if (k === ' ' && !editable && !onButton && !e.repeat && !state.fill && selected()) {
+        togglePeek();
+        if (state.peek) state.peek.held = true;
+      } else if (k === 'escape' && state.fill) state.fill.finish(null);
       else if (k === 'escape' && state.searching) {
         if (els.search.value && inSearch) {
           els.search.value = '';
@@ -2442,6 +2959,7 @@
       }
 
       applyTheme();
+      dock.side = settings().dock;
       bindEvents();
       ensureSelection();
       renderAll();
@@ -2449,7 +2967,9 @@
       const intro = settings().intro && !state.info.startHidden;
       if (!intro) Intro.dismiss();
       if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
-      if (intro) Intro.play();
+      if (intro) Intro.play(settings().introSound);
+      document.documentElement.dataset.ready = 'true';
+      celebrate();
     } catch (err) {
       console.error(err);
       Intro.dismiss();

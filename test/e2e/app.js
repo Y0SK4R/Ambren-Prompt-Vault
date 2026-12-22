@@ -152,10 +152,43 @@ async function main() {
   await page.keyboard.press('Enter');
   await until('the filled in copy', () => /black holes/.test(powershell('Get-Clipboard -Raw')));
 
+  /* a private comment stays behind, a number has its own control, and Space looks closer */
+  await page.locator('.row', { hasText: 'Windows prompt' }).click();
+  await page.fill('#content-input', '%% only for me %%\n{{count: number | how many?}} ideas');
+  await page.keyboard.press('Control+Enter');
+  await page.click('[data-step="1"]');
+  await page.click('[data-step="1"]');
+  await page.keyboard.press('Enter');
+  await until('the copy without the comment', () => powershell('Get-Clipboard -Raw') === '2 ideas');
+  await page.keyboard.press('Space');
+  await page.locator('.peek', { hasText: 'ideas' }).waitFor();
+  await page.screenshot({ path: path.join(shots, 'quick-look.png') });
+  await page.keyboard.press('Space');
+  await page.waitForSelector('.peek', { state: 'detached' });
+
+  /* spell check: Windows draws the red lines, so this counts red pixels. Only reported, since it depends on the PC's languages. */
+  await page.click('#content-input');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('Thiss sentense is mispeled. ', { delay: 30 });
+  await wait(2500);
+  try {
+    const file = path.join(shots, 'spelling.png');
+    await page.locator('#content-input').screenshot({ path: file });
+    const red = powershell(
+      `Add-Type -AssemblyName System.Drawing; $i=New-Object Drawing.Bitmap '${file}'; $n=0; for($x=0;$x -lt [Math]::Min(400,$i.Width);$x++){for($y=0;$y -lt [Math]::Min(40,$i.Height);$y++){$p=$i.GetPixel($x,$y); if($p.R -gt 180 -and $p.G -lt 140 -and $p.B -lt 140){$n++}}}; $n`
+    );
+    console.log(`Spell check: ${red} red pixels under the misspelled words`);
+  } catch (err) {
+    console.log('Spell check: could not tell', err.message);
+  }
+
   /* settings: theme, appearance, shortcut, tray */
   await page.keyboard.press('Control+,');
   await page.click('[data-palette=ocean]');
   await page.click('[data-set-theme=dark]');
+  await page.click('[data-set-dock=left]');
+  await until('the dock to be on the left', async () => (await page.locator('#dock').boundingBox()).x < 40);
+  await page.click('[data-set-dock=bottom]');
   await until('the theme to be saved', () => library().settings.palette === 'ocean');
   await until('dark mode', () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches));
   assert.equal(await page.locator('.settings-row .warn').count(), 0, 'the global shortcut should be free');

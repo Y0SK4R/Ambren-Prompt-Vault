@@ -15,6 +15,7 @@
   const COLORS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'indigo', 'gray'];
   const THEMES = ['system', 'light', 'dark'];
   const SORTS = ['updated', 'created', 'title', 'used'];
+  const DOCK_SIDES = ['left', 'bottom', 'right'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
   const DEFAULT_SETTINGS = Object.freeze({
     theme: 'system', // light, dark, or what Windows uses
@@ -25,10 +26,15 @@
     launchAtLogin: false,
     sort: 'updated',
     linkPreviews: true, // read a page's title, description and icon when a link is saved
-    intro: true // play the opening animation
+    intro: true, // play the opening animation
+    introSound: true, // and its sound
+    clickSounds: false,
+    dock: 'bottom', // or 'left', 'right'
+    schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
+    milestones: null // the highest ones reached, { items, copies }; null until first counted
   });
 
-  // {{ name }} — any characters except braces and newlines.
+  // {{ name }}, {{ name: number }} or {{ name | hint }}: any characters except braces and newlines.
   const VAR_SOURCE = '\\{\\{\\s*([^{}\\n]+?)\\s*\\}\\}';
 
   function uid() {
@@ -54,29 +60,99 @@
 
   /* ---------- variables ---------- */
 
-  function extractVariables(text) {
-    const re = new RegExp(VAR_SOURCE, 'g');
-    const out = [];
-    const seen = new Set();
-    let m;
-    const s = str(text);
-    while ((m = re.exec(s)) !== null) {
-      const name = m[1].trim();
-      if (name && !seen.has(name)) {
-        seen.add(name);
-        out.push(name);
+  const KINDS = { number: 'number', date: 'date', 'yes/no': 'yesno', 'yes or no': 'yesno', text: 'text' };
+
+  /** What's between the braces: { name, kind, hint }. Only the kinds above count, so "Note: short" is just a name. */
+  function parseBlank(inner) {
+    const bar = inner.indexOf('|');
+    const hint = bar > 0 ? inner.slice(bar + 1).trim() : '';
+    const name = (bar > 0 ? inner.slice(0, bar) : inner).trim();
+    const colon = name.lastIndexOf(':');
+    const kind = colon > 0 ? KINDS[name.slice(colon + 1).trim().toLowerCase()] : undefined;
+    return { name: kind ? name.slice(0, colon).trim() : name, kind: kind || 'text', hint };
+  }
+
+  /** For lists: only the names, without kinds and hints. */
+  const shortBlanks = (text) => text.replace(new RegExp(VAR_SOURCE, 'g'), (_, inner) => `{{${parseBlank(inner).name}}}`);
+
+  /** Each blank once. A kind or hint may be given wherever the blank appears. */
+  function extractBlanks(text) {
+    const map = new Map();
+    for (const m of stripComments(text).matchAll(new RegExp(VAR_SOURCE, 'g'))) {
+      const b = parseBlank(m[1]);
+      if (!b.name) continue;
+      const known = map.get(b.name);
+      if (!known) map.set(b.name, b);
+      else {
+        if (known.kind === 'text') known.kind = b.kind;
+        known.hint = known.hint || b.hint;
       }
     }
-    return out;
+    return [...map.values()];
+  }
+
+  function extractVariables(text) {
+    return extractBlanks(text).map((b) => b.name);
+  }
+
+  /** A value as it appears in the text. Dates are kept as 2026-12-31 and written out. */
+  function blankText(kind, value) {
+    const v = value === undefined || value === null ? '' : String(value);
+    const d = kind === 'date' && /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
+    return d ? new Date(+d[1], d[2] - 1, +d[3]).toLocaleDateString([], { dateStyle: 'long' }) : v;
+  }
+
+  /** Splits text into plain parts and blanks: [{ text }, { text, name, value }]. `value` is '' while empty. */
+  function splitBlanks(text, values) {
+    const vals = values || {};
+    const s = str(text);
+    const kinds = Object.fromEntries(extractBlanks(s).map((b) => [b.name, b.kind]));
+    const parts = [];
+    let last = 0;
+    for (const m of s.matchAll(new RegExp(VAR_SOURCE, 'g'))) {
+      const { name } = parseBlank(m[1]);
+      if (m.index > last) parts.push({ text: s.slice(last, m.index) });
+      parts.push({ text: m[0], name, value: Object.prototype.hasOwnProperty.call(vals, name) ? blankText(kinds[name], vals[name]) : '' });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) parts.push({ text: s.slice(last) });
+    return parts;
   }
 
   function fillVariables(text, values) {
-    const vals = values || {};
-    return str(text).replace(new RegExp(VAR_SOURCE, 'g'), (whole, name) => {
-      const key = name.trim();
-      const v = Object.prototype.hasOwnProperty.call(vals, key) ? vals[key] : undefined;
-      return v === undefined || v === null || v === '' ? whole : String(v);
-    });
+    return splitBlanks(text, values)
+      .map((p) => p.value || p.text)
+      .join('');
+  }
+
+  /* ---------- private comments ---------- */
+
+  // %% only for me %%: the spaces are needed, so that code such as "%%i" or "100%%" is left alone.
+  const COMMENT_SOURCE = '%%(?=\\s)[\\s\\S]*?\\s%%(?![%\\w])';
+
+  function splitComments(text) {
+    const s = str(text);
+    const parts = [];
+    let last = 0;
+    if (s.includes('%%')) {
+      for (const m of s.matchAll(new RegExp(COMMENT_SOURCE, 'g'))) {
+        parts.push({ text: s.slice(last, m.index), comment: false }, { text: m[0], comment: true });
+        last = m.index + m[0].length;
+      }
+    }
+    parts.push({ text: s.slice(last), comment: false });
+    return parts;
+  }
+
+  /** The text without its private comments, and without the empty lines they'd leave behind. */
+  function stripComments(text) {
+    const s = str(text);
+    if (!s.includes('%%')) return s;
+    const out = s
+      .replace(new RegExp(`^[ \\t]*${COMMENT_SOURCE}[ \\t]*(?:\\r?\\n|(?![\\s\\S]))`, 'gm'), '')
+      .replace(new RegExp(`^${COMMENT_SOURCE}[ \\t]*`, 'gm'), '')
+      .replace(new RegExp(`[ \\t]?${COMMENT_SOURCE}`, 'g'), '');
+    return out === s || s.endsWith('\n') ? out : out.replace(/\n$/, '');
   }
 
   /* ---------- tags ---------- */
@@ -201,6 +277,24 @@
     };
   }
 
+  /* ---------- milestones ---------- */
+
+  const MILESTONES = { items: [10, 50, 100, 250, 500, 1000, 2500, 5000], copies: [100, 500, 1000, 2500, 5000, 10000] };
+
+  function normalizeMilestones(m) {
+    if (!m || typeof m !== 'object') return null;
+    const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+    return { items: n(m.items), copies: n(m.copies) };
+  }
+
+  /** The highest milestones this library has passed. */
+  function reachedMilestones(lib) {
+    const kept = lib.prompts.filter((p) => !p.deletedAt && !isEmptyPrompt(p));
+    const count = { items: kept.length, copies: lib.prompts.reduce((n, p) => n + (isLink(p) ? 0 : p.useCount), 0) };
+    const last = (key) => MILESTONES[key].filter((m) => m <= count[key]).pop() || 0;
+    return { items: last('items'), copies: last('copies') };
+  }
+
   function normalizeSettings(s) {
     const src = s && typeof s === 'object' ? s : {};
     return {
@@ -212,7 +306,12 @@
       launchAtLogin: typeof src.launchAtLogin === 'boolean' ? src.launchAtLogin : DEFAULT_SETTINGS.launchAtLogin,
       sort: SORTS.includes(src.sort) ? src.sort : DEFAULT_SETTINGS.sort,
       linkPreviews: typeof src.linkPreviews === 'boolean' ? src.linkPreviews : DEFAULT_SETTINGS.linkPreviews,
-      intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro
+      intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
+      introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound,
+      clickSounds: src.clickSounds === true,
+      dock: DOCK_SIDES.includes(src.dock) ? src.dock : DEFAULT_SETTINGS.dock,
+      schedule: Theme.normalizeSchedule(src.schedule),
+      milestones: normalizeMilestones(src.milestones)
     };
   }
 
@@ -428,6 +527,30 @@
 
   /* ---------- display helpers ---------- */
 
+  const LEAD = /^(?:please|can you|could you|i want you to|i need you to|i would like you to|help me(?: to)?|your (?:task|job|goal) is to|for this (?:conversation|chat|task)),?\s+/i;
+  const ROLE = /^(?:you are|you're|you will be|act as|pretend to be|imagine you are|behave as)\s+(?:an?|the|my)?\s*/i;
+  const ROLE_END = /\s(?:who|that|which|with|reviewing|helping|working|specializing|and|for|in|at|to|when)\s/i;
+  const LOOSE_END = /\s+(?:an?|the|my|your|this|that|these|it|to|of|in|on|for|with|and|or|so|as|at|by|from|into|me|like|below)$/i;
+
+  /** A short title made from the prompt's own words, or ''. */
+  function suggestTitle(text) {
+    const s = stripComments(text).replace(new RegExp(VAR_SOURCE, 'g'), (_, inner) => parseBlank(inner).name);
+    const front = /^---\s*\n(?:[^\n]*\n)*?name:\s*([^\n]+)/.exec(s);
+    if (front) return front[1].trim().replace(/^["']|["']$/g, '').slice(0, 60);
+    const line = s
+      .split('\n')
+      .map((l) => l.replace(/^[\s#>*\-–•]+/, '').replace(/[*_`]/g, '').trim())
+      .find((l) => /[\p{L}\p{N}]{2}/u.test(l));
+    if (!line) return '';
+    let t = line.split(/[.!?:;](?:\s|$)/)[0].trim();
+    while (LEAD.test(t)) t = t.replace(LEAD, '');
+    if (ROLE.test(t)) t = t.replace(ROLE, '').split(ROLE_END)[0];
+    t = t.split(',')[0].split(/\s+/).slice(0, 6).join(' ');
+    while (LOOSE_END.test(t)) t = t.replace(LOOSE_END, '');
+    if (t.length > 60) t = t.slice(0, 60).trim();
+    return t.length < 3 ? '' : t[0].toUpperCase() + t.slice(1);
+  }
+
   function firstLine(text) {
     const line = str(text).split('\n').find((l) => l.trim());
     return line ? line.trim() : '';
@@ -437,19 +560,19 @@
     const t = p.title.trim();
     if (t) return t;
     if (isLink(p)) return Links.titleFromUrl(p.url);
-    const l = firstLine(p.content);
+    const l = firstLine(shortBlanks(stripComments(p.content)));
     return l ? (l.length > 80 ? l.slice(0, 80) + '…' : l) : 'New Prompt';
   }
 
   function snippet(p) {
     if (isLink(p)) return (p.description || p.content).replace(/\s+/g, ' ').trim().slice(0, 140);
-    let body = p.content;
+    let body = stripComments(p.content);
     if (!p.title.trim()) {
       const lines = body.split('\n');
       const i = lines.findIndex((l) => l.trim());
       body = i >= 0 ? lines.slice(i + 1).join('\n') : '';
     }
-    const s = body.replace(/\s+/g, ' ').trim();
+    const s = shortBlanks(body).replace(/\s+/g, ' ').trim();
     return s.length > 140 ? s.slice(0, 140) + '…' : s;
   }
 
@@ -490,7 +613,7 @@
   }
 
   function textStats(text) {
-    const s = str(text);
+    const s = stripComments(text);
     const words = (s.trim().match(/\S+/g) || []).length;
     return { chars: s.length, words, tokens: Math.ceil(s.length / 4) };
   }
@@ -636,6 +759,15 @@
     DEFAULT_HOTKEY,
     DEFAULT_SETTINGS,
     uid,
+    MILESTONES,
+    DOCK_SIDES,
+    reachedMilestones,
+    parseBlank,
+    extractBlanks,
+    splitBlanks,
+    splitComments,
+    stripComments,
+    suggestTitle,
     extractVariables,
     fillVariables,
     normalizeTag,

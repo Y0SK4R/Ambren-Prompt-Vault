@@ -54,6 +54,34 @@
     return /^(https?:\/\/|www\.)/i.test(s) ? normalizeUrl(s) : null;
   }
 
+  /**
+   * Every address in a pasted list. When `loose`, words such as "lucide.dev" count too, as long as
+   * nothing but addresses was pasted.
+   */
+  function findUrls(text, loose) {
+    const s = typeof text === 'string' ? text.slice(0, 400000) : '';
+    const words = s.split(/[\s,;]+/).filter(Boolean);
+    let found = loose ? words.map(normalizeUrl) : [];
+    if (!found.length || found.includes(null)) {
+      found = (s.match(/(?:https?:\/\/|www\.)[^\s<>"'`|]+/gi) || []).map((u) => {
+        let url = u.replace(/[.,;:!?\]}*_]+$/, '');
+        // "(see https://a.dev)" ends with a bracket that isn't part of the address.
+        while (url.endsWith(')') && url.split(')').length > url.split('(').length) url = url.slice(0, -1).replace(/[.,;:!?\]]+$/, '');
+        return normalizeUrl(url);
+      });
+    }
+    const seen = new Set();
+    return found.filter((u) => u && !seen.has(linkKey(u)) && seen.add(linkKey(u)));
+  }
+
+  /** The addresses when a list of links was pasted: two or more, and one on every line. */
+  function pastedList(text) {
+    const lines = (typeof text === 'string' ? text : '').split(/\r?\n/).filter((l) => l.trim());
+    if (!lines.every((l) => /(https?:\/\/|www\.)\S/i.test(l))) return [];
+    const urls = findUrls(text);
+    return urls.length > 1 ? urls : [];
+  }
+
   function parse(url) {
     try {
       return new URL(url);
@@ -241,5 +269,5 @@
     return best;
   }
 
-  return { LINK_TYPES, normalizeUrl, pastedUrl, hostOf, linkKey, isPublicUrl, isRepoUrl, pageTitle, titleFromUrl, classifyLink };
+  return { LINK_TYPES, normalizeUrl, pastedUrl, pastedList, findUrls, hostOf, linkKey, isPublicUrl, isRepoUrl, pageTitle, titleFromUrl, classifyLink };
 });
