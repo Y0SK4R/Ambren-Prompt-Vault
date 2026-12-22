@@ -153,10 +153,13 @@
   const FEELS = {
     soft: { rings: [[310, 0.011, 0.6], [790, 0.006, 0.55], [1730, 0.003, 0.4]], noise: 0.5, air: 0.35, long: 0.0016 },
     crisp: { rings: [[640, 0.007, 0.4], [1870, 0.0045, 0.6], [3950, 0.002, 0.5]], noise: 0.75, air: 0.75, long: 0.0011 },
-    deep: { rings: [[155, 0.018, 0.8], [370, 0.011, 0.6], [980, 0.004, 0.35]], noise: 0.45, air: 0.2, long: 0.002 }
+    deep: { rings: [[155, 0.018, 0.8], [370, 0.011, 0.6], [980, 0.004, 0.35]], noise: 0.45, air: 0.2, long: 0.002 },
+    // The two halves of a mechanical key: the switch that trips, and the key that hits the bottom.
+    tick: { rings: [[2900, 0.0026, 0.5], [4300, 0.0019, 0.7], [6200, 0.0011, 0.45]], noise: 0.9, air: 0.95, long: 0.0008 },
+    clack: { rings: [[430, 0.009, 0.35], [1150, 0.006, 0.5], [1950, 0.0042, 0.6], [2750, 0.0026, 0.45]], noise: 0.8, air: 0.6, long: 0.0022 }
   };
 
-  // What you do, as clicks: [pitch, loudness, delay in seconds].
+  // What you do, as clicks: [pitch, loudness, delay in seconds, feel if it's always the same].
   const CLICKS = {
     tap: [[1, 0.5]],
     release: [[1.28, 0.22]],
@@ -165,10 +168,11 @@
     trash: [[0.62, 0.6]],
     undo: [[1.2, 0.4], [0.88, 0.45, 0.075]],
     warn: [[0.7, 0.5], [0.7, 0.5, 0.1]],
-    key: [[1.12, 0.26]],
-    space: [[0.8, 0.3]],
-    enter: [[0.72, 0.38], [1.05, 0.14, 0.045]],
-    erase: [[0.94, 0.24]]
+    key: [[1, 0.42, 0, 'tick'], [1, 0.6, 0.009, 'clack']],
+    space: [[0.85, 0.34, 0, 'tick'], [0.66, 0.75, 0.011, 'clack'], [1.1, 0.12, 0.024, 'clack']],
+    enter: [[0.9, 0.42, 0, 'tick'], [0.78, 0.75, 0.01, 'clack'], [1.2, 0.12, 0.022, 'clack']],
+    erase: [[1.05, 0.42, 0, 'tick'], [0.9, 0.62, 0.009, 'clack']],
+    lift: [[1.2, 0.2, 0, 'tick'], [1.35, 0.16, 0.005, 'clack']]
   };
   const PARTY = [[659, 0.3, 0], [784, 0.3, 0.09], [1047, 0.5, 0.18]];
 
@@ -215,19 +219,20 @@
         });
         return;
       }
-      if (!shapes[feel]) {
+      const spread = CLICKS[kind][0][3] ? 0.14 : 0.08; // keys differ more from each other than clicks do
+      const vary = 1 + (Math.random() - 0.5) * spread;
+      CLICKS[kind].forEach(([pitch, loud, delay = 0, always]) => {
+        const name = always || feel;
         // A few of each, because no two real clicks are the same.
-        shapes[feel] = Array.from({ length: 4 }, () => {
+        shapes[name] = shapes[name] || Array.from({ length: 4 }, () => {
           const buffer = clicks.createBuffer(1, Math.round(clicks.sampleRate * 0.09), clicks.sampleRate);
-          buffer.copyToChannel(shape(feel, clicks.sampleRate), 0);
+          buffer.copyToChannel(shape(name, clicks.sampleRate), 0);
           return buffer;
         });
-      }
-      CLICKS[kind].forEach(([pitch, loud, delay = 0]) => {
         const source = clicks.createBufferSource();
         const gain = clicks.createGain();
-        source.buffer = shapes[feel][Math.floor(Math.random() * 4)];
-        source.playbackRate.value = pitch * (0.96 + Math.random() * 0.08);
+        source.buffer = shapes[name][Math.floor(Math.random() * 4)];
+        source.playbackRate.value = pitch * vary;
         gain.gain.value = loud * (0.88 + Math.random() * 0.12) * 0.55;
         source.connect(gain).connect(clicks.destination);
         source.start(clicks.currentTime + delay);

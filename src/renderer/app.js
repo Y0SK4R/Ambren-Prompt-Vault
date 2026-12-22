@@ -2297,9 +2297,9 @@
         <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
           ${toggle('clickSounds', 'Click sounds', 'A soft click for everything you click, copy, move and delete.')}
-          ${toggle('typeSounds', 'Typing sounds', 'Quiet keyboard sounds while you type.')}
-          <div class="settings-row"><div class="lbl">Sound of the clicks and keys</div>
-            <div class="segmented" role="radiogroup" aria-label="Sound of the clicks and keys">${PV.CLICK_FEELS.map((f) => `<button data-set-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>
+          ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
+          <div class="settings-row"><div class="lbl">Sound of the clicks</div>
+            <div class="segmented" role="radiogroup" aria-label="Sound of the clicks">${PV.CLICK_FEELS.map((f) => `<button data-set-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>
         </div></div>
         <div class="settings-group"><h3>Voice Typing</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Speech model<small id="voice-hint"></small></div><button class="btn" data-set="voice"></button></div>
@@ -2556,7 +2556,8 @@
 
   function typeSound(e) {
     if (!state.lib || !settings().typeSounds || e.ctrlKey || e.metaKey || !isEditable(e.target) || e.target.readOnly || voice.active) return;
-    const kind = { ' ': 'space', Enter: 'enter', Backspace: 'erase', Delete: 'erase' }[e.key] || (e.key.length === 1 ? 'key' : '');
+    if (e.repeat) return; // a key that's held down only goes down once
+    const kind = e.type === 'keyup' ? (e.key.length === 1 || /^(Enter|Backspace|Delete)$/.test(e.key) ? 'lift' : '') : { ' ': 'space', Enter: 'enter', Backspace: 'erase', Delete: 'erase' }[e.key] || (e.key.length === 1 ? 'key' : '');
     if (kind) window.PVSound.click(kind, settings().clickFeel);
   }
 
@@ -2787,6 +2788,7 @@
     window.addEventListener('pointerdown', (e) => e.button === 0 && click('tap'), true);
     window.addEventListener('pointerup', (e) => e.button === 0 && click('release'), true);
     window.addEventListener('keydown', typeSound, true);
+    window.addEventListener('keyup', typeSound, true);
 
     // delegated [data-action] buttons
     document.addEventListener('click', (e) => {
