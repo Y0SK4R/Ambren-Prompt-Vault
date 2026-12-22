@@ -1,13 +1,12 @@
 # Tests the app and builds the Windows installer and portable .exe.
 # Every push: the files are attached to the run (Actions → the run → Artifacts).
-# Pushing a version tag such as v1.2.0: they're also added to a draft release to review and publish.
+# To release: attach the files of the finished run on main to a new release. Publishing it starts no second run.
 name: Windows build
 
 on:
   workflow_dispatch:
   push:
     branches: ['**']
-    tags: ['v*']
 
 permissions:
   contents: read
@@ -30,10 +29,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Check that the tag matches the version in package.json
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - uses: actions/cache/restore@v6
         id: rust-cache
         with:
@@ -81,25 +76,3 @@ jobs:
         with:
           name: screenshots
           path: screenshots
-
-  release:
-    if: github.ref_type == 'tag'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          name: Prompt-Vault-Windows
-          path: files
-      - name: Create a draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Publishing a release on GitHub also creates the tag, which starts this workflow.
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "The release for $GITHUB_REF_NAME already exists; leaving it as it is."
-            exit 0
-          fi
-          gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Prompt Vault ${GITHUB_REF_NAME#v}" --generate-notes --draft --verify-tag
