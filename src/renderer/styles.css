@@ -862,6 +862,10 @@ html.inactive .traffic:not(:hover) .tl {
   overflow-wrap: break-word;
 }
 
+.mirror {
+  position: relative;
+}
+
 .content-input {
   position: relative;
   resize: none;
@@ -874,10 +878,101 @@ html.inactive .traffic:not(:hover) .tl {
 
 .mirror mark {
   color: transparent;
-  background: var(--accent-soft);
+  background: none;
   border-radius: calc(5px * var(--round));
+}
+
+.mirror .w-blank,
+.filling .mirror mark {
+  background: var(--accent-soft);
   box-shadow: 0 0 0 2px var(--accent-soft);
   transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+/* the marker */
+.mirror .w-marked:not(.w-blank),
+.w-marked {
+  --marker: color-mix(in srgb, var(--c-yellow) 42%, transparent);
+  background: var(--marker);
+  box-shadow: 0 2px 0 var(--marker), 0 -1px 0 var(--marker);
+  border-radius: 2px;
+}
+
+/* what's ticked off */
+.mirror .w-done {
+  text-decoration: line-through 1.5px var(--text-2);
+}
+
+/* a folded section */
+.mirror .w-fold {
+  background: var(--field-strong);
+  box-shadow: 0 0 0 3px var(--field-strong);
+}
+
+/* The arrows and boxes, above the text. */
+.margin {
+  grid-area: 1 / 1;
+  position: relative;
+  height: 0;
+  pointer-events: none;
+}
+
+.margin button {
+  position: absolute;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+}
+
+.fold {
+  left: -23px;
+  width: 20px;
+  height: 24px;
+  color: var(--text-3);
+  border-radius: calc(5px * var(--round));
+}
+
+.fold:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.fold .icon {
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.18s;
+}
+
+.fold.folded .icon {
+  rotate: -90deg;
+}
+
+/* It covers the "- [ ]" that's really there. */
+.box {
+  background: var(--window);
+  color: transparent;
+}
+
+.box .icon {
+  width: 17px;
+  height: 17px;
+  padding: 2px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 50%;
+  stroke-width: 2.6;
+}
+
+.box:hover:not(:disabled) .icon {
+  border-color: var(--accent);
+}
+
+.box[aria-checked='true'] {
+  color: var(--on-accent);
+}
+
+.box[aria-checked='true'] .icon {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .filling .content-input {
@@ -2369,7 +2464,7 @@ input[type='range']:active::-webkit-slider-thumb {
 }
 
 /* private comments */
-.mirror mark.aside {
+.mirror .w-aside {
   background: repeating-linear-gradient(-45deg, var(--field-strong) 0 5px, var(--field) 5px 10px);
   box-shadow: 0 0 0 2px var(--field);
 }
@@ -2495,6 +2590,388 @@ textarea.text-field {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* archive, stars and rules */
+.row-title .archived {
+  display: grid;
+  color: var(--text-3);
+}
+
+.row-title .archived .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.row.selected .row-title .archived {
+  color: var(--on-accent);
+}
+
+.archive-banner .btn {
+  flex: none;
+}
+
+.stars {
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  color: var(--c-yellow);
+}
+
+.stars .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.row.selected .stars {
+  color: var(--on-accent);
+}
+
+.rate {
+  display: flex;
+  margin: 12px 0 -4px -5px;
+}
+
+.rate button {
+  padding: 4px 3px;
+  color: var(--text-3);
+}
+
+.rate button.on {
+  color: var(--c-yellow);
+}
+
+.rate .icon {
+  width: 19px;
+  height: 19px;
+}
+
+/* Pointing at a star shows how many it would be. */
+.rate:hover button {
+  color: var(--c-yellow);
+}
+
+.rate button:hover ~ button {
+  color: var(--text-3);
+}
+
+.settings-row.rule {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.rule .select-btn {
+  flex: none;
+  max-width: 170px;
+}
+
+.rule .select-btn.unset {
+  color: var(--danger);
+}
+
+.rule .text-field {
+  flex: 1;
+  min-width: 60px;
+  min-height: 26px;
+  padding: 3px 8px;
+  background: var(--elevated);
+}
+
+.rule > span {
+  flex: none;
+  color: var(--text-2);
+}
+
+.rule .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+#rule-list .rule {
+  border-top: 1px solid var(--separator);
+}
+
+#sort-now {
+  border-top: 1px solid var(--separator);
+}
+
+/* ============================================================
+   The home screen
+   ============================================================ */
+
+#home {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.at-home > :is(#list-pane, #detail) {
+  display: none;
+}
+
+.home-scroll {
+  flex: 1;
+  min-height: 0;
+  mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 46px), rgba(0, 0, 0, 0.25));
+}
+
+.home-body {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 10px 40px 120px;
+}
+
+.home-body header h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.026em;
+  line-height: 1.2;
+}
+
+.home-body header p {
+  margin: 4px 0 18px;
+  color: var(--text-2);
+}
+
+.home-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: calc(12px * var(--round));
+  background: var(--field);
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: left;
+}
+
+.home-search:hover {
+  background: var(--field-strong);
+}
+
+.home-search:active:not(:disabled) {
+  scale: 0.99;
+}
+
+.home-search span {
+  flex: 1;
+}
+
+.home-body section {
+  margin-top: 24px;
+}
+
+.home-body h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 9px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+}
+
+.home-body h2 button {
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.home-body h2 button:hover {
+  text-decoration: underline;
+}
+
+.home-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.home-card {
+  position: relative;
+  border-radius: calc(14px * var(--round));
+  background: var(--field);
+  transition: background-color 0.12s;
+}
+
+.home-card:hover {
+  background: var(--field-strong);
+}
+
+.home-card .open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  height: 112px;
+  padding: 12px 14px 36px;
+  border-radius: inherit;
+  text-align: left;
+}
+
+.home-card .open:active:not(:disabled) {
+  scale: 0.98;
+}
+
+.home-card .t,
+.home-card .s {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-card .t {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.home-card .s {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 3px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.home-card.link .open {
+  height: 92px;
+  padding-left: 56px;
+}
+
+.home-card.link .link-icon {
+  position: absolute;
+  left: 13px;
+  top: 14px;
+}
+
+.home-card .foot {
+  position: absolute;
+  left: 14px;
+  right: 48px;
+  bottom: 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+
+.home-card.link .foot {
+  left: 56px;
+}
+
+.home-card .use {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+}
+
+.home-card .use:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.home-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home-cats .chip-btn small {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.home-empty {
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* ============================================================
+   A prompt in its own window
+   ============================================================ */
+
+.own body > main {
+  height: 100vh;
+}
+
+.own .detail-toolbar {
+  padding: 0 8px 0 18px;
+}
+
+.own .traffic {
+  margin-right: 14px;
+}
+
+.own .icon-btn.on {
+  color: var(--accent-text);
+}
+
+.own-category {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.own .detail-body {
+  padding: 4px 28px 24px;
+}
+
+.own .title-input {
+  margin-bottom: 10px;
+  font-size: 20px;
+}
+
+#own-bar {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--separator);
+}
+
+#own-bar .btn {
+  flex: none;
+  min-width: 104px;
+  height: 34px;
+  margin-left: auto;
+  border-radius: calc(17px * var(--round));
+}
+
+#blanks {
+  flex: 1;
+  min-width: 0;
+  max-height: 38vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+}
+
+#blanks label {
+  display: grid;
+  grid-template-columns: minmax(50px, 30%) 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+#blanks span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
 }
 
 /* changing themes */
@@ -2750,6 +3227,10 @@ html.theming {
   .detail-body {
     padding: 6px 26px 124px;
   }
+
+  .home-body {
+    padding: 8px 26px 120px;
+  }
 }
 
 @media (max-width: 900px) {
@@ -2782,5 +3263,12 @@ html.theming {
 
   .confetti {
     display: none;
+  }
+
+  .mirror .w-marked,
+  .home-card,
+  .home-search,
+  .tl {
+    outline: 1px solid CanvasText;
   }
 }

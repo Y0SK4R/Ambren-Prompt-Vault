@@ -123,5 +123,23 @@
     };
   }
 
-  return { PALETTES, SWATCHES, DEFAULT_CUSTOM, DEFAULT_SCHEDULE, colors, contrast, normalizeCustom, normalizeSchedule, DEFAULT_QUIET, normalizeQuiet, isQuiet, season, partOfDay, activePalette, isPalette };
+  /**
+   * The style sheet for the settings, with the light and the dark colors, so that switching between
+   * them is up to the browser. `previews` adds the colors for the theme cards in Settings.
+   */
+  function css(settings, date, previews) {
+    const { custom, glass, round } = settings;
+    const looks = [[':root', activePalette(settings, date)]];
+    if (previews) PALETTES.map((t) => t.id).concat('custom').forEach((id) => looks.push([`[data-palette="${id}"] .theme-art`, id]));
+    const rules = (dark) =>
+      looks
+        .map(([selector, id]) => {
+          const all = Object.entries(colors({ palette: id, custom, glass }, dark));
+          return `${selector} { ${all.map(([name, value]) => `--${name}: ${value}`).join('; ')} }`;
+        })
+        .join('\n');
+    return `:root { --round: ${round / 100} }\n${rules(false)}\n@media (prefers-color-scheme: dark) {\n${rules(true)}\n}`;
+  }
+
+  return { css, PALETTES, SWATCHES, DEFAULT_CUSTOM, DEFAULT_SCHEDULE, colors, contrast, normalizeCustom, normalizeSchedule, DEFAULT_QUIET, normalizeQuiet, isQuiet, season, partOfDay, activePalette, isPalette };
 })());

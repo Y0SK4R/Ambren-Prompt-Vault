@@ -51,6 +51,17 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// None is what Windows uses.
+    fn look(&self) -> Option<Theme> {
+        match self.theme.as_str() {
+            "light" => Some(Theme::Light),
+            "dark" => Some(Theme::Dark),
+            _ => None,
+        }
+    }
+}
+
 struct Vault {
     store: store::Store,
     fetcher: Option<fetch::Fetcher>,
@@ -77,7 +88,7 @@ fn is_portable() -> bool {
 /* ---------- lifecycle ---------- */
 
 fn toggle_window(app: &AppHandle) {
-    let Some(win) = app.get_webview_window("main") else { return };
+    let Some(win) = app.get_webview_window(window::MAIN) else { return };
     if window::in_front(&win) {
         let _ = win.hide();
     } else {
@@ -115,6 +126,9 @@ fn show_tray_hint_once(app: &AppHandle) {
 }
 
 fn on_window_event(win: &tauri::Window, event: &WindowEvent) {
+    if win.label() != window::MAIN {
+        return; // a prompt's own window simply closes
+    }
     let app = win.app_handle();
     match event {
         WindowEvent::Focused(on) => {
@@ -219,13 +233,10 @@ fn data_save(vault: State<Vault>, data: Value) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn settings_apply(app: AppHandle, win: WebviewWindow, vault: State<Vault>, settings: Settings) -> Value {
-    let theme = match settings.theme.as_str() {
-        "light" => Some(Theme::Light),
-        "dark" => Some(Theme::Dark),
-        _ => None,
-    };
-    let _ = win.set_theme(theme);
+fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Value {
+    for win in app.webview_windows().values() {
+        let _ = win.set_theme(settings.look());
+    }
 
     let shortcuts = app.global_shortcut();
     let _ = shortcuts.unregister_all();
@@ -395,6 +406,30 @@ fn win_start_drag(win: WebviewWindow) {
     let _ = win.start_dragging();
 }
 
+/// A page that's drawn asks for its own window to be seen.
+#[tauri::command]
+fn win_show(win: WebviewWindow) {
+    window::reveal(&win);
+}
+
+#[tauri::command]
+fn win_keep_on_top(win: WebviewWindow, on: bool) {
+    let _ = win.set_always_on_top(on);
+}
+
+/// Opens a prompt in its own window. Async, because Windows can't make a window while it waits for this command.
+#[tauri::command]
+async fn own_open(app: AppHandle, vault: State<'_, Vault>, id: String, title: String) -> Result<(), String> {
+    let theme = vault.settings.lock().unwrap().look();
+    window::open_own(&app, &id, &title, theme).map_err(|e| e.to_string())
+}
+
+/// Passes messages between the main page, which keeps the library, and the prompts in their own windows.
+#[tauri::command]
+fn own_post(app: AppHandle, message: Value) {
+    let _ = app.emit("own", message);
+}
+
 pub fn run() {
     tauri::Builder::default()
         // First, so that a second copy hands over to the running one before doing anything else.
@@ -474,7 +509,11 @@ pub fn run() {
             win_minimize,
             win_toggle_maximize,
             win_close,
-            win_start_drag
+            win_start_drag,
+            win_show,
+            win_keep_on_top,
+            own_open,
+            own_post
         ])
         .run(tauri::generate_context!())
         .expect("Prompt Vault couldn't start");

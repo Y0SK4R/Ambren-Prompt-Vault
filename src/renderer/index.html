@@ -28,11 +28,23 @@
       </section>
 
       <main id="detail"></main>
+
+      <section id="home" aria-label="Home" hidden>
+        <div class="titlebar drag">
+          <div class="traffic no-drag">
+            <button class="tl tl-close" data-win="close" title="Close" aria-label="Close"></button>
+            <button class="tl tl-min" data-win="minimize" title="Minimize" aria-label="Minimize"></button>
+            <button class="tl tl-max" data-win="maximize" title="Maximize" aria-label="Maximize"></button>
+          </div>
+        </div>
+        <div class="home-scroll scroll"><div class="home-body"></div></div>
+      </section>
     </div>
     <div id="dock-wrap">
       <div id="dock" role="toolbar" aria-label="Dock">
         <div class="pane" data-pane="places">
           <i class="dock-thumb"></i>
+          <button class="dock-btn" data-place="home" title="Home (Ctrl+H)" aria-label="Home"></button>
           <button class="dock-btn" data-place="all" title="Prompts (Ctrl+1)" aria-label="Prompts"></button>
           <button class="dock-btn" data-place="links" title="Links (Ctrl+2)" aria-label="Links"></button>
           <button class="dock-btn" data-place="favorites" title="Favorites (Ctrl+3)" aria-label="Favorites"></button>
@@ -66,6 +78,7 @@
 
     <script src="../shared/links.js"></script>
     <script src="../shared/theme.js"></script>
+    <script src="../shared/writing.js"></script>
     <script src="../shared/lib.js"></script>
     <script src="../shared/page.js"></script>
     <script src="../shared/speech.js"></script>
@@ -76,6 +89,7 @@
     <script src="sound.js"></script>
     <script src="voice.js"></script>
     <script src="seasons.js"></script>
+    <script src="editor.js"></script>
     <script src="intro.js"></script>
     <script src="app.js"></script>
   </body>
