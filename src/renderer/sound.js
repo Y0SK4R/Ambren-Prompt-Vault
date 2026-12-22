@@ -153,13 +153,39 @@
   const FEELS = {
     soft: { rings: [[310, 0.011, 0.6], [790, 0.006, 0.55], [1730, 0.003, 0.4]], noise: 0.5, air: 0.35, long: 0.0016 },
     crisp: { rings: [[640, 0.007, 0.4], [1870, 0.0045, 0.6], [3950, 0.002, 0.5]], noise: 0.75, air: 0.75, long: 0.0011 },
-    deep: { rings: [[155, 0.018, 0.8], [370, 0.011, 0.6], [980, 0.004, 0.35]], noise: 0.45, air: 0.2, long: 0.002 },
-    // The two halves of a mechanical key: the switch that trips, and the key that hits the bottom.
-    tick: { rings: [[2900, 0.0026, 0.5], [4300, 0.0019, 0.7], [6200, 0.0011, 0.45]], noise: 0.9, air: 0.95, long: 0.0008 },
-    clack: { rings: [[430, 0.009, 0.35], [1150, 0.006, 0.5], [1950, 0.0042, 0.6], [2750, 0.0026, 0.45]], noise: 0.8, air: 0.6, long: 0.0022 }
+    deep: { rings: [[155, 0.018, 0.8], [370, 0.011, 0.6], [980, 0.004, 0.35]], noise: 0.45, air: 0.2, long: 0.002 }
   };
 
-  // What you do, as clicks: [pitch, loudness, delay in seconds, feel if it's always the same].
+  /*
+   * Keys clatter rather than ring: every pitch at once, some more than others, each fading at its
+   * own speed. The numbers are measurements of real mechanical keyboards.
+   * bands: [from Hz, to Hz, share of the sound, seconds until it fades].
+   * rise: seconds until it's at its loudest. rest: how much keeps rattling, for `after` seconds.
+   */
+  const KEYS = {
+    tight: {
+      rise: 0.0003,
+      rest: 0.1,
+      after: 0.012,
+      bands: [
+        [80, 300, 1.4, 0.012], [300, 700, 1.5, 0.005], [700, 1000, 3.8, 0.0035], [1000, 1400, 5.9, 0.002],
+        [1400, 1900, 9.5, 0.0018], [1900, 2500, 31.4, 0.0016], [2500, 3300, 43.8, 0.0016], [3300, 4500, 2.1, 0.0014],
+        [4500, 9000, 0.5, 0.001]
+      ]
+    },
+    full: {
+      rise: 0.0035,
+      rest: 0.02,
+      after: 0.012,
+      bands: [
+        [80, 300, 1.4, 0.02], [300, 700, 1.2, 0.015], [700, 1000, 2, 0.012], [1000, 1400, 13.5, 0.0105],
+        [1400, 1900, 9.9, 0.0105], [1900, 2500, 14.3, 0.0105], [2500, 3300, 25.8, 0.0085], [3300, 4500, 9.1, 0.009],
+        [4500, 6500, 4.1, 0.0075], [6500, 9000, 18, 0.0045], [9000, 14000, 5.4, 0.0045]
+      ]
+    }
+  };
+
+  // What you do, as clicks: [pitch, loudness, delay in seconds].
   const CLICKS = {
     tap: [[1, 0.5]],
     release: [[1.28, 0.22]],
@@ -168,36 +194,72 @@
     trash: [[0.62, 0.6]],
     undo: [[1.2, 0.4], [0.88, 0.45, 0.075]],
     warn: [[0.7, 0.5], [0.7, 0.5, 0.1]],
-    key: [[1, 0.42, 0, 'tick'], [1, 0.6, 0.009, 'clack']],
-    space: [[0.85, 0.34, 0, 'tick'], [0.66, 0.75, 0.011, 'clack'], [1.1, 0.12, 0.024, 'clack']],
-    enter: [[0.9, 0.42, 0, 'tick'], [0.78, 0.75, 0.01, 'clack'], [1.2, 0.12, 0.022, 'clack']],
-    erase: [[1.05, 0.42, 0, 'tick'], [0.9, 0.62, 0.009, 'clack']],
-    lift: [[1.2, 0.2, 0, 'tick'], [1.35, 0.16, 0.005, 'clack']]
+    key: [[1, 0.8]],
+    space: [[0.84, 0.95]],
+    enter: [[0.88, 1], [1.05, 0.2, 0.024]],
+    erase: [[0.96, 0.85]],
+    lift: [[1.07, 0.32]]
   };
   const PARTY = [[659, 0.3, 0], [784, 0.3, 0.09], [1047, 0.5, 0.18]];
 
-  /** One click as sound samples, between -1 and 1. */
+  /** One key press: many short tones per band, too close together to hear as tones. */
+  function clatter({ rise, rest, after, bands }, rate) {
+    const out = new Float32Array(Math.round(rate * 0.09));
+    const many = 16;
+    const ring = Math.exp(-1 / (rate * after));
+    for (const [from, to, share, fade] of bands) {
+      // A band that fades quickly has to be louder to carry the same share.
+      const loud = Math.sqrt(share / many / fade) * (0.75 + Math.random() * 0.5);
+      const drop = Math.exp(-1 / (rate * fade));
+      for (let n = 0; n < many; n++) {
+        // Turns a point around a circle, which is much faster than Math.sin for every sample.
+        const step = (2 * Math.PI * (from + ((n + Math.random()) / many) * (to - from))) / rate;
+        const c = Math.cos(step);
+        const d = Math.sin(step);
+        const start = Math.random() * 2 * Math.PI;
+        let x = Math.cos(start);
+        let y = Math.sin(start);
+        let hit = loud * (1 - rest);
+        let rattle = loud * rest;
+        for (let i = 0; i < out.length; i++) {
+          out[i] += y * (hit + rattle);
+          const turned = x * c - y * d;
+          y = x * d + y * c;
+          x = turned;
+          hit *= drop;
+          rattle *= ring;
+        }
+      }
+    }
+    return out.map((v, i) => v * Math.min(1, i / rate / rise));
+  }
+
+  function normalized(sound) {
+    const top = sound.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    return sound.map((v) => v / top);
+  }
+
+  /** One click or key as sound samples, between -1 and 1. */
   function shape(feel, rate) {
+    if (KEYS[feel]) return normalized(clatter(KEYS[feel], rate));
     const { rings, noise, air, long } = FEELS[feel];
     const out = new Float32Array(Math.round(rate * 0.09));
     let low = 0;
-    let top = 0;
     for (let i = 0; i < out.length; i++) {
       const t = i / rate;
       low += (Math.random() * 2 - 1 - low) * air; // less air is a duller puff
       let v = low * noise * Math.exp(-t / long);
       for (const [hz, fade, loud] of rings) v += Math.sin(2 * Math.PI * hz * t) * loud * Math.exp(-t / fade);
       out[i] = v * Math.min(1, t / 0.0004); // no hard edge
-      top = Math.max(top, Math.abs(out[i]));
     }
-    return out.map((v) => v / top);
+    return normalized(out);
   }
 
   let clicks = null;
   let idle = null;
   const shapes = {};
 
-  /** kind: one of CLICKS or 'party'. feel: 'soft', 'crisp' or 'deep'. */
+  /** kind: one of CLICKS or 'party'. feel: one of FEELS, or of KEYS for typing. */
   async function click(kind, feel = 'soft') {
     try {
       clicks = clicks || new AudioContext({ latencyHint: 'interactive' });
@@ -219,21 +281,20 @@
         });
         return;
       }
-      const spread = CLICKS[kind][0][3] ? 0.14 : 0.08; // keys differ more from each other than clicks do
-      const vary = 1 + (Math.random() - 0.5) * spread;
-      CLICKS[kind].forEach(([pitch, loud, delay = 0, always]) => {
-        const name = always || feel;
-        // A few of each, because no two real clicks are the same.
-        shapes[name] = shapes[name] || Array.from({ length: 4 }, () => {
-          const buffer = clicks.createBuffer(1, Math.round(clicks.sampleRate * 0.09), clicks.sampleRate);
-          buffer.copyToChannel(shape(name, clicks.sampleRate), 0);
-          return buffer;
-        });
+      // A few of each, because no two real clicks are the same, and keys differ even more.
+      shapes[feel] = shapes[feel] || Array.from({ length: KEYS[feel] ? 8 : 4 }, () => {
+        const buffer = clicks.createBuffer(1, Math.round(clicks.sampleRate * 0.09), clicks.sampleRate);
+        buffer.copyToChannel(shape(feel, clicks.sampleRate), 0);
+        return buffer;
+      });
+      const pick = shapes[feel][Math.floor(Math.random() * shapes[feel].length)];
+      const vary = 0.95 + Math.random() * 0.1;
+      CLICKS[kind].forEach(([pitch, loud, delay = 0]) => {
         const source = clicks.createBufferSource();
         const gain = clicks.createGain();
-        source.buffer = shapes[name][Math.floor(Math.random() * 4)];
+        source.buffer = pick;
         source.playbackRate.value = pitch * vary;
-        gain.gain.value = loud * (0.88 + Math.random() * 0.12) * 0.55;
+        gain.gain.value = loud * (0.8 + Math.random() * 0.2) * 0.55;
         source.connect(gain).connect(clicks.destination);
         source.start(clicks.currentTime + delay);
       });

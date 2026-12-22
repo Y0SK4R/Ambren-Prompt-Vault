@@ -2247,6 +2247,8 @@
   function openSettings() {
     if (state.sheet) return;
     let body;
+    const feels = (key, label, all) => `<div class="settings-row"><div class="lbl">${label}</div>
+            <div class="segmented" role="radiogroup" aria-label="${label}">${all.map((f) => `<button data-feel-of="${key}" data-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>`;
     const toggle = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <button class="switch" data-set="${key}" role="switch" aria-label="${label}"></button></div>`;
     const colorRow = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
@@ -2298,8 +2300,8 @@
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
           ${toggle('clickSounds', 'Click sounds', 'A soft click for everything you click, copy, move and delete.')}
           ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
-          <div class="settings-row"><div class="lbl">Sound of the clicks</div>
-            <div class="segmented" role="radiogroup" aria-label="Sound of the clicks">${PV.CLICK_FEELS.map((f) => `<button data-set-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>
+          ${feels('clickFeel', 'Sound of the clicks', PV.CLICK_FEELS)}
+          ${feels('keyFeel', 'Sound of the keys', PV.KEY_FEELS)}
         </div></div>
         <div class="settings-group"><h3>Voice Typing</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Speech model<small id="voice-hint"></small></div><button class="btn" data-set="voice"></button></div>
@@ -2331,7 +2333,7 @@
         mark(b, palette === b.dataset.palette);
       });
       $$('[data-set-dock]', body).forEach((b) => mark(b, s.dock === b.dataset.setDock));
-      $$('[data-set-feel]', body).forEach((b) => mark(b, s.clickFeel === b.dataset.setFeel));
+      $$('[data-feel]', body).forEach((b) => mark(b, s[b.dataset.feelOf] === b.dataset.feel));
       $('[data-set=voiceLanguage]', body).innerHTML = esc(PV.VOICE_LANGUAGES[s.voiceLanguage]) + I.chevronDown;
       mark($('[data-set=schedule]', body), s.schedule.on);
       const plan = $('#schedule', body);
@@ -2439,13 +2441,15 @@
             sync();
             return;
           }
-          const feel = e.target.closest('[data-set-feel]');
+          const feel = e.target.closest('[data-feel]');
           if (feel) {
-            settings().clickFeel = feel.dataset.setFeel;
+            const { feelOf, feel: chosen } = feel.dataset;
+            settings()[feelOf] = chosen;
             scheduleSave();
             sync();
-            window.PVSound.click('tap', settings().clickFeel); // hear what you get
-            setTimeout(() => window.PVSound.click('release', settings().clickFeel), 90);
+            const keys = feelOf === 'keyFeel';
+            window.PVSound.click(keys ? 'key' : 'tap', chosen); // hear what you get
+            setTimeout(() => window.PVSound.click(keys ? 'lift' : 'release', chosen), 90);
             return;
           }
           const part = e.target.closest('[data-part]');
@@ -2558,7 +2562,7 @@
     if (!state.lib || !settings().typeSounds || e.ctrlKey || e.metaKey || !isEditable(e.target) || e.target.readOnly || voice.active) return;
     if (e.repeat) return; // a key that's held down only goes down once
     const kind = e.type === 'keyup' ? (e.key.length === 1 || /^(Enter|Backspace|Delete)$/.test(e.key) ? 'lift' : '') : { ' ': 'space', Enter: 'enter', Backspace: 'erase', Delete: 'erase' }[e.key] || (e.key.length === 1 ? 'key' : '');
-    if (kind) window.PVSound.click(kind, settings().clickFeel);
+    if (kind) window.PVSound.click(kind, settings().keyFeel);
   }
 
   let hudTimer = null;

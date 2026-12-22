@@ -16,6 +16,7 @@
   const THEMES = ['system', 'light', 'dark'];
   const SORTS = ['updated', 'created', 'title', 'used'];
   const CLICK_FEELS = ['soft', 'crisp', 'deep'];
+  const KEY_FEELS = ['tight', 'full'];
   const VOICE_LANGUAGES = {
     auto: 'Recognize it',
     en: 'English', nl: 'Dutch', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', pl: 'Polish',
@@ -38,6 +39,7 @@
     clickSounds: false,
     clickFeel: 'soft', // or 'crisp', 'deep'
     typeSounds: false,
+    keyFeel: 'tight', // or 'full'
     voiceLanguage: 'auto', // or one of VOICE_LANGUAGES
     dock: 'bottom', // or 'left', 'right'
     schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
@@ -321,6 +323,7 @@
       clickSounds: src.clickSounds === true,
       clickFeel: CLICK_FEELS.includes(src.clickFeel) ? src.clickFeel : DEFAULT_SETTINGS.clickFeel,
       typeSounds: src.typeSounds === true,
+      keyFeel: KEY_FEELS.includes(src.keyFeel) ? src.keyFeel : DEFAULT_SETTINGS.keyFeel,
       voiceLanguage: Object.hasOwn(VOICE_LANGUAGES, src.voiceLanguage) ? src.voiceLanguage : DEFAULT_SETTINGS.voiceLanguage,
       dock: DOCK_SIDES.includes(src.dock) ? src.dock : DEFAULT_SETTINGS.dock,
       schedule: Theme.normalizeSchedule(src.schedule),
@@ -775,6 +778,7 @@
     MILESTONES,
     DOCK_SIDES,
     CLICK_FEELS,
+    KEY_FEELS,
     VOICE_LANGUAGES,
     reachedMilestones,
     parseBlank,
