@@ -9,7 +9,10 @@ function Installed { @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Curren
 $old = "$env:RUNNER_TEMP\old-setup.exe"
 Invoke-WebRequest 'https://github.com/Y0SK4R/prompt-vault/releases/download/v1.2.0/Prompt-Vault-Setup-1.2.0.exe' -OutFile $old
 Start-Process $old '/S' -Wait
-$oldExe = "$env:LOCALAPPDATA\Programs\prompt-vault\Prompt Vault.exe"
+$id = '58f59138-6ca6-5267-99fd-b0148280d325' # the same as in installer.nsh
+$oldExe = (Get-ItemProperty "HKCU:\Software\$id").InstallLocation + '\Prompt Vault.exe'
+Check (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id") '1.2.0 is registered'
+Write-Host $oldExe
 Check (Test-Path $oldExe) '1.2.0 is installed'
 
 # Use it for a moment, with a library that is easy to recognize, and leave it running.

@@ -62,6 +62,7 @@ jobs:
         shell: bash
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1
+          MSYS_NO_PATHCONV=1 reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v '*' /t REG_SZ /d '--remote-debugging-port=9333' /f
           node test/e2e/app.js "$(ls dist/*-Portable.exe)" screenshots
       - name: Upgrade from 1.2.0
         if: success() || failure()

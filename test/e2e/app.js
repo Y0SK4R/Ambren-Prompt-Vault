@@ -1,4 +1,5 @@
-// Drives the real, built app on Windows through WebView2's debugging port.
+// Drives the real, built app on Windows through WebView2's debugging port, which the workflow
+// turns on with a WebView2 policy (the environment variable for it is ignored for administrators).
 // Usage: node test/e2e/app.js <path to the .exe> <folder for screenshots>
 // Needs playwright-core (CI installs it). Uses a throwaway data folder.
 'use strict';
@@ -15,7 +16,7 @@ const shots = path.resolve(process.argv[3] || 'screenshots');
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-e2e-'));
 const library = () => JSON.parse(fs.readFileSync(path.join(data, 'library.json'), 'utf8'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let port = 9333;
+const PORT = 9333;
 fs.mkdirSync(shots, { recursive: true });
 
 async function until(what, check, ms = 15000) {
@@ -56,15 +57,14 @@ function report(run) {
 
 let current = null;
 async function start(...args) {
-  const p = ++port;
   const app = spawn(exe, args, {
     stdio: 'inherit',
-    env: { ...process.env, PV_DATA_DIR: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${p}` }
+    env: { ...process.env, PV_DATA_DIR: data }
   });
   current = app;
   app.ended = new Promise((r) => app.on('exit', r));
   app.on('exit', () => (app.dead = true));
-  const browser = await until('the debugging port', () => chromium.connectOverCDP(`http://127.0.0.1:${p}`), 40000);
+  const browser = await until('the debugging port', () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`), 40000);
   const page = await until('the page', () => browser.contexts()[0].pages().find((x) => x.url().includes('index.html')));
   page.on('pageerror', (e) => {
     console.error('Page error:', e);
