@@ -90,7 +90,7 @@ fn is_portable() -> bool {
 fn toggle_window(app: &AppHandle) {
     let Some(win) = app.get_webview_window(window::MAIN) else { return };
     if window::in_front(&win) {
-        let _ = win.hide();
+        window::hide(app);
     } else {
         window::show(app);
         let _ = app.emit("focus-search", ());
@@ -140,7 +140,7 @@ fn on_window_event(win: &tauri::Window, event: &WindowEvent) {
             let vault = app.state::<Vault>();
             if vault.settings.lock().unwrap().close_to_tray {
                 window::save(app, &vault.window_file());
-                let _ = win.hide();
+                window::hide(app);
                 show_tray_hint_once(app);
             } else {
                 quit(app);

@@ -527,13 +527,11 @@ html.inactive .traffic:not(:hover) .tl {
 }
 
 .row {
-  position: relative;
+  position: absolute;
+  left: 10px;
+  right: 10px;
   padding: 10px 12px 11px;
   border-radius: calc(11px * var(--round));
-}
-
-.row + .row {
-  margin-top: 2px;
 }
 
 .row:hover:not(.selected) {
@@ -1344,6 +1342,43 @@ kbd {
   font-size: 12px;
 }
 
+/* the parts of the home screen */
+.home-row {
+  position: relative;
+  gap: 6px;
+  padding-left: 6px;
+  background: var(--home-row, transparent);
+}
+
+.home-row .lbl {
+  flex: 1;
+}
+
+.home-row.off .lbl {
+  color: var(--text-3);
+}
+
+.home-row .grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.home-row.moving {
+  z-index: 1;
+  --home-row: var(--elevated);
+  border-color: transparent;
+  border-radius: calc(9px * var(--round));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+
+.home-row.moving .grip {
+  cursor: grabbing;
+}
+
+.your-name {
+  width: 190px;
+}
+
 /* settings */
 .settings-group {
   margin-top: 18px;
@@ -1868,8 +1903,9 @@ input[type='range']:active::-webkit-slider-thumb {
 
 #dock {
   position: relative;
-  height: 60px;
-  border-radius: calc(30px * var(--round));
+  height: 64px;
+  transform-origin: 50% 100%;
+  border-radius: calc(32px * var(--round));
   overflow: hidden;
   background: var(--glass);
   backdrop-filter: blur(24px) saturate(1.9);
@@ -1882,8 +1918,8 @@ input[type='range']:active::-webkit-slider-thumb {
   left: 50%;
   bottom: 0;
   width: max-content;
-  max-width: calc(100vw - 36px);
-  min-height: 60px;
+  max-width: calc((100vw - 36px) / var(--dock-size, 1));
+  min-height: 64px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1893,6 +1929,7 @@ input[type='range']:active::-webkit-slider-thumb {
 }
 
 [data-pane='places'] {
+  max-width: none; /* it gets smaller instead */
   touch-action: none;
 }
 
@@ -1900,10 +1937,10 @@ input[type='range']:active::-webkit-slider-thumb {
 .drop {
   position: relative;
   flex: none;
-  min-width: 60px;
-  height: 46px;
-  padding: 0 9px;
-  border-radius: calc(23px * var(--round));
+  min-width: 62px;
+  height: 50px;
+  padding: 0 12px;
+  border-radius: calc(25px * var(--round));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1915,7 +1952,7 @@ input[type='range']:active::-webkit-slider-thumb {
 }
 
 .dock-btn.round {
-  min-width: 46px;
+  min-width: 50px;
 }
 
 .dock-btn .icon,
@@ -1926,6 +1963,22 @@ input[type='range']:active::-webkit-slider-thumb {
 
 [data-pane='places'] .dock-btn .icon {
   transform-origin: 50% 100%;
+}
+
+/* without names under the icons */
+.no-labels [data-pane='places'] .dock-btn:not(.busy) {
+  min-width: 50px;
+  padding: 0;
+}
+
+.no-labels [data-pane='places'] .dock-btn:not(.busy) > span {
+  display: none;
+}
+
+.no-labels [data-pane='places'] .dock-btn:not(.busy) .icon {
+  width: 23px;
+  height: 23px;
+  transform-origin: 50% 50%;
 }
 
 /* writing down a sound file */
@@ -1947,18 +2000,18 @@ input[type='range']:active::-webkit-slider-thumb {
   position: absolute;
   left: 0;
   bottom: 7px;
-  height: 46px;
-  border-radius: calc(23px * var(--round));
+  height: 50px;
+  border-radius: calc(25px * var(--round));
   background: var(--glass-press);
   pointer-events: none;
 }
 
 .dock-main {
   flex: none;
-  height: 46px;
-  min-width: 92px;
-  padding: 0 18px;
-  border-radius: calc(23px * var(--round));
+  height: 50px;
+  min-width: 96px;
+  padding: 0 20px;
+  border-radius: calc(25px * var(--round));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1994,12 +2047,12 @@ input[type='range']:active::-webkit-slider-thumb {
 .dock-field {
   flex: 1;
   min-width: 0;
-  min-height: 46px;
+  min-height: 50px;
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 0 16px;
-  border-radius: calc(23px * var(--round));
+  padding: 0 18px;
+  border-radius: calc(25px * var(--round));
   background: var(--field);
   font-size: 14px;
   cursor: text;
@@ -2197,12 +2250,12 @@ input[type='range']:active::-webkit-slider-thumb {
 
 /* On the left or right the dock stands upright, in a strip of its own. */
 [data-dock='left'] #app {
-  padding-left: 96px;
+  padding-left: calc(36px + 78px * var(--dock-size, 1));
   background: var(--list);
 }
 
 [data-dock='right'] #app {
-  padding-right: 96px;
+  padding-right: calc(36px + 78px * var(--dock-size, 1));
 }
 
 [data-dock='left'] .traffic {
@@ -2229,6 +2282,14 @@ input[type='range']:active::-webkit-slider-thumb {
   --pane-x: 0px;
 }
 
+[data-dock='left'] #dock {
+  transform-origin: 0 100%;
+}
+
+[data-dock='right'] #dock {
+  transform-origin: 100% 100%;
+}
+
 [data-dock='right'] .pane {
   left: auto;
   right: 0;
@@ -2238,7 +2299,11 @@ input[type='range']:active::-webkit-slider-thumb {
 :is([data-dock='left'], [data-dock='right']) :is([data-pane='places'], [data-pane='drop']) {
   flex-direction: column;
   align-items: stretch;
-  max-height: calc(100vh - 100px);
+  max-height: calc((100vh - 100px) / var(--dock-size, 1));
+}
+
+:is([data-dock='left'], [data-dock='right']) [data-pane='places'] {
+  max-height: none;
 }
 
 :is([data-dock='left'], [data-dock='right']) .pane .dock-sep {
@@ -2269,10 +2334,18 @@ input[type='range']:active::-webkit-slider-thumb {
   font-size: 10.5px;
 }
 
-/* The column is just a bit too long for the lowest windows. */
-@media (max-height: 580px) {
+/* The column is too long for the lowest windows: smaller buttons, and names only when you point at them. */
+@media (max-height: 640px) {
   :is([data-dock='left'], [data-dock='right']) [data-pane='places'] > :not(.dock-sep, .dock-thumb) {
     height: 40px;
+  }
+
+  :is([data-dock='left'], [data-dock='right']) [data-pane='places'] > button:not(.busy) > span {
+    display: none;
+  }
+
+  :is([data-dock='left'], [data-dock='right']) [data-pane='places'] .dock-btn .icon {
+    transform-origin: 50% 50%;
   }
 }
 
@@ -2724,7 +2797,20 @@ textarea.text-field {
   padding: 10px 40px 120px;
 }
 
+.home-body header {
+  position: relative;
+  padding-right: 44px;
+}
+
+.home-body header .icon-btn {
+  position: absolute;
+  right: 0;
+  top: 5px;
+}
+
 .home-body header h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin: 0;
   font-size: 32px;
   font-weight: 700;
@@ -2733,7 +2819,7 @@ textarea.text-field {
 }
 
 .home-body header p {
-  margin: 4px 0 18px;
+  margin: 4px 0 0;
   color: var(--text-2);
 }
 
@@ -2763,7 +2849,19 @@ textarea.text-field {
   flex: 1;
 }
 
-.home-body section {
+.home-body > section {
+  margin-top: 24px;
+}
+
+.home-body > section:first-child {
+  margin-top: 0;
+}
+
+.home-body > :is([data-part='calendar'], [data-part='search']) {
+  margin-top: 16px;
+}
+
+.home-body .home-cards + h2 {
   margin-top: 24px;
 }
 
@@ -2894,6 +2992,303 @@ textarea.text-field {
 .home-empty {
   color: var(--text-2);
   text-align: center;
+}
+
+/* one thing across the whole width */
+.home-wide {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 16px;
+  border-radius: calc(14px * var(--round));
+  background: var(--field);
+  text-align: left;
+}
+
+.home-wide:hover {
+  background: var(--field-strong);
+}
+
+button.home-wide:active:not(:disabled) {
+  scale: 0.99;
+}
+
+.home-wide .icon {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--accent-text);
+}
+
+.home-wide .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-wide strong,
+.home-wide .end {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.home-wide small {
+  flex: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* The end of a line matters here, so it's the start that's cut off. */
+.home-wide .end {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.home-wide .end bdi {
+  overflow: hidden;
+  direction: rtl;
+  unicode-bidi: plaintext;
+  text-overflow: ellipsis;
+}
+
+.home-wide .end i {
+  flex: none;
+  width: 2px;
+  height: 14px;
+  margin-left: 1px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: caret 1.1s steps(1) infinite;
+}
+
+@keyframes caret {
+  55% {
+    opacity: 0;
+  }
+}
+
+.home-wide.daily {
+  padding: 0 14px 0 0;
+}
+
+.home-wide.daily .open {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 66px;
+  padding: 0 0 0 16px;
+}
+
+.home-wide.daily .s {
+  -webkit-line-clamp: 1;
+}
+
+.home-wide.daily .btn .icon {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+}
+
+/* ---------- the calendar ---------- */
+
+.calendar {
+  padding: 14px 16px 15px;
+  border-radius: calc(16px * var(--round));
+  background: var(--field);
+}
+
+.cal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.home-body .cal-head h2 {
+  display: block;
+  margin: 0;
+  font-size: 15px;
+}
+
+.cal-head p {
+  margin: 1px 0 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.cal-more {
+  flex: none;
+  height: 28px;
+  margin: -3px -6px 0 0;
+  padding: 0 12px;
+  border-radius: calc(14px * var(--round));
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cal-more:hover {
+  background: var(--hover);
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.day {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 3px 0;
+  border-radius: calc(10px * var(--round));
+}
+
+.day small {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.day i {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: calc(18px * var(--round));
+  font-style: normal;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  transition: scale 0.16s ease-out;
+}
+
+.week .day i {
+  background: var(--field-strong);
+}
+
+.day:hover:not(:disabled) i {
+  scale: 1.1;
+}
+
+.day:disabled {
+  opacity: 0.35;
+}
+
+.day:is([data-level='1'], [data-level='2'], [data-level='3']) i {
+  color: var(--text);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--accent) 20%, var(--window));
+}
+
+.day[data-level='2'] i {
+  background: color-mix(in srgb, var(--accent) 42%, var(--window));
+}
+
+.day[data-level='3'] i {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.day[aria-current] i {
+  box-shadow: 0 0 0 2px var(--window), 0 0 0 3.5px var(--accent);
+}
+
+.day[aria-pressed='true'] i {
+  scale: 1.1;
+  box-shadow: 0 0 0 2px var(--window), 0 0 0 4px var(--text);
+}
+
+.cal-week > div {
+  /* room for the rings, which would be cut off */
+  margin: -5px;
+  padding: 0 5px;
+}
+
+.cal-week.open > div {
+  padding: 5px;
+}
+
+.cal-months {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 18px 26px;
+  max-height: min(46vh, 330px);
+  mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 6px), transparent);
+  padding: 4px 6px 6px 2px;
+  overflow-y: auto;
+}
+
+.month h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 6px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.month h3 small {
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.month .grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 1px;
+}
+
+.month .grid b {
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.month .day i {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.day-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-top: 12px;
+  font-size: 13px;
+}
+
+.day-info > span {
+  color: var(--text-2);
+}
+
+.day-info > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
 }
 
 /* ============================================================
@@ -3197,6 +3592,13 @@ html.theming {
   }
 }
 
+/* ---------- on battery ---------- */
+
+.saver #dock {
+  background: var(--elevated);
+  backdrop-filter: none;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   #dock {
     background: var(--elevated);
@@ -3235,8 +3637,8 @@ html.theming {
 
 @media (max-width: 900px) {
   .dock-btn {
-    min-width: 50px;
-    padding: 0 6px;
+    min-width: 56px;
+    padding: 0 10px;
   }
 
   .dock-field input,
@@ -3268,6 +3670,8 @@ html.theming {
   .mirror .w-marked,
   .home-card,
   .home-search,
+  .home-wide,
+  .day:not([data-level='0']) i,
   .tl {
     outline: 1px solid CanvasText;
   }

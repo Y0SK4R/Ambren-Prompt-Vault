@@ -7,7 +7,7 @@
   const I = window.ICONS;
   const Intro = window.PVIntro;
   const Theme = window.PVTheme;
-  const { spring, calm } = window.PVMotion;
+  const { spring, calm, nudge } = window.PVMotion;
   const api = window.PVApi || createBrowserMock();
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -27,7 +27,7 @@
     overlay: $('#overlay-root')
   };
 
-  const dock = window.PVDock.create({ wrap: $('#dock-wrap'), layer: els.overlay, onPlace: (view) => goTo(view) });
+  const dock = window.PVDock.create({ wrap: $('#dock-wrap'), layer: els.overlay, onPlace: (view) => goTo(view), busy: () => !!(state.menu || state.sheet) });
 
   const state = {
     lib: null,
@@ -58,6 +58,7 @@
     { value: '', label: 'Off' }
   ];
 
+  const Days = window.PVDays;
   const SORT_LABELS = { updated: 'Date Edited', created: 'Date Created', title: 'Title', used: 'Most Used', rating: 'Rating' };
 
   /* ============================================================
@@ -226,9 +227,14 @@
 
   /** Scrolls the selected row into view, clear of the dock. */
   function showSelected() {
-    if (!rows.has(state.selectedId)) renderList(true);
-    const row = rows.get(state.selectedId);
-    if (row && row.el.isConnected) row.el.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+    const at = shown.findIndex((p) => p.id === state.selectedId);
+    if (at < 0) return;
+    const { scrollTop, clientHeight } = els.list;
+    const top = tops[at] - 10;
+    const bottom = tops[at] + rowHeight(shown[at]) + 104 - clientHeight;
+    const to = top < scrollTop ? top : bottom > scrollTop ? Math.min(top, bottom) : scrollTop;
+    // A long way goes at once.
+    if (to !== scrollTop) els.list.scrollTo({ top: to, behavior: calm.matches || Math.abs(to - scrollTop) > 4 * clientHeight ? 'auto' : 'smooth' });
   }
 
   function setView(view) {
@@ -408,33 +414,46 @@
   }
 
   function moveHighlight(jump) {
-    let at = null;
     rows.forEach((r, id) => {
-      const on = id === state.selectedId && r.el.isConnected;
-      if (on) at = r.el;
+      const on = id === state.selectedId;
       r.el.classList.toggle('selected', on);
       r.el.setAttribute('aria-selected', String(on));
     });
-    if (at) {
+    const at = shown.findIndex((p) => p.id === state.selectedId);
+    if (at >= 0) {
       const o = { response: 0.28, jump: jump || lightO.x < 0.05 };
-      lightY.to(at.offsetTop, o);
-      lightH.to(at.offsetHeight, o);
+      lightY.to(tops[at], o);
+      lightH.to(rowHeight(shown[at]), o);
     }
-    lightO.to(at ? 1 : 0, { response: 0.2, jump });
+    lightO.to(at >= 0 ? 1 : 0, { response: 0.2, jump });
   }
 
+  // Only the rows near what you see exist, so a list of thousands is as quick as a short one.
+  // Rows of the same kind are equally high, so where each belongs can be worked out without drawing it.
+  const AROUND = 700; // pixels above and below
+  const GAP = 2;
+  const heights = {}; // kind of row -> its height
+  let shown = []; // what's in the list
+  let tops = []; // where each row starts
   let firstList = true;
-  const PAGE = 100;
-  let drawn = PAGE; // long lists are drawn as you scroll, so that typing stays instant
-  let drawnFor = '';
 
-  function renderList(more) {
+  function rowHeight(p) {
+    const link = PV.isLink(p);
+    const more = p.tags.length || (link ? p.rating || state.view !== `link:${p.linkType}` : p.categoryId && state.view !== `cat:${p.categoryId}`);
+    const kind = `${link}${!!more}`;
+    if (heights[kind]) return heights[kind];
+    const el = document.createElement('div');
+    el.className = link ? 'row link-row' : 'row';
+    el.innerHTML = rowHtml(p);
+    els.list.append(el);
+    const h = el.offsetHeight;
+    el.remove();
+    if (h) heights[kind] = h; // 0 while the list itself isn't on the screen
+    return h || 64;
+  }
+
+  function renderList() {
     const all = visible();
-    const key = `${state.view}|${state.query.trim()}`;
-    if (key !== drawnFor) drawn = PAGE;
-    drawnFor = key;
-    drawn = Math.max(drawn, all.findIndex((p) => p.id === state.selectedId) + PAGE / 2);
-    const list = all.slice(0, drawn);
     const fixedOrder = ['recent', 'trash', 'archive'].includes(state.view);
     els.sortBtn.disabled = fixedOrder;
     els.sortBtn.title = fixedOrder ? 'Sort' : `Sort: ${SORT_LABELS[settings().sort]}`;
@@ -447,53 +466,74 @@
       : all.length || query ? esc(query ? plural(all.length, 'result') : countLabel(all)) : '';
     els.searchCount.textContent = query ? `${all.length.toLocaleString()} found` : '';
 
-    const before = new Map();
-    rows.forEach((r, id) => {
-      if (r.el.isConnected) before.set(id, r.el.offsetTop + r.y.x);
+    const was = new Map(shown.map((p, i) => [p.id, tops[i]]));
+    rows.forEach((r, id) => was.has(id) && was.set(id, was.get(id) + r.y.x));
+    shown = all;
+    let y = 8;
+    tops = all.map((p) => {
+      const top = y;
+      y += rowHeight(p) + GAP;
+      return top;
     });
-    const ids = new Set(list.map((p) => p.id));
+    $('#list-size').style.height = `${y - 8}px`;
+    const empty = $('.list-empty', els.list);
+    if (empty) empty.remove();
+    if (!all.length) els.list.insertAdjacentHTML('beforeend', emptyListHtml());
+
+    drawRows(was);
+    moveHighlight(firstList);
+    firstList = false;
+  }
+
+  /** Draws the rows around what you see. `was` has the earlier places of all rows, to glide from. */
+  function drawRows(was) {
+    const { scrollTop, clientHeight } = els.list;
+    const seen = (y) => y > scrollTop - 100 && y < scrollTop + (clientHeight || 700) + 100;
+    let from = 0;
+    while (from < shown.length - 1 && tops[from + 1] < scrollTop - AROUND) from++;
+    let to = from;
+    while (to < shown.length && tops[to] < scrollTop + (clientHeight || 700) + AROUND) to++;
+    const near = shown.slice(from, to);
+    const ids = new Set(near.map((p) => p.id));
     rows.forEach((r, id) => {
       if (ids.has(id)) return;
+      r.y.set(0);
       r.el.remove();
       rows.delete(id);
     });
-    const empty = $('.list-empty', els.list);
-    if (empty) empty.remove();
-
     let prev = els.highlight;
-    list.forEach((p) => {
-      const { el } = rowFor(p);
-      if (prev.nextSibling !== el) prev.after(el);
-      prev = el;
-    });
-    if (!list.length) els.list.insertAdjacentHTML('beforeend', emptyListHtml());
-
-    // Only rows you can see are worth moving.
-    const top = els.list.scrollTop - 100;
-    const bottom = top + els.list.clientHeight + 200;
-    const seen = (y) => y > top && y < bottom;
     let fresh = 0;
-    const moves = list.map((p) => {
-      const r = rows.get(p.id);
-      return { r, now: r.el.offsetTop, was: before.get(p.id) };
-    });
-    moves.forEach(({ r, now, was }) => {
-      if (was != null) {
-        if (Math.abs(was - now) < 0.5 && !r.y.moving) return;
-        if (!seen(was) && !seen(now)) r.y.set(0);
+    near.forEach((p, i) => {
+      const known = rows.has(p.id);
+      const r = rowFor(p);
+      const now = tops[from + i];
+      if (prev.nextSibling !== r.el) prev.after(r.el);
+      prev = r.el;
+      r.el.style.top = `${now}px`;
+      r.el.setAttribute('aria-posinset', from + i + 1);
+      r.el.setAttribute('aria-setsize', shown.length);
+      if (!known) {
+        const on = p.id === state.selectedId;
+        r.el.classList.toggle('selected', on);
+        r.el.setAttribute('aria-selected', String(on));
+      }
+      if (!was || firstList) return;
+      const before = was.get(p.id);
+      if (before != null) {
+        if (Math.abs(before - now) < 0.5 && !r.y.moving) return;
+        if (!seen(before) && !seen(now)) r.y.set(0);
         else {
-          r.y.set(was - now);
+          // From far away it only comes from just outside.
+          r.y.set(Math.max(-clientHeight, Math.min(clientHeight, before - now)));
           r.y.to(0, { response: 0.36 });
         }
-      } else if (!firstList && more !== true && seen(now)) {
+      } else if (seen(now)) {
         r.o.set(0);
         r.y.set(10 + Math.min(fresh++, 6) * 5);
         r.o.to(1, { response: 0.3 });
         r.y.to(0, { response: 0.34 });
       }
     });
-    moveHighlight(firstList);
-    firstList = false;
   }
 
   function longDate(ts) {
@@ -608,6 +648,7 @@
       p.title = title.value;
       state.edited = p.id;
       dock.typing();
+      logWriting(p);
       touch(p);
       renderList();
       renderSuggestion(p);
@@ -633,6 +674,8 @@
         const now = item();
         state.edited = id;
         touch(now);
+        logWriting(now);
+        markSpot(now, field.value, field.selectionStart);
         if (typed) dock.typing();
         renderList();
         renderText(now);
@@ -698,6 +741,7 @@
     title.addEventListener('input', () => {
       p.title = title.value;
       dock.typing();
+      logWriting(p);
       touch(p);
       renderList();
     });
@@ -905,7 +949,79 @@
       <button class="icon-btn use" data-action="home-use" data-id="${esc(p.id)}" title="${link ? 'Open in your browser' : 'Copy'}" aria-label="${link ? 'Open' : 'Copy'} ${esc(PV.displayTitle(p))}">${link ? I.openOut : I.copy}</button></div>`;
   }
 
-  let homeDrawn = '';
+  const homeParts = new Map(); // id -> { el, html }
+
+  const calendar = (() => {
+    const el = document.createElement('section');
+    const made = { el, view: null };
+    homeParts.set('calendar', made);
+    return {
+      draw() {
+        // It can only be made once it's on the page.
+        if (!made.view) {
+          made.view = window.PVCalendar.create(el, {
+            days: () => state.lib.days,
+            onItem: (id) => openItem(findPrompt(id)),
+            itemsOn: (day) =>
+              state.lib.prompts
+                .filter((p) => !p.deletedAt && !PV.isEmptyPrompt(p) && [p.createdAt, p.updatedAt, p.lastUsedAt].some((t) => t && Days.key(t) === day))
+                .sort((a, b) => b.updatedAt - a.updatedAt)
+                .map((p) => ({ id: p.id, name: PV.displayTitle(p), color: (PV.isLink(p) ? PV.linkType(p.linkType) : findCategory(p.categoryId) || { color: 'gray' }).color }))
+          });
+        }
+        made.view.draw();
+      },
+      close: () => made.view && made.view.close()
+    };
+  })();
+
+  /** Remembers that something was done today: 'copied', 'written', 'saved' or 'tidied'. */
+  function log(kind, many) {
+    Days.add(state.lib.days, kind, Date.now(), many);
+  }
+
+  const wroteIn = new Set(); // a prompt counts once a day, not once a letter
+  function logWriting(p) {
+    const key = Days.key(Date.now()) + p.id;
+    if (wroteIn.has(key)) return;
+    wroteIn.add(key);
+    log('written');
+  }
+
+  /** Remembers the exact spot, to go on from the home screen. `field` may have folded sections. */
+  function markSpot(p, value, at) {
+    settings().lastWrite = { id: p.id, at, words: value.slice(Math.max(0, at - 160), at).replace(window.PVWriting.FOLD, ''), when: Date.now() };
+  }
+
+  const cards = (list) => `<div class="home-cards">${list.map(cardHtml).join('')}</div>`;
+
+  /** The HTML of one part of the home screen; '' when there's nothing to show in it. */
+  const HOME = {
+    search: () => `<button class="home-search" data-action="search">${I.search}<span>Search prompts and links</span><kbd>Ctrl</kbd><kbd>F</kbd></button>`,
+    recent: (h) => homePart('Use Again', h.recent, 'recent') + homePart(h.recent.length ? 'More Prompts' : 'Your Prompts', h.fresh, 'all'),
+    favorites: (h) => homePart('Favorites', h.favorites, 'favorites'),
+    links: (h) => homePart(h.links.some((p) => p.rating) ? 'Best Links' : 'Links', h.links, 'links'),
+    writing() {
+      const w = settings().lastWrite;
+      const p = w && findPrompt(w.id);
+      if (!p || p.deletedAt || p.archivedAt || !p.content.trim()) return '';
+      const words = w.words.split('\n').pop().trim() || w.words.trim();
+      return `<h2>Continue Writing</h2><button class="home-wide" data-action="home-continue">${I.compose}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="end"><bdi>${esc(words)}</bdi><i></i></span></span><small>${esc(PV.formatDate(w.when || p.updatedAt))}</small></button>`;
+    },
+    daily() {
+      const p = PV.dailyPrompt(state.lib, Date.now());
+      if (!p) return '';
+      return `<h2>Prompt of the Day</h2><div class="home-wide daily home-card" data-id="${esc(p.id)}"><button class="open" data-action="home-open" data-id="${esc(p.id)}">${I.sparkle}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="s">${esc(PV.snippet(p) || 'No additional text')}</span></span></button><button class="btn btn-primary btn-pill" data-action="home-use" data-id="${esc(p.id)}">${I.copy}Copy</button></div>`;
+    },
+    categories(h, counts) {
+      const cats = state.lib.categories
+        .map((c) => `<button class="chip-btn" data-action="home-view" data-view="cat:${esc(c.id)}"><span class="dot c-${c.color}"></span>${esc(c.name)}<small>${counts.cat[c.id]}</small></button>`)
+        .join('');
+      return cats ? `<h2>Categories</h2><div class="home-cats">${cats}</div>` : '';
+    }
+  };
+  const homePart = (title, list, view) => (list.length ? `<h2>${title}<button data-action="home-view" data-view="${view}">Show All</button></h2>${cards(list)}` : '');
+
   function renderHome() {
     const on = state.view === 'home';
     const fresh = on && els.home.hidden;
@@ -913,28 +1029,43 @@
     els.home.hidden = !on;
     if (!on) return;
     const now = new Date();
-    const h = PV.homeSections(state.lib);
+    const parts = settings().home;
+    const h = PV.homeSections(state.lib, parts);
     const counts = PV.countViews(state.lib);
-    const part = (title, list, view) =>
-      list.length
-        ? `<section><h2>${title}${view ? `<button data-action="home-view" data-view="${view}">Show All</button>` : ''}</h2><div class="home-cards">${list.map(cardHtml).join('')}</div></section>`
-        : '';
-    const cats = state.lib.categories
-      .map((c) => `<button class="chip-btn" data-action="home-view" data-view="cat:${esc(c.id)}"><span class="dot c-${c.color}"></span>${esc(c.name)}<small>${counts.cat[c.id]}</small></button>`)
-      .join('');
-    const html = `<header><h1>${greeting(now)}</h1><p>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))} · ${plural(h.prompts, 'prompt')} · ${plural(h.saved, 'link')}</p></header>
-      <button class="home-search" data-action="search">${I.search}<span>Search prompts and links</span><kbd>Ctrl</kbd><kbd>F</kbd></button>
-      ${part('Use Again', h.recent, 'recent')}
-      ${part('Favorites', h.favorites, 'favorites')}
-      ${part(h.recent.length ? 'More Prompts' : 'Your Prompts', h.fresh, 'all')}
-      ${part(h.links.some((p) => p.rating) ? 'Best Links' : 'Links', h.links, 'links')}
-      ${cats ? `<section><h2>Categories</h2><div class="home-cats">${cats}</div></section>` : ''}
-      ${h.prompts + h.saved ? '' : '<section class="home-empty"><p>Nothing here yet. Write your first prompt, or paste a web address.</p></section>'}`;
+    const name = settings().name.trim();
+    const all = [
+      { id: 'top', html: `<header><h1>${greeting(now)}${name ? `, ${esc(name)}` : ''}</h1><p>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))} · ${plural(h.prompts, 'prompt')} · ${plural(h.saved, 'link')}</p><button class="icon-btn" data-action="home-arrange" title="Arrange home" aria-label="Arrange home">${I.sliders}</button></header>` },
+      ...parts.filter((x) => !x.off).map(({ id }) => ({ id, html: id === 'calendar' ? null : HOME[id](h, counts) })),
+      { id: 'empty', html: h.prompts + h.saved ? '' : '<section class="home-empty"><p>Nothing here yet. Write your first prompt, or paste a web address.</p></section>' }
+    ];
     const body = $('.home-body', els.home);
-    if (html !== homeDrawn) body.innerHTML = homeDrawn = html;
+    const shown = all.filter((x) => x.html !== '').map((x) => {
+      if (!homeParts.has(x.id)) homeParts.set(x.id, { el: document.createElement('section') });
+      const part = homeParts.get(x.id);
+      part.el.dataset.part = x.id;
+      if (x.html !== null && x.html !== part.html) part.el.innerHTML = part.html = x.html; // only what changed is drawn again
+      return part.el;
+    });
+    if (shown.length !== body.children.length || shown.some((el, i) => body.children[i] !== el)) body.replaceChildren(...shown);
+    if (homeParts.get('calendar').el.isConnected) calendar.draw();
     if (!fresh) return;
+    calendar.close();
     $('.home-scroll', els.home).scrollTop = 0;
     if (!calm.matches && document.documentElement.dataset.ready) body.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  }
+
+  /** Opens what you were writing, with the cursor where you stopped. */
+  function continueWriting() {
+    const w = settings().lastWrite;
+    openItem(w && findPrompt(w.id));
+    if (!state.editor || !w) return;
+    const { field } = state.editor;
+    const at = Math.min(w.at, field.value.length);
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(at, at);
+    const y = state.editor.heightAt(at);
+    const scroller = $('.detail-scroll');
+    scroller.scrollTop += y - scroller.getBoundingClientRect().top - scroller.clientHeight * 0.4;
   }
 
   /** Goes from the home screen to an item in its list. */
@@ -1000,6 +1131,7 @@
     const view = state.view;
     const id = state.selectedId;
     fn();
+    log('tidied');
     const after = p.updatedAt;
     remember(text, () => {
       const now = findPrompt(p.id); // an import may have replaced it
@@ -1220,6 +1352,7 @@
     if (PV.isEmptyPrompt(copy)) return;
     const i = state.lib.prompts.indexOf(p);
     state.lib.prompts.splice(i + 1, 0, copy);
+    log('saved');
     changeSelection(copy.id);
     scheduleSave();
     ensureSelection();
@@ -1420,9 +1553,9 @@
         return;
       }
       const cat = findCategory(p.categoryId);
-      const { palette, custom, glass, round, schedule } = settings();
+      const { palette, custom, glass, round, schedule, black } = settings();
       const { title, content, folded } = p;
-      const message = { to: id, type: 'item', item: { title, content, folded }, category: cat && { name: cat.name, color: cat.color }, look: { palette, custom, glass, round, schedule } };
+      const message = { to: id, type: 'item', item: { title, content, folded }, category: cat && { name: cat.name, color: cat.color }, look: { palette, custom, glass, round, schedule, black } };
       const sent = JSON.stringify(message);
       if (sent === own.sent) return;
       own.sent = sent;
@@ -1455,8 +1588,11 @@
     p.content = m.item.content;
     if (m.item.folded) p.folded = m.item.folded;
     else delete p.folded;
-    if (changed) touch(p);
-    else scheduleSave();
+    if (changed) {
+      logWriting(p);
+      if (m.item.at != null) markSpot(p, m.item.shown, m.item.at);
+      touch(p);
+    } else scheduleSave();
     if (document.hidden) flush(); // timers are slow while the window is in the tray
     renderHome();
     renderList();
@@ -1537,6 +1673,7 @@
   function markUsed(p) {
     p.useCount += 1;
     p.lastUsedAt = Date.now();
+    log('copied');
     scheduleSave();
     renderHome();
     renderNav();
@@ -1573,6 +1710,7 @@
       state.lib.prompts.unshift(p);
     }
     const restored = !!(p.deletedAt || p.archivedAt);
+    if (isNew || restored) log('saved');
     p.deletedAt = p.archivedAt = null;
     if (!state.view.startsWith('tag:') || !isNew) state.view = 'links';
     changeSelection(p.id);
@@ -1603,6 +1741,7 @@
     const kept = urls.length - added.length - restored.length;
     const was = restored.map(({ deletedAt, archivedAt }) => ({ deletedAt, archivedAt }));
     state.lib.prompts.unshift(...added);
+    log('saved', added.length + restored.length);
     restored.forEach((p) => (p.deletedAt = p.archivedAt = null));
     if (!tag.tags) state.view = 'links';
     const text = added.length || restored.length ? `${plural(added.length + restored.length, 'link')} saved` : 'You already saved these links';
@@ -2018,6 +2157,7 @@
     if (!text) return;
     const p = PV.newPrompt({ title: file.name.replace(/\.[^.]+$/, ''), content: text });
     state.lib.prompts.unshift(p);
+    log('saved');
     scheduleSave();
     // Don't take someone away from what they're writing.
     if (!isEditable(document.activeElement) && !state.sheet && !state.peek && !state.fill) {
@@ -2563,10 +2703,30 @@
   /** Themes that change by themselves. */
   function followClock() {
     seasons.update();
+    renderHome(); // the greeting, and the day
     if (shownPalette !== Theme.activePalette(settings(), new Date())) applyTheme(true);
   }
 
-  const seasons = window.PVSeasons.create(() => (state.lib && settings().seasonal ? Theme.season(new Date()) : null));
+  const seasons = window.PVSeasons.create(() => (state.lib && settings().seasonal && !document.documentElement.classList.contains('saver') ? Theme.season(new Date()) : null));
+
+  /* ---------- on battery ---------- */
+
+  let power = null;
+
+  /** Fewer effects while a laptop runs on its battery. */
+  function savePower() {
+    const save = !!power && !power.charging && settings().battery;
+    document.documentElement.classList.toggle('saver', save);
+    seasons.update();
+  }
+
+  async function watchPower() {
+    if (!navigator.getBattery) return;
+    power = await navigator.getBattery().catch(() => null);
+    if (!power) return;
+    power.addEventListener('chargingchange', savePower);
+    savePower();
+  }
 
   function moveDock(side) {
     settings().dock = side;
@@ -2574,7 +2734,16 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery'];
+  const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
+
+  function setUpDock() {
+    const s = settings();
+    dock.size = s.dockSize;
+    dock.labels = s.dockLabels;
+    dock.magnify = s.magnify;
+    dock.waits = s.dockRest;
+  }
 
   /** `at` is the id of the part to go to. */
   function openSettings(at) {
@@ -2584,8 +2753,8 @@
             <div class="segmented" role="radiogroup" aria-label="${label}">${all.map((f) => `<button data-feel-of="${key}" data-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>`;
     const toggle = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <button class="switch" data-set="${key}" role="switch" aria-label="${label}"></button></div>`;
-    const slider = (key, most, label, ends) => `<div class="settings-row"><div class="lbl">${label}</div><div class="slider"><span>${ends[0]}</span>
-      <input type="range" min="0" max="${most}" data-range="${key}" aria-label="${label}" /><span>${ends[1]}</span></div></div>`;
+    const slider = (key, most, label, ends, least = 0) => `<div class="settings-row"><div class="lbl">${label}</div><div class="slider"><span>${ends[0]}</span>
+      <input type="range" min="${least}" max="${most}" data-range="${key}" aria-label="${label}" /><span>${ends[1]}</span></div></div>`;
     const colorRow = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <div class="swatches" data-color-for="${key}">${Theme.SWATCHES.map((c) => `<button class="color-btn" data-hex="${c}" style="--dot: ${c}" title="${c}" aria-label="${c}"></button>`).join('')}
         <label class="any-color" title="Any color"><input type="color" aria-label="${label}: any color" /></label></div></div>`;
@@ -2613,21 +2782,36 @@
             <div class="segmented" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark']
               .map((t) => `<button data-set-theme="${t}" role="radio">${t[0].toUpperCase() + t.slice(1)}</button>`)
               .join('')}</div></div>
+          ${toggle('black', 'Pure black', 'Dark mode turns fully black. Restful at night, and it saves power on OLED screens.')}
           ${toggle('schedule', 'Change by time of day', 'One theme for the day and one for the night.')}
           <div class="unfold" id="schedule"><div>
             ${scheduleRow('day', 'Day')}
             ${scheduleRow('night', 'Night')}
           </div></div>
-          <div class="settings-row"><div class="lbl">Dock position</div>
-            <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
-          ${toggle('magnify', 'Dock grows under the mouse', 'The icons near your mouse get bigger, like on a Mac.')}
           ${slider('round', 150, 'Corners', ['Square', 'Round'])}
-          ${slider('glass', 100, 'Dock glass', ['Solid', 'Clear'])}
           ${toggle('seasonal', 'Seasonal looks', 'Blossom in April, fireflies in July, leaves in October and snow in December. They rest while you type.')}
+        </div></div>
+        <div class="settings-group" id="dock-group"><h3>Dock</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Position</div>
+            <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
+          ${slider('dockSize', 130, 'Size', ['Small', 'Large'], 75)}
+          ${slider('glass', 100, 'Glass', ['Solid', 'Clear'])}
+          ${toggle('dockLabels', 'Names under the icons', 'When off, you see a name when your mouse rests on an icon.')}
+          ${toggle('magnify', 'Grows under the mouse', 'The icons near your mouse get bigger, like on a Mac.')}
+          <div class="settings-row"><div class="lbl">Goes away after<small>It shrinks into a bubble and drops out of sight. It’s back as soon as you move the mouse or stop typing.</small></div>
+            <button class="select-btn" data-set="dockRest"></button></div>
+        </div></div>
+        <div class="settings-group" id="home-group"><h3>Home</h3><div class="settings-card">
+          ${toggle('startHome', 'Start on the home screen', 'Your calendar, what you used last and your favorites.')}
+          <div class="settings-row"><div class="lbl">Your name<small>For the greeting. It stays on this computer.</small></div>
+            <input class="text-field your-name" data-name maxlength="40" spellcheck="false" autocomplete="off" aria-label="Your name" value="${esc(settings().name)}" /></div>
+          <div class="settings-row"><div class="lbl">What’s on it<small>Drag to change the order.</small></div></div>
+          <div id="home-list"></div>
         </div></div>
         <div class="settings-group"><h3>General</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Quick open shortcut<small id="hotkey-hint"></small></div>
             <button class="select-btn" data-set="hotkey"></button></div>
+          ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
           ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Prompt Vault ready in the system tray.')}
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
         </div></div>
@@ -2639,7 +2823,6 @@
         </div></div>
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
           ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault only goes online if you download the speech model.')}
-          ${toggle('startHome', 'Start on the home screen', 'Shows what you used last, your favorites and your best links.')}
           ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
         </div></div>
         <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
@@ -2690,6 +2873,7 @@
       $('[data-set=voiceLanguage]', body).innerHTML = esc(PV.VOICE_LANGUAGES[s.voiceLanguage]) + I.chevronDown;
       $('[data-set=keyFeel]', body).innerHTML = esc(PV.KEY_FEELS[s.keyFeel]) + I.chevronDown;
       $('[data-set=microphone]', body).innerHTML = `<span class="clip">${esc(s.microphone ? s.microphone.name : 'Chosen by Windows')}</span>${I.chevronDown}`;
+      $('[data-set=dockRest]', body).innerHTML = DOCK_WAITS[s.dockRest] + I.chevronDown;
       $('[data-feel=own]', body).disabled = !s.ownClick;
       $('#own-hint', body).textContent = s.ownClick ? s.ownClick.name : 'Any short sound file. The first half second is used.';
       mark($('[data-set=quiet]', body), s.quiet.on);
@@ -2727,6 +2911,77 @@
       $('#hotkey-hint', body).innerHTML = state.hotkeyOk
         ? 'Opens Prompt Vault from anywhere in Windows.'
         : '<span class="warn">Another app is using this shortcut. Pick a different one.</span>';
+    };
+
+    const drawHome = () => {
+      $('#home-list', body).innerHTML = settings()
+        .home.map(({ id, size, off }) => {
+          const { name, sized } = PV.HOME_PARTS[id];
+          return `<div class="settings-row home-row${off ? ' off' : ''}" data-part-id="${id}"><button class="icon-btn grip" title="Drag, or use the arrow keys" aria-label="Move ${name}">${I.grip}</button><div class="lbl">${name}</div>
+            ${sized ? `<div class="segmented" role="radiogroup" aria-label="Size of ${name}">${Object.keys(PV.HOME_SIZES).map((z) => `<button data-home-size="${z}" role="radio" class="${z === size ? 'on' : ''}" aria-checked="${z === size}"${off ? ' disabled' : ''}>${z[0].toUpperCase() + z.slice(1)}</button>`).join('')}</div>` : ''}
+            <button class="switch${off ? '' : ' on'}" data-home-switch role="switch" aria-checked="${!off}" aria-label="Show ${name}"></button></div>`;
+        })
+        .join('');
+    };
+    const setHome = (list) => {
+      settings().home = list;
+      scheduleSave();
+      renderHome();
+    };
+    const changeHome = (id, change) => {
+      setHome(settings().home.map((h) => (h.id === id ? { ...h, ...change } : h)));
+      const row = $(`[data-part-id="${id}"]`, body);
+      const { size, off } = settings().home.find((h) => h.id === id);
+      row.classList.toggle('off', off);
+      $('.switch', row).classList.toggle('on', !off);
+      $('.switch', row).setAttribute('aria-checked', !off);
+      $$('[data-home-size]', row).forEach((b) => {
+        b.disabled = off;
+        b.classList.toggle('on', b.dataset.homeSize === size);
+        b.setAttribute('aria-checked', b.dataset.homeSize === size);
+      });
+    };
+    /** Puts a row before another one (or last), and lets the ones in between glide. */
+    const moveRow = (row, before) => {
+      const all = $$('.home-row', body).filter((r) => r !== row);
+      const was = all.map((r) => r.offsetTop);
+      row.parentNode.insertBefore(row, before);
+      if (!calm.matches) all.forEach((r, i) => was[i] !== r.offsetTop && r.animate([{ transform: `translateY(${was[i] - r.offsetTop}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }));
+    };
+    const keepOrder = () => setHome($$('.home-row', body).map((r) => settings().home.find((h) => h.id === r.dataset.partId)));
+    const dragRow = (e, grip) => {
+      const row = grip.closest('.home-row');
+      const from = e.clientY;
+      const start = row.offsetTop;
+      const scroller = row.closest('.sheet-body');
+      const scrolled = scroller.scrollTop;
+      let y = from;
+      const list = row.parentNode; // the grip itself is taken out and put back on the way
+      list.setPointerCapture(e.pointerId);
+      row.classList.add('moving');
+      const place = () => {
+        const at = start + (y - from) + (scroller.scrollTop - scrolled);
+        const others = $$('.home-row', body).filter((r) => r !== row);
+        const before = others.find((r) => at < r.offsetTop + (r.offsetTop > row.offsetTop ? -r.offsetHeight / 2 : r.offsetHeight / 2)) || null;
+        if (before !== row.nextElementSibling) moveRow(row, before);
+        row.style.transform = `translateY(${at - row.offsetTop}px)`;
+      };
+      const move = (m) => {
+        y = m.clientY;
+        const r = scroller.getBoundingClientRect();
+        if (y < r.top + 30) scroller.scrollTop -= 8;
+        else if (y > r.bottom - 30) scroller.scrollTop += 8;
+        place();
+      };
+      const end = () => {
+        list.removeEventListener('pointermove', move);
+        ['pointerup', 'pointercancel'].forEach((t) => list.removeEventListener(t, end));
+        row.classList.remove('moving');
+        row.style.transform = '';
+        keepOrder();
+      };
+      list.addEventListener('pointermove', move);
+      ['pointerup', 'pointercancel'].forEach((t) => list.addEventListener(t, end));
     };
 
     const drawRules = () => {
@@ -2837,9 +3092,31 @@
         body = $('#settings-body', sheet);
         render();
         drawRules();
+        drawHome();
         syncVoice();
         if (typeof at === 'string') $('#' + at, body).scrollIntoView();
+        body.addEventListener('pointerdown', (e) => {
+          const grip = e.target.closest('.grip');
+          if (grip && !e.button) dragRow(e, grip);
+        });
+        body.addEventListener('keydown', (e) => {
+          const grip = e.target.closest('.grip');
+          if (!grip || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+          e.preventDefault();
+          const row = grip.closest('.home-row');
+          const next = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling && row.nextElementSibling.nextElementSibling;
+          if (e.key === 'ArrowUp' ? !next : !row.nextElementSibling) return;
+          moveRow(row, next);
+          grip.focus();
+          keepOrder();
+        });
         body.addEventListener('input', (e) => {
+          if (e.target.dataset.name !== undefined) {
+            settings().name = e.target.value;
+            scheduleSave();
+            renderHome();
+            return;
+          }
           if (e.target.dataset.ruleValue !== undefined) {
             settings().rules[e.target.closest('.rule').dataset.rule].value = e.target.value;
             scheduleSave();
@@ -2849,6 +3126,7 @@
             const { range } = e.target.dataset;
             if (range === 'strength') setCustom({ strength: e.target.value });
             else paint({ [range]: Number(e.target.value) });
+            if (range === 'dockSize') dock.size = settings().dockSize;
           } else if (e.target.dataset.quiet) setQuiet(e.target.value ? { [e.target.dataset.quiet]: e.target.value } : {});
           else if (e.target.type === 'time') setSchedule(e.target.value ? { [e.target.dataset.time]: e.target.value } : {});
           else if (e.target.type === 'color') setCustom({ [e.target.closest('[data-color-for]').dataset.colorFor]: e.target.value });
@@ -2860,6 +3138,13 @@
             const { schedule } = settings();
             if (schedule.on) setSchedule({ [Theme.partOfDay(schedule, new Date())]: card.dataset.palette });
             else paint({ palette: card.dataset.palette }, true);
+            return;
+          }
+          const part = e.target.closest('.home-row');
+          if (part) {
+            const size = e.target.closest('[data-home-size]');
+            if (size) changeHome(part.dataset.partId, { size: size.dataset.homeSize });
+            else if (e.target.closest('[data-home-switch]')) changeHome(part.dataset.partId, { off: !part.classList.contains('off') });
             return;
           }
           const swatch = e.target.closest('[data-hex]');
@@ -2889,15 +3174,15 @@
             hear(false, chosen);
             return;
           }
-          const part = e.target.closest('[data-part]');
-          if (part) {
+          const when = e.target.closest('[data-part]');
+          if (when) {
             openMenu(
               cards.map((c) => ({
                 label: c.name,
-                checked: settings().schedule[part.dataset.part] === c.id,
-                action: () => setSchedule({ [part.dataset.part]: c.id })
+                checked: settings().schedule[when.dataset.part] === c.id,
+                action: () => setSchedule({ [when.dataset.part]: c.id })
               })),
-              part
+              when
             );
             if (state.menu) state.menu.el.style.zIndex = 70;
             return;
@@ -2969,13 +3254,24 @@
                 hear(true, id);
               }
             })));
+          } else if (key === 'dockRest') {
+            pick(b, PV.DOCK_RESTS.map((n) => ({
+              label: DOCK_WAITS[n],
+              checked: settings().dockRest === n,
+              action: () => {
+                save({ dockRest: n });
+                setUpDock();
+              }
+            })));
           } else if (key === 'ownClick') await chooseOwnClick();
           else if (key === 'microphone') await chooseMicrophone(b);
           else if (key === 'quiet') setQuiet({ on: !settings().quiet.on });
           else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
           else if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
-            if (key === 'magnify') dock.magnify = settings().magnify;
+            if (key === 'magnify' || key === 'dockLabels') setUpDock();
+            if (key === 'black') applyTheme(true);
+            if (key === 'battery') savePower();
             if (key === 'seasonal') seasons.update();
             if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
             await apply();
@@ -3024,6 +3320,7 @@
     }
     const { lib, added, updated, categoriesAdded } = PV.mergeLibraries(state.lib, raw);
     state.lib = lib;
+    log('saved', added + updated);
     scheduleSave();
     ensureSelection();
     renderAll();
@@ -3188,6 +3485,8 @@
     'home-open': (el) => openItem(findPrompt(el.dataset.id)),
     'home-use': (el) => useFromHome(findPrompt(el.dataset.id)),
     'home-view': (el) => goTo(el.dataset.view),
+    'home-continue': () => continueWriting(),
+    'home-arrange': () => openSettings('home-group'),
     'use-title': (el) => {
       const p = selected();
       const t = $('#title-input');
@@ -3313,6 +3612,17 @@
         fn(b);
       }
     });
+    // Icons move a little when you click them.
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const { action, id, place, own } = b.dataset;
+      requestAnimationFrame(() => {
+        // What you clicked may have been drawn again.
+        const now = b.isConnected ? b : action && $(`[data-action="${action}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''}`);
+        if (now) nudge(now, place || action || own);
+      });
+    }, true);
 
     // categories and link types: click to filter, click again to see everything
     els.chips.addEventListener('click', (e) => {
@@ -3337,9 +3647,7 @@
       });
     });
     els.list.addEventListener('scroll', () => {
-      if (els.list.scrollTop + els.list.clientHeight < els.list.scrollHeight - 1200 || rows.size < drawn) return;
-      drawn += PAGE;
-      renderList(true);
+      drawRows();
     }, { passive: true });
     els.list.addEventListener('dblclick', (e) => {
       const row = e.target.closest('.row');
@@ -3362,12 +3670,16 @@
       if (state.peek) return;
       if (e.target.closest('#dock')) {
         const names = { left: 'Left', bottom: 'Bottom', right: 'Right' };
-        openMenu([{ heading: 'Dock Position' }, ...PV.DOCK_SIDES.map((s) => ({ label: names[s], checked: settings().dock === s, action: () => moveDock(s) }))], pos);
+        openMenu([{ heading: 'Dock Position' }, ...PV.DOCK_SIDES.map((s) => ({ label: names[s], checked: settings().dock === s, action: () => moveDock(s) })), { sep: true }, { label: 'Dock Settings…', icon: I.gear, action: () => openSettings('dock-group') }], pos);
         return;
       }
       const card = e.target.closest('.home-card');
       if (card) {
         openMenu(homeMenuItems(findPrompt(card.dataset.id)), pos);
+        return;
+      }
+      if (e.target.closest('#home')) {
+        openMenu([{ label: 'Arrange Home…', icon: I.sliders, action: () => openSettings('home-group') }], pos);
         return;
       }
       const row = e.target.closest('.row');
@@ -3426,6 +3738,12 @@
       else if (e.key === ' ' && state.peek) state.peek.held = false;
     });
     setInterval(followClock, 20000);
+    // Rows are measured again when the window gets a size, and once the letters are there.
+    new ResizeObserver(() => drawRows()).observe(els.list);
+    document.fonts.ready.then(() => {
+      Object.keys(heights).forEach((k) => delete heights[k]);
+      if (state.lib) renderList();
+    });
 
     // events from the main process
     // The app is about to quit and waits for this page to save.
@@ -3613,7 +3931,8 @@
 
       applyTheme();
       dock.side = settings().dock;
-      dock.magnify = settings().magnify;
+      setUpDock();
+      watchPower();
       window.PVSound.setOwn(settings().ownClick && settings().ownClick.sound);
       bindEvents();
       if (settings().startHome) state.view = 'home';

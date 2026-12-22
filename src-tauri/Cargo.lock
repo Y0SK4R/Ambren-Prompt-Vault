@@ -2970,7 +2970,7 @@ dependencies = [
 
 [[package]]
 name = "prompt-vault"
-version = "1.8.0"
+version = "1.9.0"
 dependencies = [
  "base64 0.22.1",
  "encoding_rs",
@@ -2988,7 +2988,9 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "url",
+ "webview2-com",
  "whisper-rs",
+ "windows-core",
  "windows-sys 0.59.0",
  "winreg 0.55.0",
 ]

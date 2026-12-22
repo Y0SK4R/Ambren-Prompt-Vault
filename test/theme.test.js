@@ -42,3 +42,12 @@ test('theme settings are kept, repaired and given defaults', () => {
   assert.deepEqual(settings({ palette: 'custom', custom }).custom, custom);
   assert.deepEqual(settings({ custom: { accent: 'red;}', tint: 5, strength: 900 } }).custom, { ...Theme.DEFAULT_CUSTOM, strength: 100 });
 });
+
+test('pure black is black, stays readable and leaves light mode alone', () => {
+  Theme.PALETTES.forEach(({ id }) => {
+    const c = Theme.colors({ palette: id, black: true }, true);
+    assert.equal(c.window, '#000000');
+    ['text', 'text-2', 'accent-text'].forEach((k) => assert.ok(Theme.contrast(c[k], c.elevated) >= 4.5, id + ' ' + k));
+    assert.deepEqual(Theme.colors({ palette: id, black: true }, false), Theme.colors({ palette: id }, false));
+  });
+});
