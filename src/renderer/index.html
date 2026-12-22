@@ -21,7 +21,7 @@
           <h1></h1>
           <span class="sub"></span>
           <button id="sort-btn" class="icon-btn" title="Sort" aria-label="Sort"></button>
-          <button id="library-btn" class="icon-btn" data-action="library" title="More" aria-label="Tags, Recently Deleted, Settings and more"></button>
+          <button id="library-btn" class="icon-btn" data-action="library" title="More" aria-label="Tags, Recently Deleted and more"></button>
         </div>
         <nav id="chips" aria-label="Categories"></nav>
         <div id="list" class="scroll" tabindex="0" role="listbox" aria-label="Prompts"><div id="highlight" role="presentation"></div></div>
@@ -40,6 +40,7 @@
           <i class="dock-sep"></i>
           <button class="dock-btn" data-action="dock-new" title="New" aria-label="New"></button>
           <button class="dock-btn" data-action="search" title="Search (Ctrl+F)" aria-label="Search"></button>
+          <button class="dock-btn" data-action="settings" title="Settings (Ctrl+,)" aria-label="Settings"></button>
           <i class="dock-sep"></i>
           <button class="dock-main" data-action="main"></button>
         </div>
@@ -55,6 +56,7 @@
         <div class="pane" data-pane="fill"></div>
         <div class="pane" data-pane="drop"></div>
         <div class="pane" data-pane="note"></div>
+        <div class="pane" data-pane="voice"></div>
       </div>
     </div>
     <div id="live" role="status" aria-live="polite"></div>
@@ -70,6 +72,7 @@
     <script src="motion.js"></script>
     <script src="dock.js"></script>
     <script src="sound.js"></script>
+    <script src="voice.js"></script>
     <script src="intro.js"></script>
     <script src="app.js"></script>
   </body>

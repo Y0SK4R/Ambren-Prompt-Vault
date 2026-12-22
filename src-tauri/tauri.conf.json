@@ -5,7 +5,8 @@
   "version": "../package.json",
   "identifier": "com.promptvault.app",
   "build": {
-    "frontendDist": "../src"
+    "frontendDist": "../src",
+    "windows": { "staticVCRuntime": false }
   },
   "app": {
     "withGlobalTauri": true,

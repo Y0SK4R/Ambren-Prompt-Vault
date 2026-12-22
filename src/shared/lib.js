@@ -15,6 +15,13 @@
   const COLORS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'indigo', 'gray'];
   const THEMES = ['system', 'light', 'dark'];
   const SORTS = ['updated', 'created', 'title', 'used'];
+  const CLICK_FEELS = ['soft', 'crisp', 'deep'];
+  const VOICE_LANGUAGES = {
+    auto: 'Recognize it',
+    en: 'English', nl: 'Dutch', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', pl: 'Polish',
+    sv: 'Swedish', da: 'Danish', no: 'Norwegian', tr: 'Turkish', uk: 'Ukrainian', ru: 'Russian', ar: 'Arabic', hi: 'Hindi',
+    zh: 'Chinese', ja: 'Japanese', ko: 'Korean', id: 'Indonesian'
+  }; // a choice only makes it faster and surer; "auto" knows many more
   const DOCK_SIDES = ['left', 'bottom', 'right'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
   const DEFAULT_SETTINGS = Object.freeze({
@@ -29,6 +36,9 @@
     intro: true, // play the opening animation
     introSound: true, // and its sound
     clickSounds: false,
+    clickFeel: 'soft', // or 'crisp', 'deep'
+    typeSounds: false,
+    voiceLanguage: 'auto', // or one of VOICE_LANGUAGES
     dock: 'bottom', // or 'left', 'right'
     schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
     milestones: null // the highest ones reached, { items, copies }; null until first counted
@@ -309,6 +319,9 @@
       intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
       introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound,
       clickSounds: src.clickSounds === true,
+      clickFeel: CLICK_FEELS.includes(src.clickFeel) ? src.clickFeel : DEFAULT_SETTINGS.clickFeel,
+      typeSounds: src.typeSounds === true,
+      voiceLanguage: Object.hasOwn(VOICE_LANGUAGES, src.voiceLanguage) ? src.voiceLanguage : DEFAULT_SETTINGS.voiceLanguage,
       dock: DOCK_SIDES.includes(src.dock) ? src.dock : DEFAULT_SETTINGS.dock,
       schedule: Theme.normalizeSchedule(src.schedule),
       milestones: normalizeMilestones(src.milestones)
@@ -761,6 +774,8 @@
     uid,
     MILESTONES,
     DOCK_SIDES,
+    CLICK_FEELS,
+    VOICE_LANGUAGES,
     reachedMilestones,
     parseBlank,
     extractBlanks,

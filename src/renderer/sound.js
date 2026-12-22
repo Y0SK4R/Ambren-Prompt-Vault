@@ -143,43 +143,99 @@
     setTimeout(() => ctx.close().catch(() => {}), 250);
   }
 
-  /* ---------- soft clicks ---------- */
+  /* ---------- clicks and keys ---------- */
 
+  /*
+   * A real click is not a tone: something hard touches something, and both ring for a few
+   * thousandths of a second. So each click is a puff of noise plus a few quickly fading resonances
+   * that don't form a chord. [Hz, seconds until it fades, loudness]
+   */
+  const FEELS = {
+    soft: { rings: [[310, 0.011, 0.6], [790, 0.006, 0.55], [1730, 0.003, 0.4]], noise: 0.5, air: 0.35, long: 0.0016 },
+    crisp: { rings: [[640, 0.007, 0.4], [1870, 0.0045, 0.6], [3950, 0.002, 0.5]], noise: 0.75, air: 0.75, long: 0.0011 },
+    deep: { rings: [[155, 0.018, 0.8], [370, 0.011, 0.6], [980, 0.004, 0.35]], noise: 0.45, air: 0.2, long: 0.002 }
+  };
+
+  // What you do, as clicks: [pitch, loudness, delay in seconds].
   const CLICKS = {
-    tap: [[1250, 900, 0.05, 0.03]],
-    copy: [[880, 880, 0.06, 0.12], [1318, 1318, 0.05, 0.2, 0.07]],
-    move: [[520, 780, 0.07, 0.12]],
-    trash: [[420, 180, 0.1, 0.16]],
-    undo: [[780, 520, 0.07, 0.12]],
-    warn: [[240, 210, 0.1, 0.18]],
-    party: [[659, 659, 0.06, 0.3], [784, 784, 0.06, 0.3, 0.09], [1047, 1047, 0.06, 0.5, 0.18]]
-  }; // each tone: from Hz, to Hz, loudness, seconds, delay
+    tap: [[1, 0.5]],
+    release: [[1.28, 0.22]],
+    copy: [[1, 0.42], [1.35, 0.5, 0.075]],
+    move: [[0.9, 0.45]],
+    trash: [[0.62, 0.6]],
+    undo: [[1.2, 0.4], [0.88, 0.45, 0.075]],
+    warn: [[0.7, 0.5], [0.7, 0.5, 0.1]],
+    key: [[1.12, 0.26]],
+    space: [[0.8, 0.3]],
+    enter: [[0.72, 0.38], [1.05, 0.14, 0.045]],
+    erase: [[0.94, 0.24]]
+  };
+  const PARTY = [[659, 0.3, 0], [784, 0.3, 0.09], [1047, 0.5, 0.18]];
+
+  /** One click as sound samples, between -1 and 1. */
+  function shape(feel, rate) {
+    const { rings, noise, air, long } = FEELS[feel];
+    const out = new Float32Array(Math.round(rate * 0.09));
+    let low = 0;
+    let top = 0;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / rate;
+      low += (Math.random() * 2 - 1 - low) * air; // less air is a duller puff
+      let v = low * noise * Math.exp(-t / long);
+      for (const [hz, fade, loud] of rings) v += Math.sin(2 * Math.PI * hz * t) * loud * Math.exp(-t / fade);
+      out[i] = v * Math.min(1, t / 0.0004); // no hard edge
+      top = Math.max(top, Math.abs(out[i]));
+    }
+    return out.map((v) => v / top);
+  }
+
   let clicks = null;
   let idle = null;
+  const shapes = {};
 
-  async function click(kind) {
+  /** kind: one of CLICKS or 'party'. feel: 'soft', 'crisp' or 'deep'. */
+  async function click(kind, feel = 'soft') {
     try {
-      clicks = clicks || new AudioContext();
+      clicks = clicks || new AudioContext({ latencyHint: 'interactive' });
       clearTimeout(idle);
-      idle = setTimeout(() => clicks.suspend(), 8000);
+      idle = setTimeout(() => clicks.suspend(), 20000);
       if (clicks.state !== 'running') await clicks.resume();
-      CLICKS[kind].forEach(([from, to, loud, long, delay = 0]) => {
-        const at = clicks.currentTime + delay;
-        const o = clicks.createOscillator();
+      if (kind === 'party') {
+        PARTY.forEach(([hz, long, delay]) => {
+          const at = clicks.currentTime + delay;
+          const o = clicks.createOscillator();
+          const gain = clicks.createGain();
+          o.frequency.value = hz;
+          gain.gain.setValueAtTime(0, at);
+          gain.gain.linearRampToValueAtTime(0.06, at + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
+          o.connect(gain).connect(clicks.destination);
+          o.start(at);
+          o.stop(at + long + 0.02);
+        });
+        return;
+      }
+      if (!shapes[feel]) {
+        // A few of each, because no two real clicks are the same.
+        shapes[feel] = Array.from({ length: 4 }, () => {
+          const buffer = clicks.createBuffer(1, Math.round(clicks.sampleRate * 0.09), clicks.sampleRate);
+          buffer.copyToChannel(shape(feel, clicks.sampleRate), 0);
+          return buffer;
+        });
+      }
+      CLICKS[kind].forEach(([pitch, loud, delay = 0]) => {
+        const source = clicks.createBufferSource();
         const gain = clicks.createGain();
-        o.frequency.setValueAtTime(from, at);
-        o.frequency.exponentialRampToValueAtTime(to, at + long);
-        gain.gain.setValueAtTime(0, at);
-        gain.gain.linearRampToValueAtTime(loud, at + 0.004);
-        gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
-        o.connect(gain).connect(clicks.destination);
-        o.start(at);
-        o.stop(at + long + 0.02);
+        source.buffer = shapes[feel][Math.floor(Math.random() * 4)];
+        source.playbackRate.value = pitch * (0.96 + Math.random() * 0.08);
+        gain.gain.value = loud * (0.88 + Math.random() * 0.12) * 0.55;
+        source.connect(gain).connect(clicks.destination);
+        source.start(clicks.currentTime + delay);
       });
     } catch (err) {
       console.warn('No click sound', err);
     }
   }
 
-  window.PVSound = { open, close, compose, click, LENGTH };
+  window.PVSound = { open, close, compose, click, shape, CLICKS, LENGTH };
 })();

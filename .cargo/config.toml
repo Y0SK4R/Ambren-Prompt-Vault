@@ -1,0 +1,15 @@
+# The speech engine (whisper.cpp, C++) is built by CMake; whisper-rs passes these on to it.
+[env]
+# For any 64-bit PC with AVX2, not just for the computer it's built on. voice.rs checks for AVX2 before using it.
+GGML_NATIVE = "OFF"
+# Without these it isn't optimized when Visual Studio builds it, and far too slow.
+CMAKE_C_FLAGS_RELEASE = "-O2 -DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "-O2 -DNDEBUG"
+# The same C library as the rest of the app, see below. Other systems ignore this.
+CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"
+
+# The C and C++ libraries are part of the .exe, so that nobody needs the Visual C++ runtime.
+# Tauri's own way of doing that (staticVCRuntime in tauri.conf.json) is off, since it can't handle C++.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

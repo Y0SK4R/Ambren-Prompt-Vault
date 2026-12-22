@@ -182,8 +182,50 @@ async function main() {
     console.log('Spell check: could not tell', err.message);
   }
 
+  /* voice typing: the real speech model writes down a recording that stands in for the microphone */
+  await page.fill('#content-input', '');
+  await page.click('[data-action=speak]');
+  const status = await page.evaluate(() => window.PVApi.voice.status());
+  console.log('Voice typing:', JSON.stringify(status));
+  if (status.supported) {
+    await page.locator('.sheet', { hasText: '190 MB' }).waitFor();
+    await page.click('.sheet .btn-primary');
+    const voice = () => page.evaluate(() => window.PVApi.voice.status());
+    await wait(500);
+    await until('the end of the download', async () => !(await voice()).downloading, 150000);
+    // The model comes from another website, which isn't this app's fault when it's down.
+    if ((await voice()).installed) {
+      await page.waitForSelector('.sheet', { state: 'detached' });
+      await page.evaluate((mp3) => {
+        navigator.mediaDevices.getUserMedia = async () => {
+          const ctx = new AudioContext();
+          const source = ctx.createBufferSource();
+          source.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(mp3), (c) => c.charCodeAt(0)).buffer);
+          const out = ctx.createMediaStreamDestination();
+          source.connect(out);
+          source.start();
+          return out.stream;
+        };
+      }, fs.readFileSync(path.join(__dirname, 'speech.mp3')).toString('base64'));
+      await page.click('[data-action=speak]');
+      await page.waitForSelector('.voice-bars');
+      await wait(11500);
+      await page.screenshot({ path: path.join(shots, 'voice.png') });
+      const began = Date.now();
+      await page.click('[data-action=voice-done]');
+      const text = await until('the spoken words', () => page.inputValue('#content-input'), 90000);
+      console.log(`Heard in ${((Date.now() - began) / 1000).toFixed(1)} s: ${text}`);
+      assert.match(text, /what your country can do for you/i);
+      await page.evaluate(() => window.PVApi.voice.delete());
+      assert.equal((await voice()).installed, false);
+    } else console.log('::warning::The speech model could not be downloaded, so voice typing was not tried.');
+  }
+  await page.fill('#content-input', '2 ideas');
+
   /* settings: theme, appearance, shortcut, tray */
-  await page.keyboard.press('Control+,');
+  await page.mouse.move(300, 300); // the dock is away while you type
+  await page.mouse.move(400, 320, { steps: 3 });
+  await page.click('[data-action=settings]');
   await page.click('[data-palette=ocean]');
   await page.click('[data-set-theme=dark]');
   await page.click('[data-set-dock=left]');

@@ -21,3 +21,11 @@
   Pop $R1
   Pop $R0
 !macroend
+
+; The speech model for voice typing is large and can be downloaded again. The library stays.
+; An update also runs the uninstaller; then the model stays too.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    RMDir /r "$APPDATA\Prompt Vault\voice"
+  ${EndIf}
+!macroend
