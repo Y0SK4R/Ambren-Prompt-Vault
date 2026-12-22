@@ -1559,6 +1559,346 @@ kbd {
   }
 }
 
+/* ============================================================
+   Links
+   ============================================================ */
+
+.side-links .side-item + .side-item {
+  padding-left: 22px;
+}
+
+.link-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0)), var(--dot);
+}
+
+.link-icon .icon {
+  width: 60%;
+  height: 60%;
+}
+
+/* Site icons are drawn for light backgrounds, so they always get one. */
+.link-icon.has-image {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.link-icon img {
+  width: 68%;
+  height: 68%;
+  object-fit: contain;
+}
+
+.link-icon.reading {
+  animation: reading 1s ease-in-out infinite alternate;
+}
+
+@keyframes reading {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.link-row {
+  display: flex;
+  gap: 11px;
+}
+
+.link-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.link-row.selected .link-icon:not(.has-image) {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+}
+
+.link-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.link-head .link-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+
+.link-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Without a title of its own, a link is named after its address; show that as a real title. */
+.link-head .title-input::placeholder {
+  color: var(--text);
+}
+
+.link-url {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.link-url:not(:disabled):hover {
+  text-decoration: underline;
+}
+
+.link-desc {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+  user-select: text;
+  cursor: text;
+}
+
+.link-desc.muted {
+  color: var(--text-3);
+}
+
+.link-note {
+  border-top: 1px solid var(--separator);
+  padding-top: 14px;
+}
+
+.link-guess {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 20px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.link-guess .warn {
+  color: var(--danger);
+}
+
+.list-empty .btn {
+  margin-top: 10px;
+}
+
+.list-empty span {
+  line-height: 1.6;
+}
+
+/* ============================================================
+   Opening animation
+   ============================================================ */
+
+#intro {
+  --spring: cubic-bezier(0.2, 1.35, 0.4, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--window);
+}
+
+#intro.leaving {
+  animation: fade-out 0.5s ease-out forwards;
+}
+
+.intro-glow {
+  position: absolute;
+  inset: 0;
+  animation: fade-in 0.7s ease-out;
+}
+
+.intro-glow i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 460px;
+  height: 460px;
+  margin: -230px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  animation: drift 3s ease-in-out infinite alternate;
+}
+
+.intro-glow i:nth-child(1) {
+  --glow: rgba(110, 107, 255, 0.34);
+  --from: translate(-150px, -70px);
+  --to: translate(-90px, 40px) scale(1.15);
+}
+
+.intro-glow i:nth-child(2) {
+  --glow: rgba(10, 156, 255, 0.32);
+  --from: translate(150px, 60px);
+  --to: translate(80px, -50px) scale(1.2);
+}
+
+.intro-glow i:nth-child(3) {
+  --glow: rgba(191, 90, 242, 0.24);
+  --from: translate(20px, 140px);
+  --to: translate(-40px, 90px) scale(1.1);
+}
+
+@keyframes drift {
+  from {
+    transform: var(--from);
+  }
+  to {
+    transform: var(--to);
+  }
+}
+
+.intro-vault {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  overflow: visible;
+}
+
+.leaving .intro-vault {
+  animation: vault-leave 0.45s cubic-bezier(0.5, 0, 0.9, 0.5) forwards;
+}
+
+@keyframes vault-leave {
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+.intro-vault g {
+  transform-origin: 140px 140px;
+}
+
+.iv-ring {
+  stroke: #3a7bff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  transform: rotate(-90deg);
+  transform-origin: 140px 140px;
+  animation: draw 0.75s cubic-bezier(0.6, 0, 0.2, 1) backwards;
+}
+
+.iv-ticks {
+  stroke: var(--text-3);
+  stroke-width: 7;
+  stroke-dasharray: 1 9;
+  opacity: 0.7;
+  animation: fade-in 0.4s 0.3s ease-out backwards;
+}
+
+.iv-knob {
+  fill: #3a7bff;
+  animation: pop 0.35s 0.35s var(--spring) backwards;
+  transform-origin: 140px 20px;
+}
+
+/* The dial turns one way, then back, like entering a combination. */
+.iv-dial {
+  animation: combination 0.65s 0.4s cubic-bezier(0.65, 0, 0.35, 1) both;
+  transition: opacity 0.4s ease-out, scale 0.5s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes combination {
+  55% {
+    transform: rotate(130deg);
+  }
+  100% {
+    transform: rotate(-60deg);
+  }
+}
+
+.unlocked .iv-dial {
+  scale: 1.35;
+  opacity: 0;
+}
+
+.iv-outline {
+  stroke: #3a7bff;
+  stroke-width: 2.5;
+  stroke-dasharray: 100;
+  animation: draw 0.6s cubic-bezier(0.6, 0, 0.2, 1) backwards, fade-out 0.3s 0.6s ease-out forwards;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+
+.iv-fill {
+  animation: fade-in 0.4s 0.4s ease-out backwards;
+}
+
+.unlocked .iv-tile {
+  animation: unlock 0.45s var(--spring);
+}
+
+@keyframes unlock {
+  30% {
+    transform: scale(0.92);
+  }
+}
+
+.iv-card,
+.iv-spark {
+  opacity: 0;
+}
+
+.unlocked .iv-card,
+.unlocked .iv-spark {
+  opacity: 1;
+  animation: card-up 0.5s var(--spring) backwards;
+}
+
+.unlocked .iv-card-front {
+  animation-delay: 0.06s;
+}
+
+.unlocked .iv-spark {
+  transform-origin: 175px 112px;
+  animation: pop 0.45s 0.16s var(--spring) backwards;
+}
+
+@keyframes card-up {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.7);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0) rotate(-90deg);
+  }
+}
+
+/* The app's own elements, on their way to their places. */
+.fly-in {
+  animation: fly-in 0.62s var(--fly-delay, 0ms) cubic-bezier(0.2, 1.15, 0.35, 1) backwards;
+}
+
+@keyframes fly-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--fly-x, 0), var(--fly-y, 0)) scale(0.96);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

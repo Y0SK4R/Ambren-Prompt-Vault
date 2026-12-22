@@ -3,7 +3,9 @@
   'use strict';
 
   const PV = window.PV;
+  const Links = window.PVLinks;
   const I = window.ICONS;
+  const Intro = window.PVIntro;
   const api = window.api || createBrowserMock();
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -34,6 +36,7 @@
     menu: null,
     sheet: null,
     dragId: null,
+    reading: new Set(), // ids of links whose pages are being read
     lastClosedAnchor: null,
     lastClosedAt: 0
   };
@@ -69,6 +72,17 @@
     return state.lib.settings;
   }
 
+  /** What to call the things in a list: prompts, links, or items when mixed. */
+  function countLabel(list) {
+    const links = list.filter(PV.isLink).length;
+    const word = links ? (links === list.length ? 'link' : 'item') : isLinkView(state.view) ? 'link' : 'prompt';
+    return plural(list.length, word);
+  }
+
+  function isLinkView(view) {
+    return view === 'links' || view.startsWith('link:');
+  }
+
   function findPrompt(id) {
     return id ? state.lib.prompts.find((p) => p.id === id) || null : null;
   }
@@ -91,6 +105,8 @@
     if (view === 'recent') return 'Recently Used';
     if (view === 'uncategorized') return 'Uncategorized';
     if (view === 'trash') return 'Recently Deleted';
+    if (view === 'links') return 'Links';
+    if (view.startsWith('link:')) return PV.linkType(view.slice(5)).name;
     if (view.startsWith('cat:')) {
       const c = findCategory(view.slice(4));
       return c ? c.name : 'Category';
@@ -237,6 +253,13 @@
     html += sideItem('uncategorized', I.tray, 'Uncategorized', c.uncategorized, { drop: true });
     html += '</div>';
 
+    html += '<div class="side-section side-links">';
+    html += sideItem('links', I.link, 'Links', c.links);
+    PV.usedLinkTypes(lib).forEach((t) => {
+      html += sideItem(`link:${t.id}`, `<span class="dot c-${t.color}"></span>`, t.name, t.count, { drop: true });
+    });
+    html += '</div>';
+
     html += `<div class="side-section"><div class="side-heading"><span>Categories</span><button data-action="new-category" title="New Category" aria-label="New category">${I.plus}</button></div>`;
     if (!lib.categories.length) html += '<div class="side-empty">No categories yet</div>';
     lib.categories.forEach((cat) => {
@@ -270,7 +293,30 @@
     return p.updatedAt;
   }
 
+  function linkIconHtml(p) {
+    const t = PV.linkType(p.linkType);
+    const reading = state.reading.has(p.id) ? ' reading' : '';
+    return p.icon
+      ? `<span class="link-icon has-image${reading}"><img src="${esc(p.icon)}" alt="" draggable="false" /></span>`
+      : `<span class="link-icon c-${t.color}${reading}">${I.type[t.id]}</span>`;
+  }
+
+  function linkRowHtml(p) {
+    const sel = p.id === state.selectedId;
+    const t = PV.linkType(p.linkType);
+    const meta = [];
+    if (state.view !== `link:${t.id}`) meta.push(`<span class="cat"><span class="dot c-${t.color}"></span>${esc(t.name)}</span>`);
+    if (p.tags.length) meta.push(`<span class="tg">${p.tags.map((x) => '#' + esc(x)).join('  ')}</span>`);
+    return `<div class="row link-row${sel ? ' selected' : ''}" data-id="${esc(p.id)}" draggable="true" role="option" aria-selected="${sel}">
+      ${linkIconHtml(p)}<div class="link-row-text">
+      <div class="row-title">${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}<span class="t">${esc(PV.displayTitle(p))}</span></div>
+      <div class="row-sub"><span class="date">${esc(Links.hostOf(p.url))}</span><span class="snip">${esc(PV.snippet(p))}</span></div>
+      ${meta.length ? `<div class="row-meta">${meta.join('')}</div>` : ''}</div>
+    </div>`;
+  }
+
   function rowHtml(p) {
+    if (PV.isLink(p)) return linkRowHtml(p);
     const sel = p.id === state.selectedId;
     const cat = findCategory(p.categoryId);
     const showCat = cat && state.view !== `cat:${cat.id}`;
@@ -294,16 +340,18 @@
       text = `Nothing matches “${esc(state.query)}”.`;
     } else if (state.view === 'trash') {
       title = 'Nothing Here';
-      text = `Deleted prompts stay here for ${PV.TRASH_DAYS} days.`;
+      text = `Deleted prompts and links stay here for ${PV.TRASH_DAYS} days.`;
     } else if (state.view === 'favorites') {
       title = 'No Favorites';
-      text = 'Click the star on a prompt to keep it here.';
+      text = 'Click the star on a prompt or link to keep it here.';
     } else if (state.view === 'recent') {
       title = 'Nothing Copied Yet';
-      text = 'Prompts you copy will show up here.';
+      text = 'Prompts you copy and links you open will show up here.';
     } else if (state.view.startsWith('tag:')) {
-      title = 'No Prompts';
-      text = 'No prompts have this tag any more.';
+      title = 'Nothing Here';
+      text = 'Nothing has this tag any more.';
+    } else if (isLinkView(state.view)) {
+      return `<div class="list-empty"><strong>No Links Yet</strong><span>Keep useful sites, tools and repositories here. Copy a web address and press <kbd>Ctrl</kbd> <kbd>V</kbd>, or add one with <kbd>Ctrl</kbd> <kbd>L</kbd>.</span><button class="btn" data-action="add-link">${I.plus}Add Link</button></div>`;
     }
     return `<div class="list-empty"><strong>${title}</strong><span>${text}</span></div>`;
   }
@@ -314,7 +362,12 @@
     els.sortBtn.disabled = fixedOrder;
     els.sortBtn.title = fixedOrder ? 'Sort' : `Sort: ${SORT_LABELS[settings().sort]}`;
 
-    let sub = state.query ? plural(list.length, 'result') : plural(list.length, 'prompt');
+    const linkView = isLinkView(state.view);
+    els.newBtn.innerHTML = linkView ? I.plus : I.compose;
+    els.newBtn.title = linkView ? 'Add Link (Ctrl+L)' : 'New Prompt (Ctrl+N)';
+    els.newBtn.setAttribute('aria-label', linkView ? 'Add link' : 'New prompt');
+
+    let sub = state.query ? plural(list.length, 'result') : countLabel(list);
     let action = '';
     if (state.view === 'trash' && list.length && !state.query) {
       action = '<button class="btn" data-action="empty-trash">Empty</button>';
@@ -331,7 +384,7 @@
   function metaText(p) {
     if (p.deletedAt) return `Deleted ${longDate(p.deletedAt)}`;
     let s = `Edited ${longDate(p.updatedAt)}`;
-    if (p.useCount) s += ` · Copied ${p.useCount === 1 ? 'once' : p.useCount.toLocaleString() + ' times'}`;
+    if (p.useCount) s += ` · ${PV.isLink(p) ? 'Used' : 'Copied'} ${p.useCount === 1 ? 'once' : p.useCount.toLocaleString() + ' times'}`;
     return s;
   }
 
@@ -345,6 +398,16 @@
 
   function renderDetail() {
     const p = selected();
+    if (PV.isLink(p)) {
+      renderLinkDetail(p);
+      return;
+    }
+    if (!p && isLinkView(state.view)) {
+      els.detail.innerHTML = `<div class="toolbar drag detail-toolbar"></div>
+        <div class="detail-empty"><strong>No Link Selected</strong><span>Pick a link on the left, or add a new one.</span>
+        <button class="btn btn-primary btn-pill" data-action="add-link">${I.plus}Add Link</button></div>`;
+      return;
+    }
     if (!p) {
       const none = state.view === 'trash';
       els.detail.innerHTML = `<div class="toolbar drag detail-toolbar"></div>
@@ -421,6 +484,92 @@
         document.execCommand('insertText', false, '\t');
       }
     });
+  }
+
+  function typePickerHtml(p) {
+    const t = PV.linkType(p.linkType);
+    return `<span class="dot c-${t.color}"></span><span class="name">${esc(t.name)}</span>${I.chevronDown}`;
+  }
+
+  function renderLinkDetail(p) {
+    const trash = !!p.deletedAt;
+    els.detail.innerHTML = `
+      <div class="toolbar drag detail-toolbar">
+        ${trash ? '' : `<button class="cat-picker" id="link-type" data-action="pick-link-type" title="Type">${typePickerHtml(p)}</button>`}
+        <div class="spacer"></div>
+        ${
+          trash
+            ? `<button class="btn" data-action="restore">${I.restore}Restore</button>
+               <button class="btn btn-danger" data-action="delete-forever">Delete</button>`
+            : `<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
+                p.favorite ? 'Remove from Favorites' : 'Add to Favorites'
+              }" aria-pressed="${p.favorite}">${p.favorite ? I.starFill : I.star}</button>
+               <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>
+               <button class="btn btn-pill" data-action="copy" title="Copy link (Ctrl+Enter)">${I.copy}Copy Link</button>
+               <button class="btn btn-primary btn-pill" data-action="open-link" title="Open in your browser (Ctrl+O)">${I.openOut}Open</button>`
+        }
+      </div>
+      <div class="detail-body">
+        ${
+          trash
+            ? `<div class="trash-banner">${I.trash}<span class="grow">This link will be deleted for good in ${plural(
+                PV.daysLeftInTrash(p),
+                'day'
+              )}. Restore it to edit it.</span></div>`
+            : ''
+        }
+        <div class="meta" id="meta">${esc(metaText(p))}</div>
+        <div class="link-head">
+          <div id="link-icon">${linkIconHtml(p)}</div>
+          <div class="link-head-text">
+            <input class="title-input" id="title-input" aria-label="Title" ${trash ? 'readonly' : ''} />
+            <button class="link-url" ${trash ? 'disabled' : 'data-action="open-link"'} title="${esc(p.url)}">${esc(p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</button>
+          </div>
+        </div>
+        <p class="link-desc" id="link-desc"></p>
+        <div class="tags-editor" id="tags-editor"></div>
+        <textarea class="content-input link-note" id="content-input" aria-label="Note" spellcheck="true" ${trash ? 'readonly' : ''}
+          placeholder="${trash ? '' : 'Add a note: what is it good for?'}"></textarea>
+      </div>`;
+
+    const title = $('#title-input');
+    const note = $('#content-input');
+    note.value = p.content;
+    renderTags(p);
+    refreshLinkDetail(p);
+    if (trash) return;
+
+    title.addEventListener('input', () => {
+      p.title = title.value;
+      touch(p);
+      renderList();
+    });
+    title.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        note.focus();
+      }
+    });
+    note.addEventListener('input', () => {
+      p.content = note.value;
+      touch(p);
+      renderList();
+    });
+  }
+
+  /** Updates what a page visit can change, without touching a field the user is typing in. */
+  function refreshLinkDetail(p) {
+    const title = $('#title-input');
+    if (selected() !== p || !title) return;
+    title.placeholder = Links.titleFromUrl(p.url);
+    if (document.activeElement !== title) title.value = p.title;
+    $('#link-icon').innerHTML = linkIconHtml(p);
+    const picker = $('#link-type');
+    if (picker) picker.innerHTML = typePickerHtml(p);
+    const desc = $('#link-desc');
+    desc.textContent = p.description || (state.reading.has(p.id) ? 'Reading page details…' : '');
+    desc.classList.toggle('muted', !p.description);
+    desc.hidden = !desc.textContent;
   }
 
   function renderTags(p) {
@@ -507,7 +656,7 @@
   function createPrompt() {
     closeMenu();
     if (state.sheet) return;
-    if (state.view === 'trash' || state.view === 'recent') state.view = 'all';
+    if (state.view === 'trash' || state.view === 'recent' || isLinkView(state.view)) state.view = 'all';
     const fields = {};
     if (state.view.startsWith('cat:')) fields.categoryId = state.view.slice(4);
     if (state.view.startsWith('tag:')) fields.tags = [state.view.slice(4)];
@@ -526,7 +675,7 @@
   }
 
   function duplicatePrompt(p) {
-    if (!p || p.deletedAt) return;
+    if (!p || p.deletedAt || PV.isLink(p)) return;
     const now = Date.now();
     const copy = PV.newPrompt(
       {
@@ -606,7 +755,7 @@
     const n = state.lib.prompts.filter((p) => p.deletedAt).length;
     if (!n) return;
     const ok = await confirmSheet({
-      title: `Delete ${plural(n, 'prompt')} for good?`,
+      title: `Delete ${plural(n, 'item')} for good?`,
       message: 'Everything in Recently Deleted will be removed. You can’t undo this.',
       confirm: 'Empty',
       danger: true
@@ -650,6 +799,10 @@
 
   async function copyPrompt(p, raw) {
     if (!p || p.deletedAt) return;
+    if (PV.isLink(p)) {
+      await finishCopy(p, p.url);
+      return;
+    }
     if (!p.content.trim()) {
       hud('This prompt is empty', 'warn');
       return;
@@ -667,7 +820,7 @@
 
   /** Saves the prompt as a .md file. Blanks are filled in first, like copying, unless raw. */
   async function exportMarkdown(p, raw) {
-    if (!p || p.deletedAt) return;
+    if (!p || p.deletedAt || PV.isLink(p)) return;
     if (!p.title.trim() && !p.content.trim()) {
       hud('This prompt is empty', 'warn');
       return;
@@ -700,13 +853,206 @@
       hud('Couldn’t copy', 'warn');
       return;
     }
+    markUsed(p);
+    hud('Copied to Clipboard');
+  }
+
+  function markUsed(p) {
     p.useCount += 1;
     p.lastUsedAt = Date.now();
     scheduleSave();
     renderSidebar();
     renderList();
     updateMeta(p);
-    hud('Copied to Clipboard');
+  }
+
+  /* ============================================================
+     Links
+     ============================================================ */
+
+  async function openLink(p) {
+    if (!PV.isLink(p) || p.deletedAt) return;
+    let ok = false;
+    try {
+      ok = await api.openLink(p.url);
+    } catch (err) {
+      console.error(err);
+    }
+    if (ok) markUsed(p);
+    else hud('Couldn’t open this link', 'warn');
+  }
+
+  /** Saves a link right away and fills in its details afterwards. `url` must be normalized. */
+  function addLink(url) {
+    closeMenu();
+    state.query = '';
+    els.search.value = '';
+    els.searchClear.hidden = true;
+    let p = PV.findLink(state.lib, url);
+    const isNew = !p;
+    if (isNew) {
+      p = PV.newLink(url, state.lib, state.view.startsWith('tag:') ? { tags: [state.view.slice(4)] } : {});
+      state.lib.prompts.unshift(p);
+    }
+    const restored = !!p.deletedAt;
+    p.deletedAt = null;
+    if (!state.view.startsWith('tag:') || !isNew) state.view = 'links';
+    changeSelection(p.id);
+    scheduleSave();
+    if (isNew) readLink(p); // marks the link as being read before it's drawn
+    renderAll();
+    const row = els.list.querySelector('.row.selected');
+    if (row) row.scrollIntoView({ block: 'nearest' });
+    hud(isNew ? 'Link Saved' : restored ? 'Restored' : 'You already saved this link');
+  }
+
+  /** Reads the page's title, description and icon, unless that's turned off. */
+  async function readLink(p, manual) {
+    if (!settings().linkPreviews || state.reading.has(p.id)) return;
+    const { id, url } = p;
+    state.reading.add(id);
+    let preview = null;
+    if (Links.isPublicUrl(url)) {
+      try {
+        preview = await api.previewLink(url);
+        if (preview) preview.icon = await shrinkIcon(preview.icon);
+      } catch (err) {
+        console.error(err);
+      }
+    } else await null; // local addresses are saved but never visited
+    state.reading.delete(id);
+    // The link may have been deleted, replaced by an import, or given another address meanwhile.
+    const link = findPrompt(id);
+    if (!PV.isLink(link)) return;
+    if (link.url !== url) {
+      readLink(link);
+      return;
+    }
+    if (preview) {
+      PV.applyPreview(state.lib, link, preview);
+      scheduleSave();
+    } else if (manual) hud('Couldn’t read this page', 'warn');
+    renderSidebar();
+    const moved = ensureSelection();
+    renderList();
+    if (moved) renderDetail();
+    else refreshLinkDetail(link);
+  }
+
+  /** Site icons come in many formats and sizes; the library keeps a small PNG. */
+  async function shrinkIcon(src) {
+    if (!src) return '';
+    const img = new Image();
+    img.src = src;
+    try {
+      await img.decode();
+    } catch {
+      return '';
+    }
+    const size = 64;
+    const w = img.naturalWidth || size;
+    const h = img.naturalHeight || size;
+    const scale = Math.min(size / w, size / h);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (size - w * scale) / 2, (size - h * scale) / 2, w * scale, h * scale);
+    return canvas.toDataURL('image/png');
+  }
+
+  /** Asks for an address. Resolves to a normalized address or null. */
+  async function linkSheet(existing) {
+    const res = await openSheet({
+      html: `<h2>${existing ? 'Change Address' : 'Add Link'}</h2>
+        <p>${existing ? 'Your title, note and tags stay as they are.' : 'A website, a tool or a repository. It’s sorted for you.'}</p>
+        <label class="field"><span>Web address</span><input class="text-field" id="link-address" placeholder="https://…" spellcheck="false" autocomplete="off" /></label>
+        <div class="link-guess" id="link-guess" role="status"></div>`,
+      actions: [
+        { label: 'Cancel', value: null },
+        { label: existing ? 'Save' : 'Add Link', value: 'ok', primary: true }
+      ],
+      onMount(sheet) {
+        const input = $('#link-address', sheet);
+        const guess = $('#link-guess', sheet);
+        input.addEventListener('input', () => {
+          const url = Links.normalizeUrl(input.value);
+          const t = url && PV.linkType(Links.classifyLink({ url }, state.lib.prompts));
+          guess.innerHTML = t && t.id !== 'other' ? `<span class="dot c-${t.color}"></span>${esc(t.name)}` : '';
+        });
+        if (existing) input.value = existing.url;
+        input.focus();
+        input.select();
+        return () => Links.normalizeUrl(input.value);
+      },
+      validate(value, data, sheet) {
+        if (value !== 'ok' || data) return true;
+        $('#link-guess', sheet).innerHTML = '<span class="warn">That doesn’t look like a web address.</span>';
+        $('#link-address', sheet).focus();
+        return false;
+      }
+    });
+    return res && res.value === 'ok' ? res.data : null;
+  }
+
+  async function addLinkFlow() {
+    if (state.sheet) return;
+    const url = await linkSheet();
+    if (url) addLink(url);
+  }
+
+  async function changeAddress(p) {
+    const url = await linkSheet(p);
+    if (!url || url === p.url) return;
+    p.url = url;
+    p.icon = '';
+    p.description = '';
+    if (!p.typeLocked) p.linkType = Links.classifyLink({ url }, state.lib.prompts);
+    touch(p);
+    readLink(p);
+    ensureSelection();
+    renderAll();
+  }
+
+  function setLinkType(p, type) {
+    p.linkType = type;
+    p.typeLocked = true;
+    touch(p);
+    ensureSelection();
+    renderAll();
+  }
+
+  function linkTypeMenuItems(p) {
+    return Links.LINK_TYPES.map((t) => ({
+      label: t.name,
+      dot: t.color,
+      checked: p.linkType === t.id,
+      action: () => setLinkType(p, t.id)
+    }));
+  }
+
+  function linkMenuItems(p, pickerAnchor) {
+    return [
+      { label: 'Open in Browser', icon: I.openOut, hint: 'Ctrl+O', action: () => openLink(p) },
+      { label: 'Copy Link', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      { sep: true },
+      { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
+      { label: 'Change Type…', icon: I.folder, action: (pos) => openMenu(linkTypeMenuItems(p), pickerAnchor || pos) },
+      { label: 'Change Address…', icon: I.pencil, action: () => changeAddress(p) },
+      settings().linkPreviews
+        ? {
+            label: 'Refresh Details',
+            icon: I.refresh,
+            action: () => {
+              readLink(p, true);
+              renderList();
+              refreshLinkDetail(p);
+            }
+          }
+        : null,
+      { sep: true },
+      { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
+    ];
   }
 
   function previewHtml(content, values) {
@@ -882,7 +1228,7 @@
 
   async function renameTagFlow(tag) {
     const res = await openSheet({
-      html: `<h2>Rename Tag</h2><p>Renames #${esc(tag)} on every prompt that uses it.</p>
+      html: `<h2>Rename Tag</h2><p>Renames #${esc(tag)} everywhere it’s used.</p>
         <label class="field"><span>New name</span><input class="text-field" id="tag-name" maxlength="40" spellcheck="false" /></label>`,
       actions: [
         { label: 'Cancel', value: null },
@@ -909,7 +1255,7 @@
     const n = state.lib.prompts.filter((p) => p.tags.some((t) => t.toLowerCase() === tag.toLowerCase())).length;
     const ok = await confirmSheet({
       title: `Remove the tag #${tag}?`,
-      message: `It will be taken off ${plural(n, 'prompt')}. The prompts themselves stay.`,
+      message: `It will be taken off ${plural(n, 'item')}. Nothing else about them changes.`,
       confirm: 'Remove Tag',
       danger: true
     });
@@ -948,6 +1294,7 @@
         { label: 'Delete Permanently…', danger: true, action: () => deleteForever(p) }
       ];
     }
+    if (PV.isLink(p)) return linkMenuItems(p);
     return [
       { label: 'Copy Prompt', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
       PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', action: () => copyPrompt(p, true) } : null,
@@ -1227,6 +1574,12 @@
             <button class="switch${s.launchAtLogin ? ' on' : ''}" data-set="launchAtLogin" role="switch" aria-checked="${s.launchAtLogin}" aria-label="Open at login"></button></div>`
           }
         </div></div>
+        <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Read page details<small>Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault never goes online.</small></div>
+            <button class="switch${s.linkPreviews ? ' on' : ''}" data-set="linkPreviews" role="switch" aria-checked="${s.linkPreviews}" aria-label="Read page details"></button></div>
+          <div class="settings-row"><div class="lbl">Opening animation<small>Plays when Prompt Vault starts. Click or press any key to skip it.</small></div>
+            <button class="switch${s.intro ? ' on' : ''}" data-set="intro" role="switch" aria-checked="${s.intro}" aria-label="Opening animation"></button></div>
+        </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
             <button class="btn" data-set="export">Export…</button></div>
@@ -1268,7 +1621,7 @@
           const b = e.target.closest('[data-set]');
           if (!b) return;
           const key = b.dataset.set;
-          if (key === 'closeToTray' || key === 'launchAtLogin') {
+          if (['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro'].includes(key)) {
             settings()[key] = !settings()[key];
             await apply();
           } else if (key === 'hotkey') {
@@ -1320,7 +1673,7 @@
     ensureSelection();
     renderAll();
     const parts = [];
-    if (added) parts.push(`${plural(added, 'prompt')} added`);
+    if (added) parts.push(`${plural(added, 'item')} added`);
     if (updated) parts.push(`${updated} updated`);
     if (categoriesAdded) parts.push(`${plural(categoriesAdded, 'category', 'categories')} added`);
     hud(parts.length ? parts.join(', ') : 'Nothing new to import');
@@ -1363,9 +1716,17 @@
     if (changed) renderDetail();
   }
 
+  /** Prompts go into categories, links into link types; everything else takes both. */
+  function canDrop(target, p) {
+    if (!p) return false;
+    if (target.startsWith('link:')) return PV.isLink(p);
+    if (target === 'uncategorized' || target.startsWith('cat:')) return !PV.isLink(p);
+    return true;
+  }
+
   function applyDrop(target, id) {
     const p = findPrompt(id);
-    if (!p) return;
+    if (!canDrop(target, p)) return;
     if (target === 'trash') {
       trashPrompt(p);
       return;
@@ -1375,10 +1736,14 @@
     else if (target === 'uncategorized') p.categoryId = null;
     else if (target.startsWith('cat:')) p.categoryId = target.slice(4);
     else if (target.startsWith('tag:')) p.tags = PV.uniqueTags(p.tags.concat(target.slice(4)));
+    else if (target.startsWith('link:')) {
+      p.linkType = target.slice(5);
+      p.typeLocked = true;
+    }
     touch(p);
     ensureSelection();
     renderAll();
-    if (target.startsWith('cat:')) hud(`Moved to ${viewTitle(target)}`);
+    if (target.startsWith('cat:') || target.startsWith('link:')) hud(`Moved to ${viewTitle(target)}`);
   }
 
   function clearDropTargets() {
@@ -1389,6 +1754,12 @@
     new: () => createPrompt(),
     'new-category': () => newCategory(null),
     copy: () => copyPrompt(selected()),
+    'add-link': () => addLinkFlow(),
+    'open-link': () => openLink(selected()),
+    'pick-link-type': (el) => {
+      const p = selected();
+      if (PV.isLink(p)) openMenu(linkTypeMenuItems(p), el);
+    },
     'export-md': () => exportMarkdown(selected()),
     'toggle-fav': () => toggleFavorite(selected()),
     'pick-category': (el) => {
@@ -1398,6 +1769,10 @@
     more: (el) => {
       const p = selected();
       if (!p) return;
+      if (PV.isLink(p)) {
+        openMenu(linkMenuItems(p, $('#link-type')), el);
+        return;
+      }
       openMenu(
         [
           PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', icon: I.copy, action: () => copyPrompt(p, true) } : null,
@@ -1435,7 +1810,6 @@
     els.searchClear.innerHTML = I.clear;
     $('.search-icon').innerHTML = I.search;
     els.sortBtn.innerHTML = I.sort;
-    els.newBtn.innerHTML = I.compose;
     els.settingsBtn.innerHTML = I.sliders;
     els.newCategoryBtn.innerHTML = `${I.plus}<span>New Category</span>`;
 
@@ -1447,7 +1821,7 @@
       els.search.focus();
     });
     els.sortBtn.addEventListener('click', () => sortMenu(els.sortBtn));
-    els.newBtn.addEventListener('click', createPrompt);
+    els.newBtn.addEventListener('click', () => (isLinkView(state.view) ? addLinkFlow() : createPrompt()));
     els.settingsBtn.addEventListener('click', openSettings);
     els.newCategoryBtn.addEventListener('click', () => newCategory(null));
 
@@ -1477,6 +1851,11 @@
     els.list.addEventListener('dblclick', (e) => {
       const row = e.target.closest('.row');
       if (!row) return;
+      const p = findPrompt(row.dataset.id);
+      if (PV.isLink(p)) {
+        openLink(p);
+        return;
+      }
       const t = $('#content-input');
       if (t && !t.readOnly) t.focus();
     });
@@ -1531,9 +1910,21 @@
         return;
       }
       if (e.target.closest('#sidebar')) {
-        openMenu([{ label: 'New Category…', icon: I.plus, action: () => newCategory(null) }], pos);
+        openMenu(
+          [
+            { label: 'New Category…', icon: I.plus, action: () => newCategory(null) },
+            { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow }
+          ],
+          pos
+        );
       } else if (e.target.closest('#list-pane')) {
-        openMenu([{ label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt }], pos);
+        openMenu(
+          [
+            { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
+            { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow }
+          ],
+          pos
+        );
       }
     });
 
@@ -1553,7 +1944,7 @@
     });
     els.sidebar.addEventListener('dragover', (e) => {
       const t = e.target.closest('[data-drop]');
-      if (!t || !state.dragId) return;
+      if (!t || !state.dragId || !canDrop(t.dataset.drop, findPrompt(state.dragId))) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       if (!t.classList.contains('drop-target')) {
@@ -1586,15 +1977,28 @@
     window.addEventListener('blur', closeMenu);
     window.addEventListener('resize', closeMenu);
 
+    // pasting a web address anywhere outside a text field saves it as a link
+    document.addEventListener('paste', (e) => {
+      if (state.sheet || state.menu || isEditable(e.target) || isEditable(document.activeElement)) return;
+      const url = Links.pastedUrl(e.clipboardData ? e.clipboardData.getData('text/plain') : '');
+      if (!url) return;
+      e.preventDefault();
+      addLink(url);
+    });
+
     // keyboard
     document.addEventListener('keydown', onKeyDown);
 
     // events from the main process
     api.on('focus-search', () => {
+      Intro.dismiss();
       if (state.sheet) return;
       focusSearch();
     });
-    api.on('new-prompt', createPrompt);
+    api.on('new-prompt', () => {
+      Intro.dismiss();
+      createPrompt();
+    });
     api.on('window-focus', (focused) => {
       document.documentElement.classList.toggle('inactive', !focused);
       if (focused) renderList(); // refresh relative dates
@@ -1624,6 +2028,8 @@
 
     if (mod && !e.altKey) {
       if (k === 'n' && !e.shiftKey) createPrompt();
+      else if (k === 'l' && !e.shiftKey) addLinkFlow();
+      else if (k === 'o' && !e.shiftKey) openLink(selected());
       else if (k === 'f' || k === 'k') focusSearch();
       else if (k === 'enter') copyPrompt(selected());
       else if (k === 'c' && e.shiftKey) copyPrompt(selected());
@@ -1684,6 +2090,12 @@
         window.__lastExport = { name, text };
         return { ok: true, name };
       },
+      openLink: async (url) => {
+        window.__lastOpened = url;
+        return true;
+      },
+      previewLink: async (url) => (window.__previewLink ? window.__previewLink(url) : null),
+      whenShown: async () => true,
       openDataFolder: async () => {},
       window: { minimize() {}, toggleMaximize() {}, close() {} },
       on: () => () => {}
@@ -1717,8 +2129,14 @@
       bindEvents();
       ensureSelection();
       renderAll();
+
+      if (settings().intro && !state.info.startHidden && !state.info.screenshot) {
+        await api.whenShown();
+        Intro.play();
+      } else Intro.dismiss();
     } catch (err) {
       console.error(err);
+      Intro.dismiss();
       document.body.innerHTML = `<div class="detail-empty" style="height:100vh"><strong>Prompt Vault couldn’t start</strong><span>${esc(
         err && err.message
       )}</span></div>`;

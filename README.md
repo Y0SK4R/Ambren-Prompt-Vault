@@ -24,9 +24,11 @@
 - **Export as Markdown.** Click the document button next to the star (or press `Ctrl+E`) to save a prompt as a `.md` file, ready to attach to a chat or add to a project or skill. The title becomes a `# heading`, blanks are filled in first, and files that start with front matter (like a `SKILL.md`) are saved exactly as written.
 - **Opens from anywhere.** Press `Ctrl+Shift+Space` in any app to bring Prompt Vault up with the search box ready. Type, press `Enter`, and the prompt is on your clipboard.
 - **Fast search.** Every word has to match. Title matches rank first. Type `#tag` to search tags only.
+- **Links that sort themselves.** Keep useful websites, tools and repositories next to your prompts. Copy an address and press `Ctrl+V` in Prompt Vault (or press `Ctrl+L`), and it's filed as UI & Components, Animation, Repositories, AI Tools and so on. Open it in your browser or copy it in one click.
 - **Favorites, Recently Used and Recently Deleted.** Deleted prompts stay in Recently Deleted for 30 days, so nothing is lost by accident.
 - **Looks at home on a Mac or a PC.** Frosted-glass sidebar on Windows 11, traffic-light window buttons, smooth sheets and menus, and automatic light and dark mode.
-- **Your data stays on your computer.** No account, no internet connection and no tracking. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
+- **A proper entrance.** A short opening animation unlocks the vault and drops everything into place. Any click or key skips it, and you can turn it off in Settings.
+- **Your data stays on your computer.** No account and no tracking. The app only goes online to [read the details of a link you save](#links), and you can turn that off. Everything saves automatically, with a backup copy. Export and import your library as a `.json` file at any time.
 
 ![Prompt Vault in dark mode](docs/screenshot-dark.png)
 
@@ -46,6 +48,8 @@ Requires Windows 10 or 11 (64-bit). The frosted-glass sidebar needs Windows 11 2
 | --- | --- |
 | `Ctrl+Shift+Space` | Open Prompt Vault from anywhere (you can change it in Settings) |
 | `Ctrl+N` | New prompt |
+| `Ctrl+L` | Add a link (or just paste a web address when you're not typing in a text field) |
+| `Ctrl+O` | Open the selected link in your browser |
 | `Ctrl+F` or `Ctrl+K` | Search |
 | `↑` `↓` | Move through the list (works while searching too) |
 | `Enter` | Copy the selected prompt (from the search box or the list) |
@@ -70,7 +74,15 @@ You are a senior {{language}} engineer. Review the code below for bugs and secur
 
 When you copy this prompt, Prompt Vault asks for `language` and `code`, then copies the finished text. Blanks you leave empty stay as they are. To copy the raw text with the braces, right-click the prompt and choose **Copy Without Filling Blanks**.
 
-## Where your prompts are saved
+## Links
+
+When you save a link, Prompt Vault visits that page once to read its title, description and icon. **Refresh Details** in the link's menu visits it again. That is the only time the app connects to the internet: it sends no cookies, runs nothing on the page, never visits addresses on your own computer or network, and sends nothing about your library. The website sees an ordinary visit from your IP address.
+
+To stay fully offline, turn off **Settings → Read page details**. Links are then sorted by their address alone.
+
+Sorting uses built-in rules, not AI, so it sometimes guesses wrong. Pick another type at the top of the link and it stays that way; new links from the same site will follow your choice.
+
+## Where your prompts and links are saved
 
 Your library is a single file at `%APPDATA%\Prompt Vault\library.json`, with a backup of the previous version next to it. **Settings → Data folder → Show** opens that folder. Use **Settings → Export** to back up your prompts or move them to another computer.
 
@@ -91,7 +103,7 @@ Other scripts: `npm run icon` re-renders `assets/icon.png` from `assets/icon.svg
 
 ### How it's built
 
-- [Electron](https://www.electronjs.org/) with a sandboxed, context-isolated renderer and no remote content
+- [Electron](https://www.electronjs.org/) with a sandboxed, context-isolated renderer and no remote content (the page reader for links is in `src/main/link-preview.js`)
 - Plain HTML, CSS and JavaScript, no UI framework
 - [Inter](https://rsms.me/inter/) typeface (SIL Open Font License), bundled so it works offline
 - [electron-builder](https://www.electron.build/) for the NSIS installer and portable build

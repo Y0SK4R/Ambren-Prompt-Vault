@@ -20,13 +20,13 @@ only the main process touches the network.
 - Keys pressed to skip the opening must not act on the library (such as `Delete`).
 
 ## Tasks
-- [ ] **1. `src/shared/links.js`** (test/links.test.js): `normalizeUrl(text) -> string|null`, `pastedUrl(text)`,
+- [x] **1. `src/shared/links.js`** (test/links.test.js): `normalizeUrl(text) -> string|null`, `pastedUrl(text)`,
   `linkKey(url)`, `hostOf(url)`, `titleFromUrl(url)`, `isPublicUrl(url)`, `isRepoUrl(url)`,
   `classifyLink({url,title,description}, links) -> typeId`, `LINK_TYPES`.
-- [ ] **2. `src/shared/lib.js`** (test/lib.test.js): link fields, `newLink(url, lib)`, `findLink(lib, url)`,
+- [x] **2. `src/shared/lib.js`** (test/lib.test.js): link fields, `newLink(url, lib)`, `findLink(lib, url)`,
   `applyPreview(lib, link, preview)`, views `links` and `link:<type>`, counts, search, settings `linkPreviews` and `intro`.
-- [ ] **3. `src/main/link-preview.js`** (test/link-preview.test.js): `parsePreview(html, baseUrl)`,
+- [x] **3. `src/main/link-preview.js`** (test/link-preview.test.js): `parsePreview(html, baseUrl)`,
   `fetchPreview(url, {fetch}) -> {title, description, icon}|null`; IPC `link:preview`, `link:open`.
-- [ ] **4. Renderer**: sidebar, rows, detail, add sheet, paste, menus, drag and drop, settings.
-- [ ] **5. `src/renderer/intro.js`** and its styles.
-- [ ] **6. README, version 1.2.0**, and a run of the real Electron app.
+- [x] **4. Renderer**: sidebar, rows, detail, add sheet, paste, menus, drag and drop, settings.
+- [x] **5. `src/renderer/intro.js`** and its styles.
+- [x] **6. README, version 1.2.0**, and a run of the real Electron app.

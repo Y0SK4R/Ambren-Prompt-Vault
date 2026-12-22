@@ -103,11 +103,25 @@
     return !!repoName(url);
   }
 
-  /** The best title an address alone can give: "owner/repo", "Uiverse", or the host. */
+  const GENERIC_TITLE = /^(home|home ?page|index|welcome|untitled|main)$/i;
+
+  /** A page's own title, tidied. Homepages often append a slogan: "Uiverse | The Largest Library…". */
+  function pageTitle(title, url) {
+    const s = (typeof title === 'string' ? title : '').trim();
+    const parts = s.split(/\s+[|\-–—·•»:]\s+/).filter((x) => x && !GENERIC_TITLE.test(x));
+    if (!parts.length) return '';
+    const u = parse(url);
+    const isHome = !!u && u.pathname === '/';
+    return (isHome ? parts[0] : s).slice(0, 200);
+  }
+
+  /** The best title an address alone can give: "owner/repo", "Uiverse", or the address itself. */
   function titleFromUrl(url) {
     const repo = repoName(url);
     if (repo) return repo;
     const host = hostOf(url);
+    const path = parse(url) ? parse(url).pathname.replace(/\/+$/, '') : '';
+    if (path) return (host + path).slice(0, 80);
     const labels = host.split('.');
     if (labels.length !== 2) return host;
     return labels[0][0].toUpperCase() + labels[0].slice(1);
@@ -227,5 +241,5 @@
     return best;
   }
 
-  return { LINK_TYPES, normalizeUrl, pastedUrl, hostOf, linkKey, isPublicUrl, isRepoUrl, titleFromUrl, classifyLink };
+  return { LINK_TYPES, normalizeUrl, pastedUrl, hostOf, linkKey, isPublicUrl, isRepoUrl, pageTitle, titleFromUrl, classifyLink };
 });

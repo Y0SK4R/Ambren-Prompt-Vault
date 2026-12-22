@@ -18,6 +18,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const Store = require('./store');
+const { fetchPreview } = require('./link-preview');
+const { normalizeUrl } = require('../shared/links');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ICON = path.join(ROOT, 'assets', 'icon.png');
@@ -30,12 +32,13 @@ if (SCREENSHOT) {
 }
 
 const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
+const START_HIDDEN = process.argv.includes('--hidden');
 let win = null;
 let tray = null;
 let store = null;
 let quitting = false;
 let lastMarkdownDir = ''; // the folder of the last Markdown export, so the next one opens there
-let settings = { theme: 'system', hotkey: DEFAULT_HOTKEY, closeToTray: true, launchAtLogin: false };
+let settings = { theme: 'system', hotkey: DEFAULT_HOTKEY, closeToTray: true, launchAtLogin: false, linkPreviews: true };
 
 /** Translucent (acrylic) windows need Windows 11 22H2 (build 22621) or newer. */
 function materialSupported() {
@@ -254,7 +257,8 @@ function applySettings(next) {
     theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : 'system',
     hotkey: typeof s.hotkey === 'string' ? s.hotkey : DEFAULT_HOTKEY,
     closeToTray: s.closeToTray !== false,
-    launchAtLogin: !!s.launchAtLogin
+    launchAtLogin: !!s.launchAtLogin,
+    linkPreviews: s.linkPreviews !== false
   };
   nativeTheme.themeSource = SCREENSHOT && process.env.PV_THEME ? process.env.PV_THEME : settings.theme;
   const hotkeyOk = registerHotkey(settings.hotkey);
@@ -273,8 +277,27 @@ function registerIpc() {
     platform: process.platform,
     portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
     screenshot: !!SCREENSHOT,
+    startHidden: START_HIDDEN,
     dataPath: store.file
   }));
+
+  // Resolves once the window is on screen, so the opening animation isn't played to nobody.
+  ipcMain.handle('app:when-shown', () => {
+    if (!win || win.isVisible()) return true;
+    return new Promise((resolve) => win.once('show', () => resolve(true)));
+  });
+
+  // Links: both check the address again, because it may come from an imported file.
+  ipcMain.handle('link:open', async (_e, url) => {
+    const safe = normalizeUrl(url);
+    if (!safe) return false;
+    await shell.openExternal(safe);
+    return true;
+  });
+  ipcMain.handle('link:preview', (_e, url) => {
+    const safe = normalizeUrl(url);
+    return safe && settings.linkPreviews ? fetchPreview(safe) : null;
+  });
 
   ipcMain.handle('data:load', () => store.load());
   ipcMain.handle('data:save', (_e, data) => store.save(data));
@@ -366,7 +389,7 @@ if (!SCREENSHOT && !app.requestSingleInstanceLock()) {
     applySettings(saved && saved.settings);
     registerIpc();
     if (!SCREENSHOT) createTray();
-    createWindow({ startHidden: process.argv.includes('--hidden') });
+    createWindow({ startHidden: START_HIDDEN });
   });
 
   app.on('before-quit', () => {

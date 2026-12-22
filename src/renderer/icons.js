@@ -54,6 +54,23 @@
     exportDoc: wrap(
       '<path d="M13.25 3.75H7.5A1.75 1.75 0 0 0 5.75 5.5v13a1.75 1.75 0 0 0 1.75 1.75h9a1.75 1.75 0 0 0 1.75-1.75V9.25z"/><path d="M13.25 3.75V8.5a.75.75 0 0 0 .75.75h4.25"/><path d="M12 11.75v5.5M9.6 14.9 12 17.3l2.4-2.4"/>'
     ),
+    link: wrap(
+      '<path d="M10.2 13.8a4 4 0 0 0 5.7 0l3.2-3.2a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M13.8 10.2a4 4 0 0 0-5.7 0l-3.2 3.2a4 4 0 0 0 5.7 5.7l1.2-1.2"/>'
+    ),
+    openOut: wrap('<path d="M13.5 4.5h6v6M19.5 4.5l-8.25 8.25"/><path d="M17.5 13.75v3.5a2.25 2.25 0 0 1-2.25 2.25h-8.5a2.25 2.25 0 0 1-2.25-2.25v-8.5A2.25 2.25 0 0 1 6.75 6.5h3.5"/>'),
+    refresh: wrap('<path d="M19.25 12a7.25 7.25 0 1 1-2.1-5.1L19.5 9.2"/><path d="M19.5 4.75V9.2h-4.4"/>'),
+    // one symbol per link type, shown when a site has no icon of its own
+    type: {
+      ui: wrap('<rect x="4" y="4" width="7" height="7" rx="1.75"/><rect x="13" y="4" width="7" height="7" rx="3.5"/><rect x="4" y="13" width="16" height="7" rx="1.75"/>'),
+      animation: wrap('<path d="M4 18C9 18 8.5 6 20 6"/><circle cx="4.5" cy="18" r="1.25" fill="currentColor"/><circle cx="19.5" cy="6" r="1.25" fill="currentColor"/>'),
+      design: wrap('<path d="M12 4a8 8 0 1 0 0 16c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-.9.7-1.5 1.7-1.5h2A3.5 3.5 0 0 0 20 10.7C20 6.9 16.4 4 12 4z"/><circle cx="8" cy="11" r=".9" fill="currentColor"/><circle cx="11.5" cy="7.9" r=".9" fill="currentColor"/><circle cx="15.5" cy="9.25" r=".9" fill="currentColor"/>'),
+      icons: wrap('<path d="M3.75 18 8.5 6l4.75 12M5.4 14h6.2"/><circle cx="17.5" cy="15" r="2.9"/><path d="M20.4 12v6"/>'),
+      repos: wrap('<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 3.5-10 2-10 6"/>'),
+      ai: wrap('<path d="M11 4.5c.8 4 2.2 5.5 6.2 6.3-4 .8-5.4 2.3-6.2 6.3-.8-4-2.2-5.5-6.2-6.3 4-.8 5.4-2.3 6.2-6.3z"/><path d="M18 15.5v4M16 17.5h4"/>'),
+      dev: wrap('<path d="M8 7.5 3.75 12 8 16.5M16 7.5 20.25 12 16 16.5M13.5 5.5l-3 13"/>'),
+      learning: wrap('<path d="M12 6.75C10 5.25 7.25 4.9 4 5v12.5c3.25-.1 6 .25 8 1.75 2-1.5 4.75-1.85 8-1.75V5c-3.25-.1-6 .25-8 1.75zM12 6.75v12.5"/>'),
+      other: wrap('<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.2 3.5 5 3.5 8s-1 5.8-3.5 8c-2.5-2.2-3.5-5-3.5-8s1-5.8 3.5-8z"/>')
+    },
     pencil: wrap('<path d="M15.6 4.4a2 2 0 0 1 2.9 2.9L8.25 17.6l-3.9 1 1-3.9z"/>')
   };
 })();

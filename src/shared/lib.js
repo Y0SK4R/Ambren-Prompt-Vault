@@ -178,7 +178,7 @@
     if (pv.description) link.description = str(pv.description).slice(0, 600);
     if (isIcon(pv.icon)) link.icon = pv.icon;
     // Repository pages have long, noisy titles; "owner/repo" from the address reads better.
-    if (!link.title.trim() && pv.title && !Links.isRepoUrl(link.url)) link.title = str(pv.title).slice(0, 200);
+    if (!link.title.trim() && !Links.isRepoUrl(link.url)) link.title = Links.pageTitle(pv.title, link.url);
     if (!link.typeLocked) {
       link.linkType = Links.classifyLink({ url: link.url, title: pv.title, description: link.description }, lib.prompts);
     }

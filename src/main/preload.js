@@ -6,6 +6,7 @@ const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'open-settings'];
 
 contextBridge.exposeInMainWorld('api', {
   info: () => ipcRenderer.invoke('app:info'),
+  whenShown: () => ipcRenderer.invoke('app:when-shown'),
   load: () => ipcRenderer.invoke('data:load'),
   save: (data) => ipcRenderer.invoke('data:save', data),
   saveSync: (data) => ipcRenderer.sendSync('data:save-sync', data),
@@ -14,6 +15,8 @@ contextBridge.exposeInMainWorld('api', {
   exportFile: (data) => ipcRenderer.invoke('data:export', data),
   importFile: () => ipcRenderer.invoke('data:import'),
   exportMarkdown: (fileName, text) => ipcRenderer.invoke('prompt:export-md', fileName, text),
+  openLink: (url) => ipcRenderer.invoke('link:open', url),
+  previewLink: (url) => ipcRenderer.invoke('link:preview', url),
   openDataFolder: () => ipcRenderer.invoke('data:open-folder'),
   window: {
     minimize: () => ipcRenderer.send('win:minimize'),

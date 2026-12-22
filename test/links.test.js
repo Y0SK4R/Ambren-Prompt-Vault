@@ -35,7 +35,8 @@ test('isPublicUrl is false for this computer and private networks', () => {
 });
 
 test('titleFromUrl', () => {
-  assert.equal(L.titleFromUrl('https://www.uiverse.io/x'), 'Uiverse');
+  assert.equal(L.titleFromUrl('https://www.uiverse.io/'), 'Uiverse');
+  assert.equal(L.titleFromUrl('https://www.npmjs.com/package/x'), 'npmjs.com/package/x');
   assert.equal(L.titleFromUrl('https://github.com/a/b.git'), 'a/b');
   assert.equal(L.titleFromUrl('https://fonts.google.com/'), 'fonts.google.com');
 });
@@ -76,4 +77,14 @@ test('a type chosen by hand is reused for the same site, except on shared hosts'
   const link = (url, linkType) => ({ kind: 'link', url, linkType, typeLocked: true, deletedAt: null, updatedAt: 1 });
   assert.equal(L.classifyLink({ url: 'https://zzz.example/2' }, [link('https://zzz.example/1', 'animation')]), 'animation');
   assert.equal(L.classifyLink({ url: 'https://github.com/c/d' }, [link('https://github.com/a/b', 'ui')]), 'repos');
+});
+
+test('pageTitle keeps names short and skips empty ones like "Homepage"', () => {
+  const t = (title, url) => L.pageTitle(title, url || 'https://a.com/');
+  assert.equal(t('Uiverse | The Largest Library of Open-Source UI elements'), 'Uiverse');
+  assert.equal(t('Home - Acme'), 'Acme');
+  assert.equal(t('Homepage'), '');
+  assert.equal(t('Lucide Icons'), 'Lucide Icons');
+  assert.equal(t('Docs | Array.prototype.map() and everything about it', 'https://a.com/map'), 'Docs | Array.prototype.map() and everything about it');
+  assert.equal(t(undefined), '');
 });
