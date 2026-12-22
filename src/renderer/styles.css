@@ -62,7 +62,7 @@
 
     --window: #1e1e1e;
     --sidebar: #2a2a2c;
-    --sidebar-material: rgba(38, 38, 42, 0.55);
+    --sidebar-material: rgba(38, 38, 42, 0.82); /* stays readable even over a white window */
     --list: #1c1c1e;
     --detail: #1e1e1e;
     --elevated: #2c2c2e;

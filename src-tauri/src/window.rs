@@ -78,10 +78,16 @@ pub fn create(app: &AppHandle, state_file: &Path) -> tauri::Result<WebviewWindow
     Ok(win)
 }
 
-/// Translucent (acrylic) windows need Windows 11 22H2 (build 22621) or newer.
+/// Translucent (acrylic) windows need Windows 11 22H2 (build 22621) or newer,
+/// and "Transparency effects" turned on in Windows' settings.
 pub fn material_supported() -> bool {
     #[cfg(windows)]
-    return windows_version::OsVersion::current().build >= 22621;
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let personalize = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        let effects = personalize.and_then(|k| k.get_value::<u32, _>("EnableTransparency")).unwrap_or(1);
+        effects != 0 && windows_version::OsVersion::current().build >= 22621
+    }
     #[cfg(not(windows))]
     false
 }

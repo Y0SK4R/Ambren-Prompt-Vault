@@ -40,10 +40,10 @@ const windowVisible = () =>
     `Add-Type -Name V -Namespace W -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, 'Prompt Vault'))`
   ) === 'True';
 
-/** The whole screen, which also shows the window's own look. */
+/** The whole screen, which also shows the window's own look. Returns how light the sidebar is, 0 to 255. */
 function photographScreen(name) {
-  powershell(
-    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(shots, name)}')`
+  return powershell(
+    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(shots, name)}'); $p=$i.GetPixel(120,690); ($p.R+$p.G+$p.B)/3`
   );
 }
 
@@ -142,7 +142,10 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, 'dark.png') });
-  photographScreen('desktop.png');
+  const material = (await page.evaluate(() => window.PVApi.info())).materialSupported;
+  const lightness = Number(photographScreen('desktop.png'));
+  console.log(`Dark sidebar: lightness ${lightness}, translucent: ${material}`);
+  assert.ok(lightness < 90, 'the sidebar should be dark in dark mode');
 
 
   /* window buttons */
