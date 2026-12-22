@@ -1,7 +1,8 @@
 //! Reads a page the user saved as a link, and its icon.
 //! This is the only code in the app that connects to the internet. It sends no cookies, runs nothing
 //! from the page, and refuses local and private addresses, also after a redirect or a DNS lookup.
-//! The one other thing it downloads is the speech model for voice typing (voice.rs), when asked to.
+//! Besides pages it gets the speech model for voice typing (voice.rs), when asked to, and new versions
+//! of the app (update.rs), unless that's turned off.
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use reqwest::{
@@ -11,9 +12,16 @@ use reqwest::{
     Client, Response,
 };
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
+    fs,
+    io::Write,
     net::{IpAddr, Ipv4Addr},
-    sync::Arc,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 use url::{Host, Url};
@@ -166,7 +174,51 @@ impl Fetcher {
     }
 }
 
-/// A large file from an address that's part of the app. The caller checks what arrives.
+/// Downloads a file that has to match its size and fingerprint. `what` names it in messages, and
+/// `progress` gets a number from 0 to 1. Ok(false) when it was cancelled.
+pub async fn save(url: &str, size: u64, sha256: &str, to: &Path, what: &str, cancel: &AtomicBool, progress: impl Fn(f64)) -> Result<bool, String> {
+    let mut part = to.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let result = async {
+        fs::create_dir_all(to.parent().unwrap_or(to)).map_err(|e| e.to_string())?;
+        let mut file = fs::File::create(&part).map_err(|e| e.to_string())?;
+        let offline = || format!("Couldn’t download the {what}. Check your internet connection and try again.");
+        let mut response = download(url).await.ok_or_else(offline)?;
+        let (mut hash, mut done, mut told) = (Sha256::new(), 0u64, 0.0);
+        while let Some(bytes) = response.chunk().await.map_err(|_| offline())? {
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(false);
+            }
+            done += bytes.len() as u64;
+            if done > size {
+                break;
+            }
+            hash.update(&bytes);
+            file.write_all(&bytes).map_err(|e| format!("Couldn’t save the {what}: {e}"))?;
+            let now = done as f64 / size as f64;
+            if now - told >= 0.005 {
+                told = now;
+                progress(now);
+            }
+        }
+        let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if done != size || found != sha256 {
+            return Err(format!("The {what} didn’t arrive in one piece. Please try again."));
+        }
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
+        fs::rename(&part, to).map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+    .await;
+    if !matches!(result, Ok(true)) {
+        let _ = fs::remove_file(&part);
+    }
+    result
+}
+
+/// Something from an address that's part of the app. The caller checks what arrives.
 pub async fn download(url: &str) -> Option<Response> {
     let client = Client::builder()
         .https_only(true)
@@ -184,7 +236,7 @@ fn content_type(res: &Response) -> String {
 }
 
 /// At most `max` bytes, and whether that was everything.
-async fn body(mut res: Response, max: usize) -> Option<(Vec<u8>, bool)> {
+pub async fn body(mut res: Response, max: usize) -> Option<(Vec<u8>, bool)> {
     let mut out = Vec::new();
     while let Some(chunk) = res.chunk().await.ok()? {
         out.extend_from_slice(&chunk);

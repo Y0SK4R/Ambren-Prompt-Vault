@@ -15,8 +15,10 @@ I created this app to save, organize and copy my AI prompts. It's a Windows 11 d
 - **Saves links** to websites, tools and repositories, and sorts them by itself.
 - **Types what you say**, on your own computer.
 - **Helps with long prompts:** highlights, checklists, and sections that fold away.
-- **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something.
-- **Opens from anywhere** with `Ctrl+Shift+Space`.
+- **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something, with a goal for the week.
+- **Works from anywhere.** `Ctrl+Shift+Space` opens a small bar on top of what you're doing: type a few letters, press Enter, and the prompt is copied.
+- **Reads your text files.** Drop `.txt` or `.md` files on it and it finds the prompts in them and sorts them.
+- **Updates itself.**
 
 There's more in the app itself, like themes, keyboard sounds and a little snow in December.
 
@@ -30,7 +32,7 @@ Windows may say it "protected your PC", because the app isn't signed. Click **Mo
 
 ## Your data
 
-Everything stays on your computer, in `%APPDATA%\Prompt Vault\library.json`. There's no account and no tracking. The app only goes online to read the title and icon of a link you save (you can turn that off in Settings), and to download the speech model if you want voice typing.
+Everything stays on your computer, in `%APPDATA%\Prompt Vault\library.json`. There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
 
 ## Building it yourself
 

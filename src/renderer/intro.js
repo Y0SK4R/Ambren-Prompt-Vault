@@ -111,5 +111,12 @@
     timers.push(setTimeout(dismiss, REVEAL_AT + REVEAL_FOR));
   }
 
-  window.PVIntro = { play, dismiss };
+  /** Only the last part: everything flies into place. After the first steps. */
+  function assemble() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    reveal();
+    setTimeout(cleanUp, REVEAL_FOR + 900);
+  }
+
+  window.PVIntro = { play, dismiss, assemble };
 })();

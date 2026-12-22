@@ -1,6 +1,8 @@
 # Tests the app and builds the Windows installer and portable .exe.
 # Every push: the files are attached to the run (Actions → the run → Artifacts). [skip ci] in the message skips it.
 # To release: attach the files of the finished run on main to a new release. Publishing it starts no second run.
+#
+# The parts run next to each other, and what other people's code compiles to is kept between runs.
 name: Windows build
 
 on:
@@ -15,36 +17,38 @@ concurrency:
   group: windows-build-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
+      # The app's own version is left out, or every new version would start from nothing.
+      - id: key
+        run: echo "key=$( (rustc -V; tr -d '\r' < src-tauri/Cargo.lock | sed '/^name = "prompt-vault"/{n;d}'; tr -d '\r' < src-tauri/Cargo.toml | sed -n '/^\[profile/,$p') | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
-        id: rust-cache
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: rust-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: rust-${{ hashFiles('src-tauri/Cargo.lock') }}-
-      - run: npm run test:native -- --locked --release
+          key: rust-build-${{ steps.key.outputs.key }}
+          restore-keys: |
+            rust-build-
+            rust-
+      - run: npm ci --no-audit --no-fund
       - run: npm run dist
       - name: Collect the installer and the portable .exe
-        shell: bash
         run: |
           version=$(node -p "require('./package.json').version")
           mkdir -p dist
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe "dist/Prompt-Vault-Setup-$version.exe"
+          cp "src-tauri/target/release/bundle/nsis/Prompt Vault_${version}_x64-setup.exe" "dist/Prompt-Vault-Setup-$version.exe"
           cp "src-tauri/target/release/Prompt Vault.exe" "dist/Prompt-Vault-$version-Portable.exe"
           ls -l dist
       # Before the checks, so that the files can be tried even when one of them fails.
@@ -53,26 +57,85 @@ jobs:
           name: Prompt-Vault-Windows
           path: dist/*.exe
           if-no-files-found: error
+      - name: Leave out what the next run makes anyway
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf src-tauri/target/release/bundle
       - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         with:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
-      - name: Use the real app
-        timeout-minutes: 10
-        shell: bash
-        run: |
-          npm install --no-save --no-audit --no-fund playwright-core@1
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      # Only the app itself has to be small and fast.
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: npm test
+      - id: key
+        run: echo "key=$( (rustc -V; tr -d '\r' < src-tauri/Cargo.lock | sed '/^name = "prompt-vault"/{n;d}') | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-test-${{ steps.key.outputs.key }}
+          restore-keys: rust-test-
+      - run: npm run test:native -- --locked --release
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  use:
+    name: Use the real app
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: Prompt-Vault-Windows
+          path: dist
+      - run: npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core@1
+      - run: |
           MSYS_NO_PATHCONV=1 reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v '*' /t REG_SZ /d '--remote-debugging-port=9333' /f
-          node test/e2e/app.js "$(ls dist/*-Portable.exe)" screenshots
-      - name: Upgrade from 1.2.0
-        if: success() || failure()
-        timeout-minutes: 6
-        shell: pwsh
-        run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/*Setup*.exe).FullName
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node test/e2e/app.js "$(ls dist/*-Portable.exe)" screenshots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
           path: screenshots
+
+  upgrade:
+    name: Upgrade from 1.2.0
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: Prompt-Vault-Windows
+          path: dist
+      - shell: pwsh
+        run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/*Setup*.exe).FullName

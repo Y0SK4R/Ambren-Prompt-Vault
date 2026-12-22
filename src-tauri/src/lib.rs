@@ -3,6 +3,10 @@
 
 mod fetch;
 mod store;
+mod taskbar;
+mod texts;
+mod travel;
+mod update;
 mod voice;
 mod window;
 
@@ -37,6 +41,10 @@ struct Settings {
     close_to_tray: bool,
     launch_at_login: bool,
     link_previews: bool,
+    /// What the shortcut brings up: "bar" or "app".
+    hotkey_opens: String,
+    /// The dock on the desktop: "off", "desktop" or "top".
+    desktop_dock: String,
 }
 
 impl Default for Settings {
@@ -47,6 +55,8 @@ impl Default for Settings {
             close_to_tray: true,
             launch_at_login: false,
             link_previews: true,
+            hotkey_opens: "bar".into(),
+            desktop_dock: "off".into(),
         }
     }
 }
@@ -62,14 +72,18 @@ impl Settings {
     }
 }
 
-struct Vault {
+pub(crate) struct Vault {
     store: store::Store,
     fetcher: Option<fetch::Fetcher>,
     voice: Arc<voice::Voice>,
     settings: Mutex<Settings>,
     /// The folder of the last Markdown export, so the next one opens there.
     markdown_dir: Mutex<Option<PathBuf>>,
-    start_hidden: bool,
+    pub start_hidden: bool,
+    /// What the app was started for, until the page asks.
+    asked: Mutex<Option<Value>>,
+    /// An update that's downloaded and checked.
+    update: Mutex<Option<(update::Release, PathBuf)>>,
     quitting: AtomicBool,
 }
 
@@ -77,6 +91,15 @@ impl Vault {
     fn window_file(&self) -> PathBuf {
         self.store.dir.join("window-state.json")
     }
+}
+
+/// What the arguments ask for: a click in the taskbar's menu starts the app with them.
+fn asked(args: &[String]) -> Option<Value> {
+    args.iter().find_map(|a| match a.as_str() {
+        "--new" => Some(json!({ "do": "new" })),
+        "--find" => Some(json!({ "do": "find" })),
+        _ => a.strip_prefix("--copy=").and_then(window::unhex).map(|id| json!({ "do": "copy", "id": id })),
+    })
 }
 
 /// True when running from a loose .exe instead of an installed copy.
@@ -87,12 +110,54 @@ fn is_portable() -> bool {
 
 /* ---------- lifecycle ---------- */
 
+/// Starting the app while it runs ends up here.
+fn started_again(app: &AppHandle, args: &[String]) {
+    match asked(args) {
+        Some(what) if what["do"] == "find" => toggle_bar(app),
+        Some(what) => {
+            window::show(app);
+            let _ = app.emit("asked", what);
+        }
+        None => window::show(app),
+    }
+    sync_desk(app);
+}
+
+fn toggle_bar(app: &AppHandle) {
+    let theme = app.state::<Vault>().settings.lock().unwrap().look();
+    window::toggle_bar(app, None, theme);
+}
+
+/// Shows or hides the dock on the desktop, after the main window came or went.
+fn sync_desk(app: &AppHandle) {
+    let settings = app.state::<Vault>().settings.lock().unwrap().clone();
+    window::sync_desk(app, &settings.desktop_dock, settings.look());
+}
+
+fn show_main(app: &AppHandle) {
+    window::show(app);
+    sync_desk(app);
+}
+
+fn hide_main(app: &AppHandle) {
+    window::hide(app);
+    sync_desk(app);
+}
+
+fn on_shortcut(app: &AppHandle) {
+    if app.state::<Vault>().settings.lock().unwrap().hotkey_opens == "app" {
+        toggle_window(app);
+    } else {
+        toggle_bar(app);
+    }
+}
+
 fn toggle_window(app: &AppHandle) {
     let Some(win) = app.get_webview_window(window::MAIN) else { return };
     if window::in_front(&win) {
-        window::hide(app);
+        hide_main(app);
     } else {
-        window::show(app);
+        show_main(app);
         let _ = app.emit("focus-search", ());
     }
 }
@@ -127,7 +192,13 @@ fn show_tray_hint_once(app: &AppHandle) {
 
 fn on_window_event(win: &tauri::Window, event: &WindowEvent) {
     if win.label() != window::MAIN {
-        return; // a prompt's own window simply closes
+        match event {
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => window::remember_place(win),
+            // Those that are open when the app ends come back with it.
+            WindowEvent::Destroyed if !win.state::<Vault>().quitting.load(Ordering::SeqCst) => window::forget_open(win),
+            _ => {}
+        }
+        return;
     }
     let app = win.app_handle();
     match event {
@@ -140,7 +211,7 @@ fn on_window_event(win: &tauri::Window, event: &WindowEvent) {
             let vault = app.state::<Vault>();
             if vault.settings.lock().unwrap().close_to_tray {
                 window::save(app, &vault.window_file());
-                window::hide(app);
+                hide_main(app);
                 show_tray_hint_once(app);
             } else {
                 quit(app);
@@ -153,7 +224,7 @@ fn on_window_event(win: &tauri::Window, event: &WindowEvent) {
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, label: &str| MenuItemBuilder::with_id(id, label).build(app);
     let menu = MenuBuilder::new(app)
-        .items(&[&item("open", "Open Prompt Vault")?, &item("new", "New Prompt")?])
+        .items(&[&item("open", "Open Prompt Vault")?, &item("find", "Find a Prompt")?, &item("new", "New Prompt")?])
         .separator()
         .item(&item("quit", "Quit Prompt Vault")?)
         .build()?;
@@ -163,9 +234,10 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => window::show(app),
+            "open" => show_main(app),
+            "find" => toggle_bar(app),
             "new" => {
-                window::show(app);
+                show_main(app);
                 let _ = app.emit("new-prompt", ());
             }
             "quit" => quit(app),
@@ -173,7 +245,7 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                window::show(tray.app_handle());
+                show_main(tray.app_handle());
             }
         })
         .build(app)?;
@@ -204,6 +276,8 @@ fn app_info(app: AppHandle, vault: State<Vault>) -> Value {
         "version": app.package_info().version.to_string(),
         "platform": std::env::consts::OS,
         "portable": is_portable(),
+        "travel": travel::dir().is_some(),
+        "asked": vault.asked.lock().unwrap().take(),
         "startHidden": vault.start_hidden,
         "dataPath": vault.store.file(),
     })
@@ -212,7 +286,7 @@ fn app_info(app: AppHandle, vault: State<Vault>) -> Value {
 /// The page is drawn and ready to be seen.
 #[tauri::command]
 fn app_show_window(app: AppHandle) {
-    window::show(&app);
+    show_main(&app);
 }
 
 #[tauri::command]
@@ -250,6 +324,7 @@ fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Va
     }
 
     *vault.settings.lock().unwrap() = settings;
+    sync_desk(&app);
     json!({ "hotkeyOk": hotkey_ok })
 }
 
@@ -280,6 +355,74 @@ async fn data_import(app: AppHandle, win: WebviewWindow) -> Result<Option<Value>
         Ok(data) => json!({ "ok": true, "data": data }),
         Err(e) => json!({ "ok": false, "error": format!("That file isn’t a valid Prompt Vault library ({e}).") }),
     }))
+}
+
+/// Text files with prompts or links in them. None when nothing was chosen.
+#[tauri::command]
+async fn texts_import(app: AppHandle, win: WebviewWindow) -> Option<Value> {
+    let dialog = app.dialog().file().set_parent(&win).set_title("Choose Text Files").add_filter("Text files", &texts::KINDS);
+    let files: Vec<_> = dialog.blocking_pick_files()?.into_iter().filter_map(|f| f.into_path().ok()).collect();
+    let (texts, left) = texts::read(&files);
+    Some(json!({ "files": texts, "unreadable": left }))
+}
+
+/// Puts the app and the library on a USB stick, in a folder the user chooses.
+#[tauri::command]
+async fn travel_pack(app: AppHandle, win: WebviewWindow, vault: State<'_, Vault>) -> Result<Option<Value>, String> {
+    let dialog = app.dialog().file().set_parent(&win).set_title("Choose the USB Stick");
+    let Some(place) = dialog.blocking_pick_folder().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (folder, new) = travel::pack(&exe, &vault.store, &place).map_err(|e| format!("Couldn’t copy to that place: {e}"))?;
+    Ok(Some(json!({ "folder": folder, "new": new })))
+}
+
+/// The latest version when it's newer than this one, or null. `tried` means that installing it was started before.
+#[tauri::command]
+async fn update_check(app: AppHandle, vault: State<'_, Vault>) -> Result<Option<Value>, String> {
+    let Some(release) = update::check(&app.package_info().version.to_string()).await? else { return Ok(None) };
+    let tried = fs::read_to_string(vault.store.dir.join(TRIED)).is_ok_and(|v| v == release.version);
+    let ready = vault.update.lock().unwrap().as_ref().is_some_and(|(r, _)| *r == release);
+    Ok(Some(json!({ "version": release.version, "page": release.page, "tried": tried, "ready": ready, "canInstall": !is_portable() })))
+}
+
+const TRIED: &str = ".update-tried";
+
+/// Gets the installer of the latest version ready. Tells the page how far it is with "update-progress".
+#[tauri::command]
+async fn update_download(app: AppHandle, vault: State<'_, Vault>) -> Result<bool, String> {
+    let Some(release) = update::check(&app.package_info().version.to_string()).await? else { return Ok(false) };
+    let file = update::download(&release, |p| {
+        let _ = app.emit("update-progress", p);
+    });
+    let file = file.await?;
+    *vault.update.lock().unwrap() = Some((release, file));
+    Ok(true)
+}
+
+/// Ends the app and starts the installer, which opens it again. The page has saved everything.
+#[tauri::command]
+fn update_install(app: AppHandle, vault: State<Vault>, hidden: bool) -> Result<(), String> {
+    let ready = vault.update.lock().unwrap().clone();
+    let Some((release, file)) = ready else { return Err("The update isn’t downloaded yet.".into()) };
+    let _ = fs::write(vault.store.dir.join(TRIED), &release.version);
+    update::install(&file, hidden).map_err(|e| format!("Couldn’t start the installer: {e}"))?;
+    vault.quitting.store(true, Ordering::SeqCst);
+    window::save(&app, &vault.window_file());
+    app.exit(0);
+    Ok(())
+}
+
+/// The latest prompts, for the menu of the taskbar button: [[id, name]].
+#[tauri::command]
+fn taskbar_latest(app: AppHandle, latest: Vec<(String, String)>) {
+    // Windows cuts off longer arguments.
+    let items = latest.into_iter().filter(|(id, _)| id.len() <= 100).map(|(id, name)| (name, format!("--copy={}", window::hex(&id)))).collect();
+    let _ = app.run_on_main_thread(move || taskbar::fill(items));
+}
+
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) {
+    let _ = app.notification().builder().title(title).body(body).show();
 }
 
 /// A title like "v1.2 notes" looks like it has an extension, so only these count as one.
@@ -424,6 +567,52 @@ async fn own_open(app: AppHandle, vault: State<'_, Vault>, id: String, title: St
     window::open_own(&app, &id, &title, theme).map_err(|e| e.to_string())
 }
 
+/// The prompts that had a window of their own when the app was last used.
+#[tauri::command]
+fn own_left_open(places: State<window::Places>) -> Vec<String> {
+    places.open_ids()
+}
+
+/// Puts a window at the "left" or "right" of the screen, or "back".
+#[tauri::command]
+fn win_snap(win: WebviewWindow, side: String) {
+    let _ = window::snap(&win, &side);
+}
+
+/// The quick bar: opens it with a prompt, to fill in its blanks.
+#[tauri::command]
+async fn bar_open(app: AppHandle, vault: State<'_, Vault>, id: Option<String>) -> Result<(), String> {
+    let theme = vault.settings.lock().unwrap().look();
+    window::toggle_bar(&app, id, theme);
+    Ok(())
+}
+
+#[tauri::command]
+fn bar_ready(app: AppHandle, win: WebviewWindow) {
+    window::place_bar(&app, &win);
+}
+
+#[tauri::command]
+fn bar_hide(win: WebviewWindow) {
+    window::hide_bar(&win);
+}
+
+/// The dock on the desktop is drawn, or has another size.
+#[tauri::command]
+fn desk_fit(app: AppHandle, win: WebviewWindow, width: f64, height: f64) {
+    let _ = window::fit_desk(&app, &win, width, height);
+    sync_desk(&app);
+}
+
+/// The main window from one of the small ones, and what to do there.
+#[tauri::command]
+fn main_show(app: AppHandle, what: Option<Value>) {
+    show_main(&app);
+    if let Some(what) = what {
+        let _ = app.emit("asked", what);
+    }
+}
+
 /// Passes messages between the main page, which keeps the library, and the prompts in their own windows.
 #[tauri::command]
 fn own_post(app: AppHandle, message: Value) {
@@ -431,14 +620,15 @@ fn own_post(app: AppHandle, message: Value) {
 }
 
 pub fn run() {
+    taskbar::set_app_id();
     tauri::Builder::default()
         // First, so that a second copy hands over to the running one before doing anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| started_again(app, &args)))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        toggle_window(app);
+                        on_shortcut(app);
                     }
                 })
                 .build(),
@@ -452,7 +642,13 @@ pub fn run() {
             // The same folder as versions built with Electron. PV_DATA_DIR is for tests.
             let dir = match std::env::var_os("PV_DATA_DIR") {
                 Some(dir) => PathBuf::from(dir),
-                None => app.path().data_dir()?.join("Prompt Vault"),
+                None => match travel::dir() {
+                    Some(dir) => {
+                        let _ = window::BROWSER_DIR.set(dir.join("browser"));
+                        dir
+                    }
+                    None => app.path().data_dir()?.join("Prompt Vault"),
+                },
             };
             let store = store::Store::new(dir);
             store.remove_old_caches();
@@ -465,9 +661,12 @@ pub fn run() {
                 settings: Mutex::default(),
                 markdown_dir: Mutex::default(),
                 start_hidden,
+                asked: Mutex::new(asked(&std::env::args().collect::<Vec<_>>())),
+                update: Mutex::default(),
                 quitting: AtomicBool::new(false),
             };
             let window_file = vault.window_file();
+            app.manage(window::Places::load(vault.store.dir.join("prompt-windows.json")));
             app.manage(vault);
             create_tray(app)?;
             window::create(app, &window_file)?;
@@ -478,7 +677,7 @@ pub fn run() {
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs(8));
                     if !window::was_shown(&app) {
-                        window::show(&app);
+                        show_main(&app);
                     }
                 });
             }
@@ -513,7 +712,21 @@ pub fn run() {
             win_show,
             win_keep_on_top,
             own_open,
-            own_post
+            own_post,
+            own_left_open,
+            win_snap,
+            bar_open,
+            bar_ready,
+            bar_hide,
+            desk_fit,
+            main_show,
+            texts_import,
+            travel_pack,
+            update_check,
+            update_download,
+            update_install,
+            taskbar_latest,
+            notify
         ])
         .run(tauri::generate_context!())
         .expect("Prompt Vault couldn't start");
@@ -541,6 +754,15 @@ mod tests {
         for key in keys {
             assert!(key.parse::<tauri_plugin_global_shortcut::Shortcut>().is_ok(), "{key}");
         }
+    }
+
+    #[test]
+    fn arguments_say_what_to_do() {
+        let f = |args: &[&str]| asked(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert_eq!(f(&["app.exe", "--copy=6162"]), Some(json!({ "do": "copy", "id": "ab" })));
+        assert_eq!(f(&["app.exe", "--new"]), Some(json!({ "do": "new" })));
+        assert_eq!(f(&["app.exe", "--hidden"]), None);
+        assert_eq!(f(&["app.exe", "--copy=x"]), None);
     }
 
     #[test]

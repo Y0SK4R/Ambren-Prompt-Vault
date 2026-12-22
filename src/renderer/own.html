@@ -19,7 +19,16 @@
         <div class="spacer"></div>
         <button class="icon-btn" data-own="highlight" title="Highlight the chosen words (Ctrl+Shift+H)" aria-label="Highlight"></button>
         <button class="icon-btn" data-own="checklist" title="Checklist (Ctrl+Shift+L)" aria-label="Checklist"></button>
+        <button class="icon-btn" data-own="look" aria-expanded="false" aria-controls="own-look" title="See-through, and to the side of the screen" aria-label="How this window looks"></button>
         <button class="icon-btn" data-own="pin" aria-pressed="false" title="Keep on top of other windows" aria-label="Keep on top"></button>
+      </div>
+      <div id="own-look" hidden>
+        <label class="slider">See-through<input type="range" id="see" min="0" max="80" step="5" value="0" /><output></output></label>
+        <div class="segmented">
+          <button data-own="left" title="Against the left side of the screen (Alt+Shift+←)"></button>
+          <button data-own="back" title="Back where it was (Alt+Shift+↓)">Back</button>
+          <button data-own="right" title="Against the right side of the screen (Alt+Shift+→)"></button>
+        </div>
       </div>
       <div class="detail-scroll"><div class="detail-body">
         <input class="title-input" id="title-input" placeholder="Title" aria-label="Title" />

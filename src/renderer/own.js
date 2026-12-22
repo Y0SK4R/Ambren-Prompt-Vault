@@ -20,6 +20,7 @@
   let editor = null;
   let changes = 0; // counts what was changed here, to recognize news that's older
   let onTop = false;
+  let see = 0; // how see-through it is, in percent
 
   const themeSheet = new CSSStyleSheet();
   document.adoptedStyleSheets = [themeSheet];
@@ -45,6 +46,7 @@
     if (m.type !== 'item') return;
     look = m.look;
     paint();
+    if (!item && m.own) wear(m.own); // after that this window decides
     $('#category').innerHTML = m.category ? '<span class="dot"></span><span class="clip"></span>' : '';
     if (m.category) {
       $('#category .dot').classList.add('c-' + m.category.color);
@@ -113,6 +115,28 @@
     timer = setTimeout(() => label(I.copy, 'Copy'), 1400);
   }
 
+  /** How see-through the window is, and whether it stays on top. */
+  function wear(next) {
+    if (next.top !== onTop) api.window.keepOnTop(next.top);
+    onTop = next.top;
+    see = next.see;
+    $('[data-own=pin]').classList.toggle('on', onTop);
+    $('[data-own=pin]').setAttribute('aria-pressed', onTop);
+    document.documentElement.style.setProperty('--see', `${100 - see}%`);
+    document.documentElement.classList.toggle('see', see > 0);
+    $('#see').value = see;
+    $('#own-look output').textContent = see ? `${see}%` : 'Off';
+  }
+
+  function showLook(on) {
+    $('#own-look').hidden = !on;
+    $('[data-own=look]').classList.toggle('active', on);
+    $('[data-own=look]').setAttribute('aria-expanded', on);
+    if (on) $('#see').focus();
+  }
+  $('#see').addEventListener('input', (e) => wear({ see: Number(e.target.value), top: onTop }));
+  $('#see').addEventListener('change', () => send('look', { look: { see, top: onTop } }));
+
   function close() {
     send('closed');
     api.window.close();
@@ -125,13 +149,18 @@
     toggleMaximize: () => api.window.toggleMaximize(),
     highlight: () => editor.highlight(),
     checklist: () => editor.checklist(),
+    look: () => showLook($('#own-look').hidden),
+    left: () => api.window.snap('left'),
+    right: () => api.window.snap('right'),
+    back: () => api.window.snap('back'),
     pin() {
-      onTop = !onTop;
-      api.window.keepOnTop(onTop);
-      $('[data-own=pin]').classList.toggle('on', onTop);
-      $('[data-own=pin]').setAttribute('aria-pressed', onTop);
+      wear({ see, top: !onTop });
+      send('look', { look: { see, top: onTop } });
     }
   };
+  $('[data-own=look]').innerHTML = I.sliders;
+  $('[data-own=left]').innerHTML = `${I.left}Left`;
+  $('[data-own=right]').innerHTML = `Right${I.right}`;
   $('[data-own=highlight]').innerHTML = I.marker;
   $('[data-own=checklist]').innerHTML = I.checklist;
   $('[data-own=pin]').innerHTML = I.pin;
@@ -139,8 +168,19 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-own]');
     if (b && item) ACTIONS[b.dataset.own]();
+    else if (!e.target.closest('#own-look')) showLook(false);
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#own-look').hidden) {
+      showLook(false);
+      return;
+    }
+    const side = e.altKey && e.shiftKey && { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'back' }[e.key];
+    if (side) {
+      e.preventDefault();
+      api.window.snap(side);
+      return;
+    }
     if (!item || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key === 'Enter') copy();
     else if (e.key.toLowerCase() === 'w') close();
@@ -169,7 +209,7 @@
       own: { post: (m) => channel.postMessage(m) },
       on: (_, f) => channel.addEventListener('message', (e) => f(e.data)),
       copy: async (text) => (window.__lastCopied = text),
-      window: { close: () => window.close(), show() {}, minimize() {}, toggleMaximize() {}, keepOnTop: (on) => (window.__onTop = on) }
+      window: { close: () => window.close(), show() {}, minimize() {}, toggleMaximize() {}, keepOnTop: (on) => (window.__onTop = on), snap: (side) => (window.__side = side) }
     };
   }
 

@@ -3,11 +3,9 @@
 
 use crate::fetch;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Write,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
@@ -80,7 +78,7 @@ impl Voice {
             return Err("The download is already running.".into());
         }
         self.cancel.store(false, Ordering::SeqCst);
-        let result = save(&MODEL, &self.dir, &self.cancel, progress).await;
+        let result = fetch::save(MODEL.url, MODEL.size, MODEL.sha256, &self.file(), "speech model", &self.cancel, progress).await;
         self.downloading.store(false, Ordering::SeqCst);
         result
     }
@@ -199,46 +197,6 @@ fn tidy(text: &str) -> String {
         return String::new();
     }
     t.strip_suffix(" ...").map(String::from).unwrap_or(t)
-}
-
-async fn save(model: &Model, dir: &Path, cancel: &AtomicBool, progress: impl Fn(f64)) -> Result<bool, String> {
-    let part = dir.join(format!("{}.part", model.file));
-    let result = async {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let mut file = fs::File::create(&part).map_err(|e| e.to_string())?;
-        let offline = "Couldn’t download the speech model. Check your internet connection and try again.";
-        let mut response = fetch::download(model.url).await.ok_or(offline)?;
-        let (mut hash, mut done, mut told) = (Sha256::new(), 0u64, 0.0);
-        while let Some(bytes) = response.chunk().await.map_err(|_| offline)? {
-            if cancel.load(Ordering::SeqCst) {
-                return Ok(false);
-            }
-            done += bytes.len() as u64;
-            if done > model.size {
-                break;
-            }
-            hash.update(&bytes);
-            file.write_all(&bytes).map_err(|e| format!("Couldn’t save the speech model: {e}"))?;
-            let now = done as f64 / model.size as f64;
-            if now - told >= 0.005 {
-                told = now;
-                progress(now);
-            }
-        }
-        let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        if done != model.size || found != model.sha256 {
-            return Err("The speech model didn’t arrive in one piece. Please try again.".into());
-        }
-        file.sync_all().map_err(|e| e.to_string())?;
-        drop(file);
-        fs::rename(&part, dir.join(model.file)).map_err(|e| e.to_string())?;
-        Ok(true)
-    }
-    .await;
-    if !matches!(result, Ok(true)) {
-        let _ = fs::remove_file(&part);
-    }
-    result
 }
 
 #[cfg(test)]

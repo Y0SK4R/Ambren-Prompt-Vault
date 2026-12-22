@@ -59,6 +59,7 @@
   ];
 
   const Days = window.PVDays;
+  const Tour = window.PVTour;
   const SORT_LABELS = { updated: 'Date Edited', created: 'Date Created', title: 'Title', used: 'Most Used', rating: 'Rating' };
 
   /* ============================================================
@@ -139,6 +140,7 @@
 
   let saveTimer = null;
   let dirty = false;
+  let taskbarSaid = '';
 
   function scheduleSave() {
     dirty = true;
@@ -153,6 +155,7 @@
     dirty = false;
     try {
       await api.save(state.lib);
+      tellTaskbar();
     } catch (err) {
       dirty = true;
       console.error(err);
@@ -211,6 +214,7 @@
 
   function select(id) {
     if (id === state.selectedId) return;
+    if (trail[spot] && trail[spot].view === state.view) trail[spot].id = id;
     if (changeSelection(id)) renderList();
     else moveHighlight();
     renderDetail();
@@ -257,7 +261,48 @@
      Rendering
      ============================================================ */
 
+  /* ---------- back and forward ---------- */
+
+  const trail = []; // the places you've been: { view, id }
+  let spot = -1; // where you are in it
+
+  /** Keeps track of where you are. Every way of getting somewhere ends in renderAll. */
+  function track() {
+    const here = trail[spot];
+    if (here && here.view === state.view) here.id = state.selectedId;
+    else {
+      trail.splice(spot + 1, Infinity, { view: state.view, id: state.selectedId });
+      if (trail.length > 60) trail.shift();
+      spot = trail.length - 1;
+    }
+    $$('[data-action=back]').forEach((b) => (b.disabled = !wayTo(-1)));
+    $$('[data-action=forward]').forEach((b) => (b.disabled = !wayTo(1)));
+  }
+
+  /** How far it is to the next place in that direction that still exists; 0 when there is none. */
+  function wayTo(by) {
+    for (let i = spot + by; trail[i]; i += by) {
+      const { view } = trail[i];
+      const gone = (view.startsWith('cat:') && !findCategory(view.slice(4))) || (view.startsWith('tag:') && !PV.allTags(state.lib).some((t) => t.name === view.slice(4)));
+      if (!gone && view !== state.view) return i - spot;
+    }
+    return 0;
+  }
+
+  function travel(by) {
+    const step = wayTo(by);
+    if (!step) return;
+    if (state.peek) closePeek();
+    if (state.searching) endSearch(false);
+    spot += step;
+    state.view = trail[spot].view;
+    if (findPrompt(trail[spot].id)) changeSelection(trail[spot].id);
+    setView(state.view);
+    showSelected();
+  }
+
   function renderAll() {
+    track();
     renderHome();
     renderNav();
     renderList();
@@ -961,10 +1006,19 @@
         if (!made.view) {
           made.view = window.PVCalendar.create(el, {
             days: () => state.lib.days,
+            notes: () => state.lib.dayNotes,
+            look: () => ({ goal: settings().goal, rest: settings().restDays }),
             onItem: (id) => openItem(findPrompt(id)),
-            itemsOn: (day) =>
+            onRecap: recapSheet,
+            onNote(day, text) {
+              if (text.trim()) state.lib.dayNotes[day] = text.slice(0, Days.NOTE);
+              else delete state.lib.dayNotes[day];
+              scheduleSave();
+            },
+            // `made` leaves out what was only edited or copied then.
+            itemsOn: (day, made) =>
               state.lib.prompts
-                .filter((p) => !p.deletedAt && !PV.isEmptyPrompt(p) && [p.createdAt, p.updatedAt, p.lastUsedAt].some((t) => t && Days.key(t) === day))
+                .filter((p) => !p.deletedAt && !PV.isEmptyPrompt(p) && (made ? [p.createdAt] : [p.createdAt, p.updatedAt, p.lastUsedAt]).some((t) => t && Days.key(t) === day))
                 .sort((a, b) => b.updatedAt - a.updatedAt)
                 .map((p) => ({ id: p.id, name: PV.displayTitle(p), color: (PV.isLink(p) ? PV.linkType(p.linkType) : findCategory(p.categoryId) || { color: 'gray' }).color }))
           });
@@ -974,6 +1028,34 @@
       close: () => made.view && made.view.close()
     };
   })();
+
+  /** A month in numbers. */
+  function recapSheet(month) {
+    const r = Days.recap(state.lib.days, state.lib.uses, month, settings().restDays);
+    const name = Days.dateOf(month + '-01').toLocaleDateString([], { month: 'long', year: 'numeric' });
+    const [copied, written, saved, tidied] = r.counts;
+    const most = r.most && findPrompt(r.most.id);
+    const facts = [
+      most && ['Most used', PV.displayTitle(most), `copied ${plural(r.most.times, 'time')}`],
+      r.busiest && ['Busiest day', Days.dateOf(r.busiest).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), window.PVCalendar.summary(state.lib.days[r.busiest])],
+      r.longest > 1 && ['Longest row', plural(r.longest, 'day'), '']
+    ].filter(Boolean);
+    openSheet({
+      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Prompt Vault on ${plural(r.active, 'day')}.` : 'Nothing was kept from this month.'}</p>
+        <div class="recap-numbers">${[[copied, 'copied'], [written, 'written'], [saved, 'saved'], [tidied, 'organized']].map(([n, w]) => `<div><b>${n.toLocaleString()}</b><span>${w}</span></div>`).join('')}</div>
+        ${facts.map(([a, b, c]) => `<div class="recap-fact"><span>${a}</span><strong>${esc(b)}</strong><small>${esc(c)}</small></div>`).join('')}</div>`,
+      actions: [{ label: 'Done', value: 'ok', primary: true }]
+    });
+  }
+
+  /** In the first week of a month, last month is offered in numbers. */
+  function recapOffer() {
+    const now = new Date();
+    if (now.getDate() > 7) return '';
+    const month = Days.key(new Date(now.getFullYear(), now.getMonth() - 1, 1, 12)).slice(0, 7);
+    if (settings().recapSeen >= month || Days.recap(state.lib.days, state.lib.uses, month).active < 3) return '';
+    return `<button class="home-wide" data-action="recap" data-month="${month}">${I.sparkle}<span class="grow"><strong>${esc(Days.dateOf(month + '-01').toLocaleDateString([], { month: 'long' }))} in numbers</strong><span class="s">Your most used prompt, your busiest day and more</span></span></button>`;
+  }
 
   /** Remembers that something was done today: 'copied', 'written', 'saved' or 'tidied'. */
   function log(kind, many) {
@@ -1035,6 +1117,8 @@
     const name = settings().name.trim();
     const all = [
       { id: 'top', html: `<header><h1>${greeting(now)}${name ? `, ${esc(name)}` : ''}</h1><p>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))} · ${plural(h.prompts, 'prompt')} · ${plural(h.saved, 'link')}</p><button class="icon-btn" data-action="home-arrange" title="Arrange home" aria-label="Arrange home">${I.sliders}</button></header>` },
+      { id: 'update', html: updateCard() },
+      { id: 'recap', html: recapOffer() },
       ...parts.filter((x) => !x.off).map(({ id }) => ({ id, html: id === 'calendar' ? null : HOME[id](h, counts) })),
       { id: 'empty', html: h.prompts + h.saved ? '' : '<section class="home-empty"><p>Nothing here yet. Write your first prompt, or paste a web address.</p></section>' }
     ];
@@ -1090,12 +1174,13 @@
     const link = PV.isLink(p);
     return [
       { label: link ? 'Open in Browser' : 'Copy Prompt', icon: link ? I.openOut : I.copy, action: () => useFromHome(p) },
+      link ? { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) } : null,
       link ? { label: 'Copy Link', icon: I.copy, action: () => copyPrompt(p) } : { label: 'Open in Its Own Window', icon: I.window, action: () => openOwn(p) },
       { label: 'Show in the List', icon: I.list, action: () => openItem(p) },
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       { label: 'Archive', icon: I.archive, action: () => toggleArchive(p) }
-    ];
+    ].filter(Boolean);
   }
 
   /* ============================================================
@@ -1293,6 +1378,7 @@
 
   /** A small party for the 100th prompt and such. Waits until you're done typing. */
   function celebrate() {
+    if (state.welcome) return;
     const now = PV.reachedMilestones(state.lib);
     const seen = settings().milestones;
     if (!seen) {
@@ -1543,8 +1629,64 @@
     }
   }
 
+  function ownLook() {
+    const { palette, custom, glass, round, schedule, black } = settings();
+    return { palette, custom, glass, round, schedule, black };
+  }
+
+  /** Brings back the windows that were open when the app was last used. */
+  async function reopenOwns() {
+    const ids = await api.own.leftOpen().catch(() => []);
+    for (const id of ids) await openOwn(findPrompt(id));
+  }
+
+  /* ---------- the quick bar, the dock on the desktop and the taskbar ---------- */
+
+  const live = (p) => !p.deletedAt && !p.archivedAt && !PV.isEmptyPrompt(p);
+
+  /** The quick bar asks for this each time it comes up. */
+  function tellBar() {
+    const prompts = state.lib.prompts.filter(live).map(({ icon, ...p }) => p);
+    api.own.post({ to: 'bar', type: 'library', lib: { prompts, categories: state.lib.categories }, look: ownLook() });
+  }
+
+  let deskSaid = '';
+  function tellDesk(again) {
+    if (settings().desktopDock === 'off') return;
+    const prompts = state.lib.prompts.filter((p) => live(p) && !PV.isLink(p));
+    const best = prompts.filter((p) => p.favorite || p.lastUsedAt).sort((a, b) => b.favorite - a.favorite || b.useCount - a.useCount || b.lastUsedAt - a.lastUsedAt);
+    const items = best.slice(0, 4).map((p) => ({ id: p.id, title: PV.displayTitle(p), text: PV.plainText(p.content), color: (findCategory(p.categoryId) || { color: 'gray' }).color }));
+    const message = { to: 'desk', type: 'items', items, look: ownLook() };
+    if (!again && JSON.stringify(message) === deskSaid) return;
+    deskSaid = JSON.stringify(message);
+    api.own.post(message);
+  }
+
+  /** The latest prompts, for a right-click on the app in the taskbar. */
+  function tellTaskbar() {
+    const latest = state.lib.prompts.filter((p) => live(p) && !PV.isLink(p) && p.lastUsedAt).sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 6).map((p) => [p.id, PV.displayTitle(p)]);
+    if (JSON.stringify(latest) === taskbarSaid) return;
+    taskbarSaid = JSON.stringify(latest);
+    api.taskbar(latest).catch(console.error);
+  }
+
+  /** Something outside this window asks for something: the taskbar's menu, the quick bar or the desktop. */
+  function onAsked(what) {
+    if (!what || state.welcome) return;
+    Intro.dismiss();
+    if (state.sheet) state.sheet.finish(null);
+    if (state.peek) closePeek();
+    if (what.do === 'new') createPrompt();
+    else if (what.do === 'find') focusSearch();
+    const p = findPrompt(what.id);
+    if (!p || p.deletedAt) return;
+    openItem(p);
+    if (what.do === 'copy') copyPrompt(p);
+  }
+
   /** Tells the other windows about their prompts, if something about them changed. */
   function tellOwns() {
+    tellDesk();
     owns.forEach((own, id) => {
       const p = findPrompt(id);
       if (!p || p.deletedAt) {
@@ -1553,9 +1695,8 @@
         return;
       }
       const cat = findCategory(p.categoryId);
-      const { palette, custom, glass, round, schedule, black } = settings();
       const { title, content, folded } = p;
-      const message = { to: id, type: 'item', item: { title, content, folded }, category: cat && { name: cat.name, color: cat.color }, look: { palette, custom, glass, round, schedule, black } };
+      const message = { to: id, type: 'item', item: { title, content, folded }, own: settings().ownLooks[id] || { see: 0, top: false }, category: cat && { name: cat.name, color: cat.color }, look: ownLook() };
       const sent = JSON.stringify(message);
       if (sent === own.sent) return;
       own.sent = sent;
@@ -1565,6 +1706,12 @@
 
   function onOwn(m) {
     if (m.to !== 'main') return;
+    if (m.from === 'bar' || m.from === 'desk') {
+      if (m.type === 'ready') m.from === 'bar' ? tellBar() : tellDesk(true);
+      else if (m.type === 'used' && findPrompt(m.id)) markUsed(findPrompt(m.id));
+      if (document.hidden) flush(); // timers are slow while the window is in the tray
+      return;
+    }
     const p = findPrompt(m.from);
     if (m.type === 'closed') {
       owns.delete(m.from);
@@ -1579,6 +1726,11 @@
     }
     if (m.type === 'copied') {
       markUsed(p);
+      return;
+    }
+    if (m.type === 'look') {
+      settings().ownLooks = { ...settings().ownLooks, [p.id]: m.look };
+      scheduleSave();
       return;
     }
     if (m.type !== 'edit') return;
@@ -1674,6 +1826,7 @@
     p.useCount += 1;
     p.lastUsedAt = Date.now();
     log('copied');
+    Days.use(state.lib.uses, p.id, Date.now());
     scheduleSave();
     renderHome();
     renderNav();
@@ -1911,10 +2064,24 @@
     }));
   }
 
+  /** For opening a link on a phone. */
+  function qrSheet(p) {
+    const code = window.PVQr.svg(p.url);
+    if (!code) {
+      hud('This address is too long for a QR code', 'warn');
+      return;
+    }
+    openSheet({
+      html: `<div class="qr"><h2>${esc(PV.displayTitle(p))}</h2><p>Point your phone’s camera at it to open the link there.</p><div>${code}</div><small>${esc(Links.hostOf(p.url))}</small></div>`,
+      actions: [{ label: 'Done', value: 'ok', primary: true }]
+    });
+  }
+
   function linkMenuItems(p, pickerAnchor) {
     return [
       { label: 'Open in Browser', icon: I.openOut, hint: 'Ctrl+O', action: () => openLink(p) },
       { label: 'Copy Link', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) },
       { label: 'Quick Look', icon: I.eye, hint: 'Space', action: togglePeek },
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
@@ -2168,6 +2335,50 @@
     hud(`“${short(p.title)}” is written down`, 'mic');
   }
 
+  /* ---------- text files ---------- */
+
+  const bring = window.PVBring.create({
+    lib: () => state.lib,
+    esc,
+    plural,
+    openSheet: (o) => openSheet(o),
+    openMenu(items, anchor) {
+      openMenu(items, anchor);
+      if (state.menu) state.menu.el.style.zIndex = 70; // menus sit above sheets
+    },
+    onAdd(items) {
+      const text = `${plural(items.length, 'item')} added`;
+      const ids = new Set(items.map((p) => p.id));
+      log('saved', items.length);
+      remember(text, () => {
+        const before = state.lib.prompts.length;
+        state.lib.prompts = state.lib.prompts.filter((p) => !ids.has(p.id));
+        return state.lib.prompts.length < before;
+      });
+      scheduleSave();
+      if (!state.welcome) {
+        state.view = PV.isLink(items[0]) ? 'links' : 'all';
+        changeSelection(items[0].id);
+      }
+      ensureSelection();
+      renderAll();
+      if (!state.welcome) hud(text, 'folder', true);
+      const queue = items.filter(PV.isLink);
+      const next = async () => {
+        while (queue.length) await readLink(queue.shift());
+      };
+      for (let i = 0; i < 3; i++) next();
+    }
+  });
+
+  async function bringTexts() {
+    const chosen = await api.chooseTexts();
+    if (!chosen) return;
+    if (state.sheet) state.sheet.finish(null);
+    if (chosen.files.length) await bring.review(chosen.files, chosen.unreadable);
+    else hud('Those files aren’t text', 'warn');
+  }
+
   /** Where spoken words go: the blank being filled in, or the text of the selected item. */
   function voiceTarget() {
     if (state.searching) return { use: searchFor };
@@ -2408,7 +2619,9 @@
         tag ? { label: 'Remove Tag…', icon: I.trash, danger: true, action: () => deleteTagFlow(tag) } : null,
         { label: 'New Category…', icon: I.folder, action: () => newCategory(null) },
         { label: 'Sorting Rules…', icon: I.sort, action: () => openSettings('rules') },
+        { label: 'Add Text Files…', icon: I.file, action: bringTexts },
         { label: 'Surprise Me', icon: I.dice, action: surprise },
+        { label: 'Keyboard Shortcuts', icon: I.keyboard, hint: '?', action: showShortcuts },
         state.past.length ? { label: 'Undo History…', icon: I.undo, action: (pos) => openMenu(historyMenuItems(), pos) } : null
       ],
       anchor
@@ -2734,7 +2947,8 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates'];
+  const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
   const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
 
   function setUpDock() {
@@ -2744,6 +2958,41 @@
     dock.magnify = s.magnify;
     dock.waits = s.dockRest;
   }
+
+  /** Tells Windows about the settings that it takes part in. */
+  async function applyNative() {
+    scheduleSave();
+    try {
+      const r = await api.applySettings(settings());
+      state.hotkeyOk = !r || r.hotkeyOk !== false;
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
+  const openTour = () => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.0', { openSheet, shortcut: settings().hotkey && hotkeyLabel() });
+  const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
+
+  // Other words people may look for in Settings, by a part of what's there.
+  const ALSO = {
+    Appearance: 'dark light mode night',
+    'Pure black': 'oled dark',
+    Corners: 'round square',
+    'Weekly goal': 'ring streak target',
+    'Days off': 'weekend rest streak',
+    'Remind me': 'notification reminder',
+    'Quick shortcut': 'hotkey keyboard bar',
+    'Open at login': 'startup boot start with windows',
+    'Read page details': 'internet online privacy links',
+    'Speech model': 'microphone dictation voice download',
+    'Back up': 'save copy json',
+    'Text files': 'txt md import bring',
+    'USB stick': 'portable travel',
+    'New versions': 'update upgrade internet',
+    'First steps': 'onboarding welcome tutorial setup',
+    Position: 'left right bottom'
+  };
 
   /** `at` is the id of the part to go to. */
   function openSettings(at) {
@@ -2758,6 +3007,9 @@
     const colorRow = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <div class="swatches" data-color-for="${key}">${Theme.SWATCHES.map((c) => `<button class="color-btn" data-hex="${c}" style="--dot: ${c}" title="${c}" aria-label="${c}"></button>`).join('')}
         <label class="any-color" title="Any color"><input type="color" aria-label="${label}: any color" /></label></div></div>`;
+    const choice = (key, all, label) => `<div class="segmented" role="radiogroup" aria-label="${label}">${all.map(([v, name]) => `<button data-choose="${key}" data-value="${v}" role="radio">${name}</button>`).join('')}</div>`;
+    // In the order of the calendar here. January 4, 2026 is a Sunday.
+    const weekdays = () => Array.from({ length: 7 }, (_, i) => (window.PVCalendar.firstDay + i) % 7).map((d) => ({ d, name: new Date(2026, 0, 4 + d, 12).toLocaleDateString([], { weekday: 'long' }) }));
     const cards = Theme.PALETTES.concat({ id: 'custom', name: 'Custom' });
     const scheduleRow = (part, label) => `<div class="settings-row"><div class="lbl">${label}</div><div class="pair">
       <button class="select-btn" data-part="${part}" aria-label="${label} theme"></button><span>from</span>
@@ -2765,7 +3017,8 @@
 
     const render = () => {
       body.innerHTML = `
-        <h2>Settings</h2>
+        <div class="settings-top"><h2>Settings</h2><label class="settings-find">${I.search}<input type="text" data-find placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search settings" /></label></div>
+        <p class="settings-none" hidden>Nothing in Settings is called that.</p>
         <div class="settings-group"><h3>Theme</h3>
           <div class="themes" role="radiogroup" aria-label="Theme">${cards
             .map(
@@ -2808,9 +3061,21 @@
           <div class="settings-row"><div class="lbl">What’s on it<small>Drag to change the order.</small></div></div>
           <div id="home-list"></div>
         </div></div>
+        <div class="settings-group" id="calendar-group"><h3>Calendar</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Weekly goal<small>How many days a week you want to use Prompt Vault. The ring fills up.</small></div>
+            <button class="select-btn" data-set="goal"></button></div>
+          <div class="settings-row"><div class="lbl">Days off<small>They don’t end your row of days.</small></div>
+            <div class="weekdays" role="group" aria-label="Days off">${weekdays().map(({ d, name }) => `<button data-rest="${d}" aria-label="${name}">${name.slice(0, 2)}</button>`).join('')}</div></div>
+          <div class="settings-row"><div class="lbl">Remind me<small>One quiet Windows notification when you’ve been away. Only while Prompt Vault is in the tray.</small></div>
+            <button class="select-btn" data-set="remind"></button></div>
+        </div></div>
         <div class="settings-group"><h3>General</h3><div class="settings-card">
-          <div class="settings-row"><div class="lbl">Quick open shortcut<small id="hotkey-hint"></small></div>
+          <div class="settings-row"><div class="lbl">Quick shortcut<small id="hotkey-hint"></small></div>
             <button class="select-btn" data-set="hotkey"></button></div>
+          <div class="settings-row"><div class="lbl">The shortcut opens<small>The small bar finds and copies a prompt on top of what you’re doing.</small></div>
+            ${choice('hotkeyOpens', [['bar', 'Small bar'], ['app', 'Whole app']], 'The shortcut opens')}</div>
+          <div class="settings-row"><div class="lbl">Dock on the desktop<small>A small one with your favorite prompts, while the window is closed. Drag it where you like.</small></div>
+            ${choice('desktopDock', [['off', 'Off'], ['desktop', 'Behind windows'], ['top', 'On top']], 'Dock on the desktop')}</div>
           ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
           ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Prompt Vault ready in the system tray.')}
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
@@ -2822,7 +3087,7 @@
           <div class="settings-row" id="sort-now"><div class="lbl">Use them on what you already have</div><button class="btn" data-set="sortNow">Sort Now</button></div>
         </div></div>
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
-          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault only goes online if you download the speech model.')}
+          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault only goes online for new versions and the speech model.')}
           ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
         </div></div>
         <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
@@ -2849,8 +3114,21 @@
             <button class="btn" data-set="export">Export…</button></div>
           <div class="settings-row"><div class="lbl">Import prompts<small>Adds prompts from a Prompt Vault export. Nothing is overwritten unless the import is newer.</small></div>
             <button class="btn" data-set="import">Import…</button></div>
+          <div class="settings-row"><div class="lbl">Text files<small>Finds the prompts and links in .txt and .md files, and puts them in the right category.</small></div>
+            <button class="btn" data-set="texts">Choose…</button></div>
+          <div class="settings-row"><div class="lbl">USB stick<small id="travel-hint">${state.info.travel ? 'You’re using the copy on the stick. Everything stays on it.' : 'Puts the app and a copy of your library on a stick, to use on any Windows computer.'}</small></div>
+            ${state.info.travel ? '' : '<button class="btn" data-set="travel">Choose…</button>'}</div>
           <div class="settings-row"><div class="lbl">Data folder<small>Your library is saved automatically, with a backup copy.</small></div>
             <button class="btn" data-set="folder">Show</button></div>
+        </div></div>
+        <div class="settings-group" id="updates-group"><h3>Updates</h3><div class="settings-card">
+          ${toggle('updates', 'Update by itself', state.info.portable ? 'Looks on GitHub for new versions a few times a day, and tells you when there is one. Needs internet.' : 'Looks on GitHub for new versions a few times a day, and installs them while you’re not using the app. Needs internet; nothing about you is sent.')}
+          <div class="settings-row"><div class="lbl">New versions<small id="update-hint"></small></div><button class="btn" data-set="update"></button></div>
+        </div></div>
+        <div class="settings-group"><h3>Help</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">First steps<small>The introduction, once more. Nothing you have is changed unless you choose something.</small></div><button class="btn" data-set="welcome">Show</button></div>
+          <div class="settings-row"><div class="lbl">What’s new</div><button class="btn" data-set="tour">Show</button></div>
+          <div class="settings-row"><div class="lbl">Keyboard shortcuts</div><button class="btn" data-set="shortcuts">Show</button></div>
         </div></div>
         <div class="about">Prompt Vault ${esc(state.info.version || '')}</div>`;
       sync();
@@ -2874,6 +3152,14 @@
       $('[data-set=keyFeel]', body).innerHTML = esc(PV.KEY_FEELS[s.keyFeel]) + I.chevronDown;
       $('[data-set=microphone]', body).innerHTML = `<span class="clip">${esc(s.microphone ? s.microphone.name : 'Chosen by Windows')}</span>${I.chevronDown}`;
       $('[data-set=dockRest]', body).innerHTML = DOCK_WAITS[s.dockRest] + I.chevronDown;
+      $$('[data-choose]', body).forEach((b) => mark(b, s[b.dataset.choose] === b.dataset.value));
+      $$('[data-rest]', body).forEach((b) => {
+        const on = s.restDays.includes(Number(b.dataset.rest));
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on);
+      });
+      $('[data-set=goal]', body).innerHTML = goalLabel(s.goal) + I.chevronDown;
+      $('[data-set=remind]', body).innerHTML = AWAY[s.remind] + I.chevronDown;
       $('[data-feel=own]', body).disabled = !s.ownClick;
       $('#own-hint', body).textContent = s.ownClick ? s.ownClick.name : 'Any short sound file. The first half second is used.';
       mark($('[data-set=quiet]', body), s.quiet.on);
@@ -2906,10 +3192,9 @@
         $('input', any).value = value;
       });
       $$('[data-range]', body).forEach((r) => (r.value = r.dataset.range === 'strength' ? s.custom.strength : s[r.dataset.range]));
-      const hk = HOTKEYS.find((h) => h.value === s.hotkey) || { label: s.hotkey || 'Off' };
-      $('[data-set=hotkey]', body).innerHTML = esc(hk.label) + I.chevronDown;
+      $('[data-set=hotkey]', body).innerHTML = esc(hotkeyLabel()) + I.chevronDown;
       $('#hotkey-hint', body).innerHTML = state.hotkeyOk
-        ? 'Opens Prompt Vault from anywhere in Windows.'
+        ? 'Works from anywhere in Windows.'
         : '<span class="warn">Another app is using this shortcut. Pick a different one.</span>';
     };
 
@@ -3031,14 +3316,42 @@
     const setCustom = (change, smooth) => paint({ custom: Theme.normalizeCustom({ ...settings().custom, ...change }) }, smooth);
 
     const apply = async () => {
-      scheduleSave();
-      try {
-        const r = await api.applySettings(settings());
-        state.hotkeyOk = !r || r.hotkeyOk !== false;
-      } catch (err) {
-        console.error(err);
-      }
+      await applyNative();
       sync();
+    };
+
+    /** Shows only the rows with these words in them. */
+    const look = (query) => {
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const has = (text) => words.every((w) => text.toLowerCase().includes(w));
+      let any = false;
+      body.classList.toggle('finding', words.length > 0);
+      $$('.settings-group', body).forEach((group) => {
+        const all = has($('h3', group).textContent);
+        const rows = $$('.settings-row', group);
+        rows.forEach((row) => {
+          const text = $('.lbl', row) ? $('.lbl', row).textContent : '';
+          const also = Object.keys(ALSO).filter((k) => text.startsWith(k)).map((k) => ALSO[k]).join(' ');
+          row.classList.toggle('unfound', !all && !has(`${text} ${also}`));
+        });
+        const themes = $('.themes', group);
+        const themed = themes && has('theme color colour look palette ' + themes.textContent);
+        if (themes) themes.classList.toggle('unfound', !all && !themed);
+        const found = all || themed || rows.some((r) => !r.classList.contains('unfound'));
+        group.classList.toggle('unfound', !found);
+        any = any || found;
+      });
+      $('.settings-none', body).hidden = any;
+    };
+
+    const syncUpdate = () => {
+      const b = $('[data-set=update]', body);
+      if (!b) return;
+      const u = updates;
+      b.disabled = u.busy;
+      b.textContent = u.ready ? 'Restart and Update' : u.found ? (u.found.canInstall ? 'Update' : 'Open Page') : 'Look Now';
+      $('#update-hint', body).textContent = u.error || (u.progress != null ? `Downloading ${u.found ? u.found.version : ''}: ${Math.round(u.progress * 100)}%` : u.busy ? 'Looking…' : u.found ? `Version ${u.found.version} is ${u.ready ? 'ready' : 'out'}.` : u.checked ? `You have the latest version, ${state.info.version}.` : `This is version ${state.info.version || ''}.`);
+      u.draw = syncUpdate;
     };
 
     /** Plays a click or a key, to hear what you get. */
@@ -3094,6 +3407,7 @@
         drawRules();
         drawHome();
         syncVoice();
+        syncUpdate();
         if (typeof at === 'string') $('#' + at, body).scrollIntoView();
         body.addEventListener('pointerdown', (e) => {
           const grip = e.target.closest('.grip');
@@ -3111,6 +3425,10 @@
           keepOrder();
         });
         body.addEventListener('input', (e) => {
+          if (e.target.dataset.find !== undefined) {
+            look(e.target.value);
+            return;
+          }
           if (e.target.dataset.name !== undefined) {
             settings().name = e.target.value;
             scheduleSave();
@@ -3172,6 +3490,21 @@
             scheduleSave();
             sync();
             hear(false, chosen);
+            return;
+          }
+          const chosen = e.target.closest('[data-choose]');
+          if (chosen) {
+            settings()[chosen.dataset.choose] = chosen.dataset.value;
+            await apply();
+            return;
+          }
+          const rest = e.target.closest('[data-rest]');
+          if (rest) {
+            const day = Number(rest.dataset.rest);
+            const { restDays } = settings();
+            if (!restDays.includes(day) && restDays.length === 6) hud('One day has to be left', 'warn');
+            else save({ restDays: restDays.includes(day) ? restDays.filter((d) => d !== day) : [...restDays, day] });
+            renderHome();
             return;
           }
           const when = e.target.closest('[data-part]');
@@ -3275,20 +3608,15 @@
             if (key === 'seasonal') seasons.update();
             if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
             await apply();
-          } else if (key === 'hotkey') {
-            openMenu(
-              HOTKEYS.map((h) => ({
-                label: h.label,
-                checked: settings().hotkey === h.value,
-                action: async () => {
-                  settings().hotkey = h.value;
-                  await apply();
-                }
-              })),
-              b
-            );
-            // Menus sit above sheets.
-            if (state.menu) state.menu.el.style.zIndex = 70;
+          } else if (key === 'hotkey') chooseHotkey(b, sync);
+          else if (key === 'goal') chooseGoal(b, sync);
+          else if (key === 'remind') pick(b, PV.REMINDERS.map((n) => ({ label: AWAY[n], checked: settings().remind === n, action: () => save({ remind: n }) })));
+          else if (key === 'texts') await bringTexts();
+          else if (key === 'travel') await packForTravel();
+          else if (key === 'update') pressUpdate();
+          else if (['welcome', 'tour', 'shortcuts'].includes(key)) {
+            state.sheet.finish(null);
+            ({ welcome: () => startWelcome(true), tour: openTour, shortcuts: showShortcuts })[key]();
           } else if (key === 'export') {
             await flush();
             const ok = await api.exportFile(state.lib);
@@ -3301,6 +3629,232 @@
         });
       }
     });
+  }
+
+  const goalLabel = (n) => (n ? (n === 7 ? 'Every day' : plural(n, 'day')) : 'No goal');
+
+  function chooseGoal(b, then) {
+    openMenu([0, 1, 2, 3, 4, 5, 6, 7].map((n) => ({
+      label: goalLabel(n),
+      checked: settings().goal === n,
+      action() {
+        settings().goal = n;
+        scheduleSave();
+        renderHome();
+        then();
+      }
+    })), b);
+    if (state.menu) state.menu.el.style.zIndex = 70; // menus sit above sheets
+  }
+
+  function chooseHotkey(b, then) {
+    openMenu(HOTKEYS.map((h) => ({
+      label: h.label,
+      checked: settings().hotkey === h.value,
+      async action() {
+        settings().hotkey = h.value;
+        await applyNative();
+        then();
+      }
+    })), b);
+    if (state.menu) state.menu.el.style.zIndex = 70;
+  }
+
+  async function packForTravel() {
+    await flush();
+    let made;
+    try {
+      made = await api.packForTravel();
+    } catch (err) {
+      hud(typeof err === 'string' ? err : 'Couldn’t copy to that place', 'warn');
+      return;
+    }
+    if (!made) return;
+    if (state.sheet) state.sheet.finish(null);
+    openSheet({
+      html: `<div class="alert-icon">${I.usb}</div><h2>${made.new ? 'Your stick is ready' : 'The app on your stick is up to date'}</h2>
+        <p>Open <b>Prompt Vault</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? 'It has a copy of your library.' : 'The library that was already on it is still there.'}</p>
+        <p>What you change on the stick stays on the stick. To bring it home, use Import in Settings and choose <b>library.json</b> in the folder “Prompt Vault Data”. The newest version of each prompt is kept.</p>`,
+      actions: [{ label: 'Done', value: 'ok', primary: true }]
+    });
+  }
+
+  /* ============================================================
+     New versions
+     ============================================================ */
+
+  const updates = { found: null, ready: false, busy: false, progress: null, checked: false, error: '', draw: null, awaySince: 0 };
+  const LOOK_EVERY = 6 * 3600e3;
+  const AWAY_FOR = 10 * 60e3;
+
+  const drawUpdate = () => {
+    if (updates.draw) updates.draw();
+    renderHome();
+  };
+
+  /** Looks for a new version, and gets it ready when it can be installed. `asked` means by the user. */
+  async function lookForUpdate(asked) {
+    if (updates.busy || updates.ready || (!asked && !settings().updates)) return;
+    Object.assign(updates, { busy: true, error: '' });
+    drawUpdate();
+    try {
+      updates.found = await api.update.check();
+      updates.checked = true;
+      if (updates.found && updates.found.canInstall && (asked || !updates.found.tried)) {
+        updates.progress = 0;
+        updates.ready = await api.update.download();
+      }
+    } catch (err) {
+      console.error(err);
+      if (asked) updates.error = typeof err === 'string' ? err : 'Couldn’t look for updates.';
+    }
+    Object.assign(updates, { busy: false, progress: null });
+    drawUpdate();
+  }
+
+  async function installUpdate(hidden) {
+    if (!updates.ready) return;
+    updates.ready = false; // once
+    try {
+      await flush();
+      if (dirty) throw new Error('not saved');
+      await api.update.install(hidden);
+    } catch (err) {
+      console.error(err);
+      updates.error = 'Couldn’t start the update. You can download it from GitHub instead.';
+      if (updates.found) updates.found.canInstall = false;
+      drawUpdate();
+    }
+  }
+
+  function pressUpdate() {
+    if (updates.ready) installUpdate(false);
+    else if (updates.found && !updates.found.canInstall) api.openLink(updates.found.page);
+    else lookForUpdate(true);
+  }
+
+  function updateCard() {
+    const { found, ready } = updates;
+    if (!found || (!ready && found.canInstall && !found.tried)) return '';
+    return `<div class="home-wide daily home-card"><span class="open">${I.refresh}<span class="grow"><strong>Version ${esc(found.version)} is ${ready ? 'ready' : 'out'}</strong><span class="s">${ready ? 'It installs by itself while you’re away, or right now. It takes a few seconds.' : 'Get it from the release page on GitHub.'}</span></span></span><button class="btn btn-primary btn-pill" data-action="update">${ready ? 'Update Now' : 'Open Page'}</button></div>`;
+  }
+
+  /** Runs every now and then: an update installs while nobody is using the app. */
+  function lookAround() {
+    const inTray = document.hidden && !document.hasFocus();
+    if (!inTray) updates.awaySince = 0;
+    else if (!updates.awaySince) updates.awaySince = Date.now();
+    if (inTray && updates.ready && settings().updates && !owns.size && !voice.busy && !voice.active && !voice.download && Date.now() - updates.awaySince > AWAY_FOR) installUpdate(true);
+    remindGently();
+  }
+
+  /** One notification after some days without the app, at a decent hour. */
+  function remindGently(now = new Date()) {
+    const { remind, reminded } = settings();
+    const away = Days.daysAway(state.lib.days, now);
+    if (!remind || away === null || away < remind || now.getHours() < 10 || now.getHours() >= 20 || quiet()) return;
+    const last = Days.shift(Days.key(now), -away);
+    if (reminded === last) return; // once for each time away
+    settings().reminded = last;
+    scheduleSave();
+    flush();
+    const kept = state.lib.prompts.filter(live).length;
+    api.notify('Your prompts are waiting', `It’s been ${plural(away, 'day')}. ${kept > 1 ? `You have ${kept.toLocaleString()} prompts and links to pick from.` : 'Shall we write one?'}`).catch(console.error);
+  }
+
+  /* ============================================================
+     The first time, and after an update
+     ============================================================ */
+
+  let examples = new Set(); // what the app came with, which better examples may replace
+
+  /** `again` is from Settings: then everything that's there stays. */
+  function startWelcome(again) {
+    if (state.welcome) return;
+    if (!again) examples = new Set(state.lib.prompts.map((p) => p.id));
+    if (state.view !== 'home') setView('home');
+    state.welcome = window.PVWelcome.start({
+      esc,
+      plural,
+      settings,
+      portable: state.info.portable,
+      hotkeyLabel,
+      chooseHotkey,
+      chooseGoal,
+      window: api.window,
+      busy: () => !!(state.sheet || state.menu || $('#intro')),
+      save(change) {
+        Object.assign(settings(), change);
+        scheduleSave();
+        if ('palette' in change || 'theme' in change) applyTheme(true);
+        if (change.dock) dock.side = change.dock;
+        if (['theme', 'launchAtLogin'].some((k) => k in change)) applyNative();
+        renderHome();
+      },
+      hear(what) {
+        if (what === 'introSound') window.PVSound.open();
+        else {
+          const [down, up, feel] = what === 'typeSounds' ? ['key', 'lift', settings().keyFeel] : ['tap', 'release', settings().clickFeel];
+          window.PVSound.click(down, feel);
+          setTimeout(() => window.PVSound.click(up, feel), 90);
+        }
+      },
+      useStarters(ids) {
+        examples = new Set(window.PVStarters.apply(PV, state.lib, ids, { instead: again ? new Set() : examples }).concat(again ? [] : [...examples]));
+        scheduleSave();
+        ensureSelection();
+        renderAll();
+      },
+      chooseTexts: () => api.chooseTexts(),
+      bring: ({ files, unreadable }) => bring.review(files, unreadable),
+      voiceStatus: () => api.voice.status(),
+      voiceProgress: () => voice.download,
+      voiceGet: () => voice.get(),
+      voiceCancel: () => api.voice.cancelDownload(),
+      addPrompt(content) {
+        const p = PV.newPrompt({ title: PV.suggestTitle(content), content });
+        state.lib.prompts.unshift(p);
+        log('written');
+        scheduleSave();
+        renderAll();
+        return p;
+      },
+      copy: (p) => finishCopy(p, p.content),
+      async copyText(text) {
+        await api.copy(text);
+        log('copied');
+        hud('Copied', 'copy');
+      },
+      addLink(url) {
+        const p = PV.findLink(state.lib, url) || PV.newLink(url, state.lib);
+        if (!findPrompt(p.id)) {
+          state.lib.prompts.unshift(p);
+          log('saved');
+          readLink(p);
+        }
+        scheduleSave();
+        renderAll();
+        return p;
+      },
+      onDone(skipped) {
+        state.welcome = null;
+        Object.assign(settings(), { welcomed: true, tour: state.info.version || '', milestones: PV.reachedMilestones(state.lib) });
+        scheduleSave();
+        setView('home');
+        if (skipped) return;
+        Intro.assemble();
+        setTimeout(confetti, 650);
+      }
+    });
+  }
+
+  /** What's new, once, when the window is seen for the first time after an update. */
+  function tourOnce() {
+    const { version } = state.info;
+    if (state.welcome || state.sheet || $('#intro') || document.hidden || settings().tour === version) return;
+    settings().tour = version;
+    scheduleSave();
+    if (Tour.newsFor(version)) openTour();
   }
 
   async function importFlow() {
@@ -3359,7 +3913,7 @@
   function hud(text, kind, undo) {
     const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, party: I.party, archive: I.archive, folder: I.folder }[kind];
     click({ warn: 'warn', trash: 'trash', archive: 'trash', undo: 'undo', party: 'party', copy: 'copy' }[kind] || 'move');
-    if (!state.sheet && !state.peek) {
+    if (!state.sheet && !state.peek && !state.welcome) {
       dock.note(text, { icon, warn: kind === 'warn', undo, long: kind !== 'undo' });
       return;
     }
@@ -3470,6 +4024,9 @@
     'close-search': () => endSearch(),
     undo: () => undoLast(),
     settings: () => openSettings(),
+    back: () => travel(-1),
+    forward: () => travel(1),
+    update: () => pressUpdate(),
     speak: () => speak(),
     'voice-done': () => voice.finish(),
     'voice-cancel': () => voice.cancel(),
@@ -3486,6 +4043,12 @@
     'home-use': (el) => useFromHome(findPrompt(el.dataset.id)),
     'home-view': (el) => goTo(el.dataset.view),
     'home-continue': () => continueWriting(),
+    recap(el) {
+      settings().recapSeen = el.dataset.month;
+      scheduleSave();
+      recapSheet(el.dataset.month);
+      renderHome();
+    },
     'home-arrange': () => openSettings('home-group'),
     'use-title': (el) => {
       const p = selected();
@@ -3504,6 +4067,7 @@
         [
           { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
           { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
+          { label: 'From Text Files…', icon: I.file, action: bringTexts },
           soundFile
             ? { label: `Stop Writing Down “${short(soundFile)}”`, icon: I.close, action: () => voice.stopFile() }
             : { label: 'Text from Sound File…', icon: I.mic, action: soundToPrompt }
@@ -3588,6 +4152,8 @@
     label('[data-action=search]', I.search, 'Search');
     label('[data-action=settings]', I.gear, 'Settings');
     label('.search-icon', I.search);
+    $$('[data-action=back]').forEach((b) => (b.innerHTML = I.back));
+    $$('[data-action=forward]').forEach((b) => (b.innerHTML = I.forward));
     label('[data-action=close-search]', I.close);
     label('[data-pane=search] [data-action=speak]', I.mic);
     els.sortBtn.innerHTML = I.sort;
@@ -3718,9 +4284,31 @@
     window.addEventListener('blur', closeMenu);
     window.addEventListener('resize', closeMenu);
 
+    // the extra buttons of a mouse
+    document.addEventListener('mouseup', (e) => {
+      if ((e.button !== 3 && e.button !== 4) || state.sheet || state.welcome) return;
+      e.preventDefault();
+      travel(e.button === 3 ? -1 : 1);
+    });
+
+    // text files dropped on the window
+    document.addEventListener('dragover', (e) => {
+      if (![...e.dataTransfer.types].includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = state.sheet ? 'none' : 'copy';
+    });
+    document.addEventListener('drop', async (e) => {
+      if (!e.dataTransfer.files.length) return;
+      e.preventDefault();
+      if (state.sheet) return;
+      const { files, unreadable } = await window.PVBring.read(e.dataTransfer.files);
+      if (files.length) bring.review(files, unreadable);
+      else hud('Only text files can be added this way', 'warn');
+    });
+
     // pasting a web address, or a list of them, anywhere outside a text field saves it
     document.addEventListener('paste', (e) => {
-      if (state.sheet || state.menu || isEditable(e.target) || isEditable(document.activeElement)) return;
+      if (state.sheet || state.menu || state.welcome || isEditable(e.target) || isEditable(document.activeElement)) return;
       const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
       const url = Links.pastedUrl(text);
       const urls = url ? [url] : Links.pastedList(text);
@@ -3738,6 +4326,9 @@
       else if (e.key === ' ' && state.peek) state.peek.held = false;
     });
     setInterval(followClock, 20000);
+    setInterval(lookAround, 60000);
+    setInterval(lookForUpdate, LOOK_EVERY);
+    setTimeout(lookForUpdate, 45000);
     // Rows are measured again when the window gets a size, and once the letters are there.
     new ResizeObserver(() => drawRows()).observe(els.list);
     document.fonts.ready.then(() => {
@@ -3752,16 +4343,18 @@
       api.flushed();
     });
     api.on('focus-search', () => {
+      if (state.welcome) return;
       Intro.dismiss();
       if (state.sheet) return;
       if (state.peek) closePeek();
       voice.cancel();
       focusSearch();
     });
-    api.on('new-prompt', () => {
-      Intro.dismiss();
-      if (state.peek) closePeek();
-      createPrompt();
+    api.on('new-prompt', () => onAsked({ do: 'new' }));
+    api.on('asked', onAsked);
+    api.on('update-progress', (p) => {
+      updates.progress = p;
+      if (updates.draw) updates.draw();
     });
     api.on('own', onOwn);
     api.on('window-focus', (focused) => {
@@ -3770,6 +4363,7 @@
       renderHome();
       renderList(); // refresh relative dates
       followClock();
+      tourOnce();
     });
   }
 
@@ -3828,8 +4422,10 @@
       else if (k === 'e' && !e.shiftKey) exportMarkdown(selected());
       else if ((k === 'delete' || k === 'backspace') && !editable) trashPrompt(selected());
       else handled = false;
-    } else if (!e.altKey) {
-      if ((k === 'arrowdown' || k === 'arrowup') && (!editable || inSearch)) moveSelection(k === 'arrowdown' ? 1 : -1);
+    } else if (e.altKey && !mod && (k === 'arrowleft' || k === 'arrowright')) travel(k === 'arrowleft' ? -1 : 1);
+    else if (!e.altKey) {
+      if (k === '?' && !editable) showShortcuts();
+      else if ((k === 'arrowdown' || k === 'arrowup') && (!editable || inSearch)) moveSelection(k === 'arrowdown' ? 1 : -1);
       else if (k === 'enter' && (inSearch || (!editable && !onButton && a && a.closest && a.closest('#list')))) copyPrompt(selected());
       else if ((k === 'delete' || (k === 'backspace' && a === els.list)) && !editable) trashPrompt(selected());
       else if (k === ' ' && !editable && !onButton && !e.repeat && !state.fill && selected()) {
@@ -3859,7 +4455,7 @@
       return true;
     };
     return {
-      info: async () => ({ version: 'browser preview', platform: 'web', portable: false }),
+      info: async () => ({ version: window.__version || 'browser preview', platform: 'web', portable: false }),
       load: async () => {
         const s = localStorage.getItem(KEY);
         return s ? JSON.parse(s) : null;
@@ -3896,11 +4492,22 @@
         transcribe: async (sound, language) => ({ text: window.__voice ? await window.__voice(sound, language) : '', language: language === 'auto' ? 'en' : language })
       },
       showWindow: async () => true,
+      showMain() {},
+      chooseTexts: async () => window.__texts || null,
+      packForTravel: async () => window.__travel || null,
+      update: {
+        check: async () => window.__update || null,
+        download: async () => true,
+        install: async (hidden) => (window.__installed = { hidden })
+      },
+      taskbar: async (latest) => (window.__taskbar = latest),
+      notify: async (...said) => (window.__notified = said),
       flushed() {},
       openDataFolder: async () => {},
       own: {
         open: async (id) => (window.__own = window.open(`own.html?${encodeURIComponent(id)}`, id, 'width=460,height=560')),
-        post: (message) => channel.postMessage(message)
+        post: (message) => channel.postMessage(message),
+        leftOpen: async () => window.__leftOpen || []
       },
       window: { minimize() {}, toggleMaximize() {}, close() {} },
       on: (event, f) => event === 'own' && channel.addEventListener('message', (e) => f(e.data))
@@ -3939,6 +4546,7 @@
       ensureSelection();
       renderAll();
 
+      if (!settings().welcomed) startWelcome();
       const intro = settings().intro && !state.info.startHidden;
       if (!intro) Intro.dismiss();
       if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
@@ -3946,6 +4554,10 @@
       seasons.update();
       document.documentElement.dataset.ready = 'true';
       celebrate();
+      reopenOwns();
+      tellTaskbar();
+      if (state.info.asked) onAsked(state.info.asked);
+      else setTimeout(tourOnce, intro ? 3400 : 700);
     } catch (err) {
       console.error(err);
       Intro.dismiss();
