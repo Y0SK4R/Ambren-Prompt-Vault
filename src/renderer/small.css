@@ -11,8 +11,8 @@
 }
 
 :is(#bar, #desk) {
-  /* Nothing in Windows blurs what's behind a window like this, so it's nearly solid. */
-  background: color-mix(in srgb, var(--elevated) 96%, transparent);
+  /* Nothing in Windows blurs what's behind a window like this, so it's solid. */
+  background: var(--elevated);
   box-shadow: 0 0 0 0.5px var(--separator-strong), inset 0 1px 0 var(--glass-edge), 0 10px 26px rgba(0, 0, 0, 0.26), 0 2px 6px rgba(0, 0, 0, 0.14);
 }
 

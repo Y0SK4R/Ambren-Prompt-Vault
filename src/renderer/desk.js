@@ -75,5 +75,11 @@
     };
   }
 
-  document.fonts.ready.then(() => send('ready'));
+  // Again until there's an answer: the first one can come before this page is listening.
+  const ask = () => {
+    if (root.innerHTML) return;
+    send('ready');
+    setTimeout(ask, 400);
+  };
+  document.fonts.ready.then(ask);
 })();
