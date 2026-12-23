@@ -137,6 +137,20 @@ impl Store {
         fs::rename(tmp, file)
     }
 
+    /// Everything this app wrote here: the library, versions, backups and what it knows of other devices.
+    #[cfg(any(target_os = "android", test))]
+    pub fn erase(&self) {
+        for name in ["backups", "devices"] {
+            let _ = fs::remove_dir_all(self.dir.join(name));
+        }
+        for file in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            if ["library.", "history.", "backdrop."].iter().any(|n| name.starts_with(n)) {
+                let _ = fs::remove_file(file.path());
+            }
+        }
+    }
+
     fn write(&self, json: &[u8]) -> io::Result<()> {
         let (file, tmp) = (self.file(), self.dir.join("library.json.tmp"));
         fs::create_dir_all(&self.dir)?;

@@ -1,7 +1,8 @@
 /*
  * Keeps the library here and the ones on other devices the same. A phone asks, the computer answers;
  * sync.js decides what comes out. This file only knows when and in which order.
- * `app` is the page: { lib(), mark(), takeIn(state, lost, now), save() -> true when it worked, backUp(), version }.
+ * `app` is the page: { lib(), mark(), takeIn(state, lost, now), save() -> true when it worked, backUp(),
+ * received(parcels, device) }.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./sync'), require('./lib'));
@@ -18,9 +19,51 @@
    */
   const marks = (app) => app.lib().settings.exchanged;
 
+  /* ---------- sending something to the other device ----------
+   * It waits in settings.outbox until the other side says that it has it, and that side remembers what
+   * it got (settings.got). So a lost connection neither loses anything nor delivers it twice.
+   */
+
+  const waiting = (app, device) => app.lib().settings.outbox[device] || [];
+
+  function send(app, device, parcel) {
+    const { settings } = app.lib();
+    settings.outbox = { ...settings.outbox, [device]: [...waiting(app, device), parcel].slice(-Lib.MOST_PARCELS) };
+    return app.save();
+  }
+
+  /** The other side has these. True when that's news. */
+  function delivered(app, device, ids) {
+    const before = waiting(app, device);
+    const left = before.filter((p) => !(ids || []).includes(p.id));
+    if (left.length === before.length) return false;
+    const { [device]: _, ...others } = app.lib().settings.outbox;
+    app.lib().settings.outbox = left.length ? { ...others, [device]: left } : others;
+    return true;
+  }
+
+  async function receive(app, device, parcels) {
+    const { settings } = app.lib();
+    const fresh = (Array.isArray(parcels) ? parcels : []).map(Lib.normalizeParcel).filter((p) => p && !settings.got.includes(p.id));
+    if (!fresh.length) return;
+    settings.got = [...settings.got, ...fresh.map((p) => p.id)].slice(-40);
+    app.received(fresh, device);
+    await app.save();
+  }
+
   /** The computer's side: what to answer to a phone. */
   async function answer(app, peers, device, message, now = Date.now()) {
     if (message.protocol !== Sync.PROTOCOL) return { protocol: Sync.PROTOCOL };
+    if (message.type === 'send') {
+      await receive(app, device, message.parcels);
+      return { ok: true };
+    }
+    if (delivered(app, device, message.got)) app.save();
+    const reply = await compare(app, peers, device, message, now);
+    return waiting(app, device).length ? { ...reply, parcels: waiting(app, device) } : reply;
+  }
+
+  async function compare(app, peers, device, message, now) {
     if (message.type === 'look') return { same: message.mark === app.mark() };
     if (message.type !== 'sync') return { failed: true };
     const key = marks(app)[device];
@@ -45,18 +88,27 @@
   async function exchange(app, ask) {
     const { protocol } = { protocol: Sync.PROTOCOL };
     const over = (a) => (a.erase ? 'erase' : a.gone ? 'gone' : '');
+    const { got: have } = app.lib().settings;
+    const parcels = waiting(app, COMPUTER);
+    if (parcels.length) {
+      const said = await ask({ protocol, type: 'send', parcels });
+      if (over(said)) return over(said);
+      if (said.protocol && said.protocol !== protocol) throw OLDER;
+      if (said.ok && delivered(app, COMPUTER, parcels.map((p) => p.id))) await app.save();
+    }
     const mark = marks(app)[COMPUTER] || '';
     if (mark && mark === app.mark()) {
-      const seen = await ask({ protocol, type: 'look', mark });
+      const seen = await ask({ protocol, type: 'look', mark, got: have });
       if (over(seen)) return over(seen);
       if (seen.protocol && seen.protocol !== protocol) throw OLDER;
+      await receive(app, COMPUTER, seen.parcels);
       if (seen.same && mark === app.mark()) return 'same';
     }
     if (!mark) await app.backUp();
     const sent = Sync.share(app.lib());
     // The categories that a new phone starts with aren't anyone's choice.
     if (!mark && !sent.prompts.length) sent.categories = [];
-    const got = await ask({ protocol, type: 'sync', mark, state: sent, now: Date.now() });
+    const got = await ask({ protocol, type: 'sync', mark, state: sent, got: have, now: Date.now() });
     if (over(got)) return over(got);
     if (got.protocol && got.protocol !== protocol) throw OLDER;
     const state = Sync.normalize(got.state);
@@ -68,8 +120,9 @@
     app.takeIn(merged.state, (got.lost || []).concat(merged.lost), now);
     marks(app)[COMPUTER] = Sync.mark(got.state);
     if (!(await app.save())) throw 'Couldn’t save what came from your computer.';
+    await receive(app, COMPUTER, got.parcels);
     return 'done';
   }
 
-  return { COMPUTER, answer, exchange, isEmpty: (lib) => !lib.prompts.some((p) => !Lib.isEmptyPrompt(p)) };
+  return { COMPUTER, answer, exchange, send, waiting, isEmpty: (lib) => !lib.prompts.some((p) => !Lib.isEmptyPrompt(p)) };
 });

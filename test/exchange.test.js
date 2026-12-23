@@ -17,6 +17,7 @@ function device(prompts, categories = []) {
   const files = {};
   const d = {
     backups: 0,
+    arrived: [],
     broken: false,
     get lib() {
       return lib;
@@ -30,6 +31,7 @@ function device(prompts, categories = []) {
         disk = copy(lib);
         return true;
       },
+      received: (parcels, from) => d.arrived.push(...parcels.map((p) => `${from}: ${p.text}`)),
       async backUp() {
         d.backups++;
       }
@@ -156,4 +158,69 @@ test('three phones that change things at once end up the same', async () => {
   await go();
   phones.forEach((p) => same(pc, p));
   assert.deepEqual([pc.lib.prompts.length, pc.find('a').useCount], [5, 3]);
+});
+
+const parcel = (id, text, more) => ({ id, title: id, text, link: false, at: T, ...more });
+
+test('something sent arrives once, whatever happens to the connection', async () => {
+  const pc = device([text('a')]);
+  const phone = device([]);
+  await Exchange.send(phone.app, 'computer', parcel('1', 'first'));
+  await assert.rejects(Exchange.exchange(phone.app, async () => { throw 'away'; }));
+  phone.crash();
+  assert.equal(Exchange.waiting(phone.app, 'computer').length, 1, 'it waits');
+  await assert.rejects(Exchange.exchange(phone.app, line(pc, { cut: true })));
+  assert.deepEqual(pc.arrived, ['phone1: first']);
+  await Exchange.exchange(phone.app, line(pc));
+  await Exchange.exchange(phone.app, line(pc));
+  assert.deepEqual(pc.arrived, ['phone1: first'], 'sent again, but not there twice');
+  assert.deepEqual(phone.lib.settings.outbox, {});
+
+  await Exchange.send(pc.app, 'phone1', parcel('2', 'https://example.com', { link: true }));
+  await Exchange.send(pc.app, 'phone2', parcel('3', 'for another'));
+  await assert.rejects(Exchange.exchange(phone.app, line(pc, { cut: true })));
+  assert.deepEqual(phone.arrived, []);
+  assert.equal(await Exchange.exchange(phone.app, line(pc)), 'same');
+  assert.deepEqual(phone.arrived, ['computer: https://example.com']);
+  phone.crash();
+  await Exchange.exchange(phone.app, line(pc));
+  await Exchange.exchange(phone.app, line(pc));
+  assert.deepEqual(phone.arrived, ['computer: https://example.com']);
+  assert.deepEqual(Object.keys(pc.lib.settings.outbox), ['phone2'], 'what’s for another phone stays');
+});
+
+test('you go on where you wrote last, on whichever device that was', async () => {
+  const pc = device([text('a'), text('b')]);
+  const phone = device([]);
+  await Exchange.exchange(phone.app, line(pc));
+  pc.lib.settings.lastWrite = { id: 'a', at: 3, when: T + 1000, words: 'Tex', on: 'computer' };
+  phone.write('b', 'New on the phone', T + 5000);
+  phone.lib.settings.lastWrite = { id: 'b', at: 7, when: T + 5000, words: 'New on ', on: 'phone' };
+  await Exchange.exchange(phone.app, line(pc));
+  assert.deepEqual([pc, phone].map((d) => d.lib.settings.lastWrite.id), ['b', 'b']);
+  assert.equal(pc.lib.settings.lastWrite.on, 'phone');
+  same(pc, phone);
+  pc.lib.settings.lastWrite = { id: 'a', at: 5, when: T + 9000, words: 'Text ', on: 'computer' };
+  assert.equal(await Exchange.exchange(phone.app, line(pc)), 'done');
+  assert.deepEqual([phone.lib.settings.lastWrite.id, phone.lib.settings.lastWrite.at], ['a', 5]);
+});
+
+test('going back to a backup on the phone reaches the computer, and what’s new there stays', async () => {
+  const pc = device([text('a'), text('b'), text('old')]);
+  const phone = device([]);
+  await Exchange.exchange(phone.app, line(pc));
+  const backup = copy(phone.lib);
+  phone.write('a', 'Changed for the worse', T + 1000);
+  phone.lib.prompts = phone.lib.prompts.filter((p) => p.id !== 'old');
+  await Exchange.exchange(phone.app, line(pc));
+  assert.equal(pc.find('a').content, 'Changed for the worse');
+  assert.equal(pc.find('old'), undefined);
+  // The computer goes on while the phone goes back.
+  pc.write('b', 'Written meanwhile', T + 2000);
+  pc.lib.prompts.push(Lib.normalizePrompt(text('new'), T));
+  phone.lib.prompts = backup.prompts;
+  await Exchange.exchange(phone.app, line(pc));
+  same(pc, phone);
+  assert.deepEqual(pc.lib.prompts.map((p) => p.id).sort(), ['a', 'b', 'new', 'old']);
+  assert.deepEqual(['a', 'b'].map((id) => pc.find(id).content), ['Text of a', 'Written meanwhile']);
 });

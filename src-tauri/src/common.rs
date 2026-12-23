@@ -11,7 +11,6 @@ use std::{
 };
 use tauri::{AppHandle, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 pub struct Core {
@@ -62,7 +61,7 @@ pub fn peer_save(core: State<Shared>, id: String, value: Value) -> Result<(), St
 }
 
 /// The folder for backups; without a choice that's one next to the library.
-fn backups_in(core: &Core, folder: &str) -> PathBuf {
+pub fn backups_in(core: &Core, folder: &str) -> PathBuf {
     if folder.is_empty() {
         core.store.dir.join("backups")
     } else {
@@ -92,11 +91,6 @@ pub async fn backup_read(core: State<'_, Shared>, folder: String, name: String) 
 #[tauri::command]
 pub fn clipboard_write(app: AppHandle, text: String) -> Result<(), String> {
     app.clipboard().write_text(text).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn notify(app: AppHandle, title: String, body: String) {
-    let _ = app.notification().builder().title(title).body(body).show();
 }
 
 /// Checked again here, because the address may come from an imported file.

@@ -389,7 +389,7 @@ const TRIED: &str = ".update-tried";
 #[tauri::command]
 async fn update_download(app: AppHandle, vault: State<'_, Vault>) -> Result<bool, String> {
     let Some(release) = update::check(&app.package_info().version.to_string()).await? else { return Ok(false) };
-    let file = update::download(&release, |p| {
+    let file = update::download(&release, std::env::temp_dir().join("Ambren Update"), |p| {
         let _ = app.emit("update-progress", p);
     });
     let file = file.await?;
@@ -408,6 +408,11 @@ fn update_install(app: AppHandle, vault: State<Vault>, hidden: bool) -> Result<(
     window::save(&app, &vault.window_file());
     app.exit(0);
     Ok(())
+}
+
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) {
+    let _ = app.notification().builder().title(title).body(body).show();
 }
 
 /// The latest prompts, for the menu of the taskbar button: [[id, name]].
@@ -780,7 +785,7 @@ pub fn run() {
             update_download,
             update_install,
             taskbar_latest,
-            common::notify,
+            notify,
         ])
         .run(tauri::generate_context!())
         .expect("Ambren couldn't start");

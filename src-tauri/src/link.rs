@@ -318,8 +318,8 @@ pub mod host {
         /// The connected ones, for Settings.
         pub fn devices(&self) -> Value {
             let inner = self.inner.lock().unwrap();
-            let on = inner.devices.iter().filter(|d| d.standing == Standing::On);
-            on.map(|d| json!({ "id": B64.encode(d.id), "name": d.name, "since": d.since, "seen": d.seen })).collect()
+            let known = inner.devices.iter().filter(|d| d.standing != Standing::Gone);
+            known.map(|d| json!({ "id": B64.encode(d.id), "name": d.name, "since": d.since, "seen": d.seen, "lost": d.standing == Standing::Lost })).collect()
         }
 
         /// Listens while there's someone to listen to, and only then.
@@ -639,6 +639,12 @@ pub mod phone {
         /// One question and its answer. `erase` and `gone` mean that this phone isn't connected any more,
         /// and call for `done` on this same connection.
         pub async fn ask(&self, message: &Value) -> Result<Value, String> {
+            self.ask_or(message, async {}).await
+        }
+
+        /// The same, with what has to happen when this phone was reported lost. The computer only hears
+        /// that it's done after that.
+        pub async fn ask_or(&self, message: &Value, erase: impl std::future::Future<Output = ()>) -> Result<Value, String> {
             let computer = self.computer.lock().unwrap().clone().ok_or("This phone isn’t connected to a computer.")?;
             let mut computer = computer;
             let (mut stream, at) = match reach(&computer.hosts, computer.port).await {
@@ -664,6 +670,9 @@ pub mod phone {
                 talk.hear().await
             });
             let answer = answer.await.map_err(|_| AWAY)?.map_err(|_| AWAY)?;
+            if answer["erase"] == true {
+                erase.await;
+            }
             if answer["erase"] == true || answer["gone"] == true {
                 self.keep(None).map_err(|e| e.to_string())?;
                 let _ = timeout(SHAKE, talk.say(&json!({ "ok": true }))).await;

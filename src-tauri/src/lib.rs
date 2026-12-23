@@ -6,6 +6,8 @@ mod backup;
 mod common;
 mod fetch;
 mod link;
+#[cfg(any(target_os = "android", test))]
+mod read;
 mod store;
 mod update;
 

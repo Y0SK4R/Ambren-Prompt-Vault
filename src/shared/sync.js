@@ -11,7 +11,7 @@
 
   // Goes up when what's shared changes. Two sides with different numbers don't exchange anything:
   // the older one would drop what it doesn't know, and that would look like deleting it.
-  const PROTOCOL = 1;
+  const PROTOCOL = 2; // 2: where you were writing, and what's sent from one to the other
 
   // The settings that belong to the person and not to the device.
   const SHARED = ['name', 'picture', 'rules', 'goal', 'restDays'];
@@ -57,7 +57,7 @@
   /** What a library has in common with those on other devices. Prompts without any text aren't in it. */
   function share(lib) {
     const settings = {};
-    [...SHARED, ...FURTHEST].forEach((k) => (settings[k] = lib.settings[k]));
+    [...SHARED, ...FURTHEST, 'lastWrite'].forEach((k) => (settings[k] = lib.settings[k]));
     return copy({
       categories: lib.categories,
       prompts: lib.prompts.filter((p) => !Lib.isEmptyPrompt(p)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
@@ -81,6 +81,9 @@
     if (same(base, mine)) return theirs;
     return mineIsNewer ? mine : theirs;
   }
+
+  /** Where you were writing last, on whichever device that was. */
+  const latest = (a, b) => (!a || (b && (b.when > a.when || (b.when === a.when && canonical(b) > canonical(a)))) ? b : a);
 
   const added = (base, mine, theirs) => Math.max(0, (mine || 0) + (theirs || 0) - (base || 0));
   const later = (a, b) => (a && b ? Math.max(a, b) : a || b || null);
@@ -253,6 +256,7 @@
     const plain = Lib.normalizeSettings({});
     SHARED.forEach((k) => (settings[k] = base ? choose(bs[k], ms[k], ts[k], true) : same(ms[k], plain[k]) ? ts[k] : ms[k]));
     FURTHEST.forEach((k) => (settings[k] = ms[k] > ts[k] ? ms[k] : ts[k]));
+    settings.lastWrite = latest(ms.lastWrite, ts.lastWrite);
 
     const state = share(
       Lib.normalizeLibrary({
