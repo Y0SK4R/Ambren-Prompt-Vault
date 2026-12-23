@@ -114,6 +114,7 @@
     restDays: [], // weekdays (0 is Sunday) that don't end a row of days
     remind: 3, // days away before a gentle reminder; 0 is never
     reminded: '', // the day it was last given for
+    yearSeen: '', // the last year whose summary was opened, '2026'
     recapSeen: '', // the last month whose summary was offered, '2026-12'
     hotkeyOpens: 'bar', // or 'app'
     desktopDock: 'off', // a small dock while the window is closed: 'desktop' is behind other windows, 'top' in front
@@ -610,6 +611,7 @@
       restDays: Array.isArray(src.restDays) ? [...new Set(src.restDays.filter((d) => Number.isInteger(d) && d >= 0 && d < 7))].slice(0, 6) : [],
       remind: REMINDERS.includes(src.remind) ? src.remind : DEFAULT_SETTINGS.remind,
       reminded: str(src.reminded).slice(0, 10),
+      yearSeen: str(src.yearSeen).slice(0, 4),
       recapSeen: str(src.recapSeen).slice(0, 7),
       hotkeyOpens: src.hotkeyOpens === 'app' ? 'app' : 'bar',
       desktopDock: ['desktop', 'top'].includes(src.desktopDock) ? src.desktopDock : 'off',

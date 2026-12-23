@@ -60,7 +60,8 @@
 
   const Days = window.PVDays;
   const Tour = window.PVTour;
-  const SORT_LABELS = { updated: 'Date Edited', created: 'Date Created', title: 'Title', used: 'Most Used', rating: 'Rating' };
+  const History = window.PVHistory;
+  const SORT_LABELS = { updated: 'Date Edited', created: 'Date Created', title: 'Title', used: 'Most Used', rating: 'Rating', own: 'Your Own Order' };
 
   /* ============================================================
      Helpers
@@ -78,6 +79,23 @@
   function plural(n, word, pluralWord) {
     return `${n.toLocaleString()} ${n === 1 ? word : pluralWord || word + 's'}`;
   }
+
+  /** How the dock's buttons look and what a place in it opens. */
+  const DOCK_LOOKS = {
+    home: { icon: I.home },
+    all: { icon: I.list },
+    links: { icon: I.link },
+    favorites: { icon: I.star },
+    recent: { icon: I.clock },
+    archive: { icon: I.archive },
+    trash: { icon: I.trash },
+    new: { icon: I.plus },
+    search: { icon: I.search },
+    settings: { icon: I.gear },
+    speak: { icon: I.mic },
+    link: { icon: I.linkPlus },
+    surprise: { icon: I.dice }
+  };
 
   function settings() {
     return state.lib.settings;
@@ -141,6 +159,7 @@
   let saveTimer = null;
   let dirty = false;
   let taskbarSaid = '';
+  let changedAt = 0; // when something was last saved
 
   function scheduleSave() {
     dirty = true;
@@ -149,12 +168,46 @@
     tellOwns();
   }
 
+  /* ---------- how prompts were before ---------- */
+
+  let history = {};
+  let historyDirty = false;
+  const known = new Map(); // a prompt's id -> how it was when it was last saved
+
+  /** Looks what changed since the last save, and keeps that. */
+  function keepHistory() {
+    const t = Date.now();
+    state.lib.prompts.forEach((p) => {
+      if (PV.isLink(p)) return;
+      const was = known.get(p.id);
+      if (was && was.text === p.content && was.title === p.title) return;
+      // While a prompt is new, it's still being written for the first time.
+      if (was && (history[p.id] || t - p.createdAt > History.TOGETHER)) {
+        History.note(history, p.id, was, { text: p.content, title: p.title }, t);
+        historyDirty = true;
+      }
+      known.set(p.id, { text: p.content, title: p.title, at: p.updatedAt });
+    });
+  }
+
+  function saveHistory() {
+    if (!historyDirty) return null;
+    historyDirty = false;
+    return api.kept.save('history', history).catch((err) => {
+      historyDirty = true;
+      console.error(err);
+    });
+  }
+
   async function flush() {
     clearTimeout(saveTimer);
     if (!dirty) return;
     dirty = false;
+    changedAt = Date.now();
+    keepHistory();
     try {
       await api.save(state.lib);
+      await saveHistory();
       tellTaskbar();
     } catch (err) {
       dirty = true;
@@ -167,6 +220,8 @@
   function flushSync() {
     if (!dirty) return;
     clearTimeout(saveTimer);
+    keepHistory();
+    saveHistory();
     try {
       if (api.saveSync(state.lib) !== false) dirty = false;
     } catch (err) {
@@ -372,7 +427,7 @@
       : `<span class="link-icon c-${t.color}${reading}">${I.type[t.id]}</span>`;
   }
 
-  const flagsHtml = (p) => `${p.archivedAt ? `<span class="archived" title="Archived">${I.archive}</span>` : ''}${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}`;
+  const flagsHtml = (p) => `${p.pinned ? `<span class="pinned" title="Pinned to the top">${I.pin}</span>` : ''}${p.archivedAt ? `<span class="archived" title="Archived">${I.archive}</span>` : ''}${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}`;
 
   const starsHtml = (n) => `<span class="stars" role="img" aria-label="${plural(n, 'star')}">${I.starFill.repeat(n)}</span>`;
 
@@ -579,6 +634,60 @@
         r.y.to(0, { response: 0.34 });
       }
     });
+  }
+
+  /* ---------- dragging rows into your own order ---------- */
+
+  const gap = document.createElement('div');
+  gap.className = 'row-gap';
+  let gapAt = -1; // before which row it would land
+
+  /** Shows where the row would land; `at` is where the mouse is, or null when it's over the dock. */
+  function aimRow(p, at) {
+    const box = els.list.getBoundingClientRect();
+    const inside = at && at.x > box.left && at.x < box.right && at.y > box.top && at.y < box.bottom;
+    gapAt = -1;
+    if (inside) {
+      if (at.y < box.top + 36) els.list.scrollTop -= 7;
+      else if (at.y > box.bottom - 120 && at.y < box.bottom - 80) els.list.scrollTop += 7;
+      const y = at.y - box.top + els.list.scrollTop;
+      let i = shown.findIndex((x, n) => y < tops[n] + rowHeight(x) / 2);
+      if (i < 0) i = shown.length;
+      // What's pinned stays above what isn't.
+      const pins = shown.filter((x) => x.pinned).length;
+      i = p.pinned ? Math.min(i, pins) : Math.max(i, pins);
+      const from = shown.indexOf(p);
+      if (i !== from && i !== from + 1) gapAt = i;
+    }
+    if (gapAt < 0) {
+      gap.remove();
+      return;
+    }
+    if (!gap.isConnected) els.list.append(gap);
+    gap.style.top = `${gapAt < shown.length ? tops[gapAt] - 2 : tops[gapAt - 1] + rowHeight(shown[gapAt - 1])}px`;
+  }
+
+  /** Puts it there. False when it's let go somewhere else. */
+  function placeRow(p) {
+    const i = gapAt;
+    gapAt = -1;
+    gap.remove();
+    if (i < 0) return false;
+    const was = new Map(state.lib.prompts.map((x) => [x.id, x.order]));
+    PV.moveInOrder(state.lib, p.id, i < shown.length ? { before: shown[i].id } : { after: shown[i - 1].id });
+    remember('Moved', () => {
+      state.lib.prompts.forEach((x) => was.has(x.id) && (x.order = was.get(x.id)));
+      return true;
+    });
+    scheduleSave();
+    renderList();
+    return true;
+  }
+
+  function applyCompact() {
+    document.documentElement.classList.toggle('compact', settings().compact);
+    Object.keys(heights).forEach((k) => delete heights[k]);
+    renderList();
   }
 
   function longDate(ts) {
@@ -1032,25 +1141,35 @@
   /** A month in numbers. */
   function recapSheet(month) {
     const r = Days.recap(state.lib.days, state.lib.uses, month, settings().restDays);
-    const name = Days.dateOf(month + '-01').toLocaleDateString([], { month: 'long', year: 'numeric' });
+    const year = month.length === 4;
+    const name = year ? `Your ${month}` : Days.dateOf(month + '-01').toLocaleDateString([], { month: 'long', year: 'numeric' });
     const [copied, written, saved, tidied] = r.counts;
     const most = r.most && findPrompt(r.most.id);
+    const top = year ? r.top.map((t) => ({ ...t, p: findPrompt(t.id) })).filter((t) => t.p) : [];
+    // Each week is a column, like in the calendar.
+    const squares = year && r.active ? `<div class="year-squares" aria-hidden="true">${Days.yearWeeks(Number(month), window.PVCalendar.firstDay).flat().map((k) => (k ? `<i class="sq" data-level="${Days.level(state.lib.days[k])}"></i>` : '<i></i>')).join('')}</div>` : '';
     const facts = [
-      most && ['Most used', PV.displayTitle(most), `copied ${plural(r.most.times, 'time')}`],
+      year && r.month && ['Busiest month', Days.dateOf(r.month + '-01').toLocaleDateString([], { month: 'long' }), ''],
+      !year && most && ['Most used', PV.displayTitle(most), `copied ${plural(r.most.times, 'time')}`],
       r.busiest && ['Busiest day', Days.dateOf(r.busiest).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), window.PVCalendar.summary(state.lib.days[r.busiest])],
       r.longest > 1 && ['Longest row', plural(r.longest, 'day'), '']
     ].filter(Boolean);
     openSheet({
-      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Ambren on ${plural(r.active, 'day')}.` : 'Nothing was kept from this month.'}</p>
-        <div class="recap-numbers">${[[copied, 'copied'], [written, 'written'], [saved, 'saved'], [tidied, 'organized']].map(([n, w]) => `<div><b>${n.toLocaleString()}</b><span>${w}</span></div>`).join('')}</div>
-        ${facts.map(([a, b, c]) => `<div class="recap-fact"><span>${a}</span><strong>${esc(b)}</strong><small>${esc(c)}</small></div>`).join('')}</div>`,
+      wide: year,
+      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Ambren on ${plural(r.active, 'day')}.` : year ? 'Nothing was kept from this year.' : 'Nothing was kept from this month.'}</p>
+        ${squares}<div class="recap-numbers">${[[copied, 'copied'], [written, 'written'], [saved, 'saved'], [tidied, 'organized']].map(([n, w]) => `<div><b>${n.toLocaleString()}</b><span>${w}</span></div>`).join('')}</div>
+        ${facts.map(([a, b, c]) => `<div class="recap-fact"><span>${a}</span><strong>${esc(b)}</strong><small>${esc(c)}</small></div>`).join('')}
+        ${top.length ? `<h3>Your most used</h3><ol class="recap-top">${top.map((t) => `<li><span>${esc(PV.displayTitle(t.p))}</span><i style="--much: ${t.times / top[0].times}"></i><small>${plural(t.times, 'time')}</small></li>`).join('')}</ol>` : ''}</div>`,
       actions: [{ label: 'Done', value: 'ok', primary: true }]
     });
   }
 
-  /** In the first week of a month, last month is offered in numbers. */
+  /** In the first week of a month, last month is offered in numbers; around New Year, the whole year. */
   function recapOffer() {
     const now = new Date();
+    const y = String(now.getMonth() === 11 && now.getDate() >= 26 ? now.getFullYear() : now.getMonth() === 0 ? now.getFullYear() - 1 : '');
+    if (y && settings().yearSeen < y && Days.recap(state.lib.days, state.lib.uses, y).active >= 7)
+      return `<button class="home-wide" data-action="recap" data-month="${y}">${I.sparkle}<span class="grow"><strong>Your ${y} in numbers</strong><span class="s">Your most used prompts, your busiest month and more</span></span></button>`;
     if (now.getDate() > 7) return '';
     const month = Days.key(new Date(now.getFullYear(), now.getMonth() - 1, 1, 12)).slice(0, 7);
     if (settings().recapSeen >= month || Days.recap(state.lib.days, state.lib.uses, month).active < 3) return '';
@@ -1104,6 +1223,12 @@
   };
   const homePart = (title, list, view) => (list.length ? `<h2>${title}<button data-action="home-view" data-view="${view}">Show All</button></h2>${cards(list)}` : '');
 
+  const meHtml = () => (settings().picture ? `<img src="${esc(settings().picture)}" alt="" draggable="false" />` : I.person);
+  const drawMe = (el) => {
+    el.classList.toggle('none', !settings().picture);
+    el.innerHTML = meHtml();
+  };
+
   function renderHome() {
     const on = state.view === 'home';
     const fresh = on && els.home.hidden;
@@ -1116,7 +1241,7 @@
     const counts = PV.countViews(state.lib);
     const name = settings().name.trim();
     const all = [
-      { id: 'top', html: `<header><h1>${greeting(now)}${name ? `, ${esc(name)}` : ''}</h1><p>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))} · ${plural(h.prompts, 'prompt')} · ${plural(h.saved, 'link')}</p><button class="icon-btn" data-action="home-arrange" title="Arrange home" aria-label="Arrange home">${I.sliders}</button></header>` },
+      { id: 'top', html: `<header><button class="me" data-action="home-picture" title="${settings().picture ? 'Change your picture' : 'Add your picture'}" aria-label="Your picture">${meHtml()}</button><div class="hello"><h1>${greeting(now)}${name ? `, ${esc(name)}` : ''}</h1><p>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))} · ${plural(h.prompts, 'prompt')} · ${plural(h.saved, 'link')}</p></div><button class="icon-btn" data-action="home-arrange" title="Arrange home" aria-label="Arrange home">${I.sliders}</button></header>` },
       { id: 'update', html: updateCard() },
       { id: 'recap', html: recapOffer() },
       ...parts.filter((x) => !x.off).map(({ id }) => ({ id, html: id === 'calendar' ? null : HOME[id](h, counts) })),
@@ -1240,6 +1365,7 @@
    */
   function undoable(p, text, fn, icon) {
     const { categoryId, favorite, deletedAt, archivedAt, linkType, typeLocked, rating, updatedAt } = p;
+    const { pinned } = p;
     const was = { categoryId, favorite, deletedAt, archivedAt, updatedAt, ...(PV.isLink(p) ? { linkType, typeLocked, rating } : {}) };
     const view = state.view;
     const id = state.selectedId;
@@ -1251,6 +1377,8 @@
       if (!now) return false;
       const edited = now.updatedAt !== after ? { updatedAt: now.updatedAt } : {};
       Object.assign(now, was, edited);
+      if (pinned) now.pinned = true;
+      else delete now.pinned;
       if (!findCategory(now.categoryId)) now.categoryId = null;
       if (!view.startsWith('cat:') || findCategory(view.slice(4))) state.view = view;
       changeSelection(findPrompt(id) ? id : now.id);
@@ -1545,6 +1673,11 @@
     undoable(p, p.favorite ? 'Removed from Favorites' : 'Added to Favorites', () => (p.favorite = !p.favorite), 'star');
   }
 
+  function togglePin(p) {
+    if (!p) return;
+    undoable(p, p.pinned ? 'Unpinned' : 'Pinned to the top', () => (p.pinned ? delete p.pinned : (p.pinned = true)), 'pin');
+  }
+
   function setCategory(p, categoryId) {
     if (!p) return;
     if (p.categoryId === categoryId) return;
@@ -1699,7 +1832,7 @@
   function onAsked(what) {
     if (!what || state.welcome) return;
     Intro.dismiss();
-    if (state.sheet) state.sheet.finish(null);
+    closeSheets();
     if (state.peek) closePeek();
     if (what.do === 'new') createPrompt();
     else if (what.do === 'find') focusSearch();
@@ -2306,7 +2439,7 @@
       copy: () => copyPrompt(selected())
     },
     onFile(file) {
-      const b = $('[data-action=dock-new]');
+      const b = $('#dock [data-item=new]');
       if (file && !soundFile) hud(`Writing down “${short(file.name)}”`, 'mic');
       soundFile = file && file.name;
       b.classList.toggle('busy', !!file);
@@ -2345,6 +2478,268 @@
       input.addEventListener('cancel', () => resolve(null));
       input.click();
     });
+  }
+
+  /* ---------- pictures ---------- */
+
+  const PICTURE_FILES = 'image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif';
+
+  /** Makes a picture small enough to keep. `square` cuts out the middle; otherwise it only gets smaller. */
+  async function shrinkPicture(file, most, square, blur = 0) {
+    const image = await createImageBitmap(file);
+    const { width: w, height: h } = image;
+    const side = Math.min(w, h);
+    const [sw, sh] = square ? [side, side] : [w, h];
+    const scale = Math.min(1, most / Math.max(sw, sh));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
+    const c = canvas.getContext('2d');
+    c.imageSmoothingQuality = 'high';
+    c.fillStyle = '#fff'; // behind what's see-through
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    if (blur) c.filter = `blur(${blur}px)`;
+    // A blurred edge would fade, so that's drawn just outside.
+    c.drawImage(image, (w - sw) / 2, (h - sh) / 2, sw, sh, -blur * 2, -blur * 2, canvas.width + blur * 4, canvas.height + blur * 4);
+    image.close();
+    return canvas.toDataURL('image/jpeg', square ? 0.86 : 0.74);
+  }
+
+  async function pickPicture(...how) {
+    const file = await pickFile(PICTURE_FILES);
+    if (!file) return null;
+    try {
+      return await shrinkPicture(file, ...how);
+    } catch (err) {
+      console.warn('No picture', err);
+      hud('Can’t use that file. Try a JPG or PNG', 'warn');
+      return null;
+    }
+  }
+
+  function setPicture(picture) {
+    settings().picture = picture;
+    scheduleSave();
+    renderHome();
+  }
+
+  async function choosePicture() {
+    const picture = await pickPicture(192, true);
+    if (picture) setPicture(picture);
+  }
+
+  let backdrop = null; // the picture behind everything
+  const backdropEl = document.createElement('div');
+  backdropEl.id = 'backdrop';
+  backdropEl.hidden = true;
+  $('#app').prepend(backdropEl);
+
+  function showBackdrop() {
+    const on = settings().backdrop && !!backdrop;
+    backdropEl.hidden = !on;
+    document.documentElement.style.setProperty('--strength', settings().backdropStrength / 100);
+    const image = on ? `url("${backdrop}")` : '';
+    if (backdropEl.dataset.size !== String(image.length)) {
+      backdropEl.dataset.size = image.length;
+      backdropEl.style.backgroundImage = image;
+    }
+    glow.update();
+  }
+
+  async function setBackdrop(picture) {
+    try {
+      await api.kept.save('backdrop', picture);
+    } catch (err) {
+      console.error(err);
+      hud('Couldn’t save that picture', 'warn');
+      return;
+    }
+    backdrop = picture;
+    settings().backdrop = !!picture;
+    backdropEl.dataset.size = '';
+    scheduleSave();
+    showBackdrop();
+  }
+
+  async function chooseBackdrop() {
+    const picture = await pickPicture(1600, false, 3);
+    if (picture) await setBackdrop(picture);
+  }
+
+  /* ---------- backups ---------- */
+
+  const AGAIN = 4 * 3600e3; // today's backup is renewed after this long, when something changed
+  let backedUpAt = 0;
+  const backupName = (extra = '') => `Ambren ${Days.key(Date.now())}${extra}.ambren`;
+  const backupDay = (name) => {
+    const k = name.slice(7, 17);
+    const time = /^ (\d\d)\.(\d\d)/.exec(name.slice(17));
+    const today = Days.key(Date.now());
+    const day = k === today ? 'today' : k === Days.shift(today, -1) ? 'yesterday' : Days.dateOf(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...(k.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
+    return time ? `${day}, ${time[1]}:${time[2]}` : day;
+  };
+  const sizeText = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
+
+  /** The backups there are, newest first, from your folder and from the one next to the library. */
+  async function listBackups() {
+    const { backupFolder } = settings();
+    const from = async (folder) => (await api.backup.list(folder).catch(() => [])).map((f) => ({ ...f, folder }));
+    const own = await from(backupFolder);
+    const near = backupFolder ? await from('') : [];
+    const files = [...own, ...near.filter((f) => !own.some((o) => o.name === f.name))].sort((a, b) => (a.name < b.name ? 1 : -1));
+    return { files, fallback: !!files[0] && files[0].folder !== backupFolder };
+  }
+
+  /** Writes a backup of everything. Resolves to { fallback }, or null when it didn't work anywhere. */
+  async function backUp(name = backupName()) {
+    await flush();
+    const data = { app: 'Ambren', version: state.info.version, at: Date.now(), library: state.lib, history, backdrop };
+    const { backupFolder } = settings();
+    for (const folder of backupFolder ? [backupFolder, ''] : ['']) {
+      try {
+        await api.backup.make(folder, name, data);
+        backedUpAt = Date.now();
+        return { fallback: folder !== backupFolder };
+      } catch (err) {
+        console.warn('No backup in', folder || 'the usual place', err);
+      }
+    }
+    hud('Couldn’t make a backup', 'warn');
+    return null;
+  }
+
+  async function dailyBackup() {
+    if (!settings().backup || !settings().welcomed || !state.lib.prompts.length) return;
+    if (backedUpAt ? changedAt < backedUpAt || Date.now() - backedUpAt < AGAIN : (await api.backup.list(settings().backupFolder).catch(() => [])).some((f) => f.name === backupName())) {
+      backedUpAt = backedUpAt || Date.now();
+      if (Days.key(backedUpAt) === Days.key(Date.now())) return;
+    }
+    await backUp();
+  }
+
+  async function restoreSheet() {
+    const { files } = await listBackups();
+    openSheet({
+      html: `<h2>Go back to a backup</h2><p>Everything becomes as it was then: prompts, links, calendar and settings. What you have now is backed up first, so you can always return.</p>
+        <div class="backups scroll">${files.map((f, i) => `<button data-backup="${i}">${I.clock}<span><b>${esc(backupDay(f.name).replace(/^./, (c) => c.toUpperCase()))}</b>${f.name.includes('before restoring') ? '<small>Before you went back</small>' : ''}</span><small>${sizeText(f.size)}</small></button>`).join('') || '<p class="muted">There are no backups yet.</p>'}</div>`,
+      actions: [{ label: 'Another File…', value: 'file', left: true }, { label: 'Cancel', value: null }],
+      onMount(sheet, submit) {
+        let chosen = null;
+        sheet.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-backup]');
+          if (!b) return;
+          chosen = files[Number(b.dataset.backup)];
+          submit('backup');
+        });
+        return () => chosen;
+      }
+    }).then(async (r) => {
+      if (!r) return;
+      let data;
+      try {
+        data = r.value === 'file' ? await api.backup.pick() : await api.backup.read(r.data.folder, r.data.name);
+      } catch (err) {
+        await alertSheet('Couldn’t open that backup', typeof err === 'string' ? err : 'The file could not be read.');
+        return;
+      }
+      if (!data) return;
+      const { prompts } = data.library;
+      const links = prompts.filter(PV.isLink).length;
+      const ok = await confirmSheet({
+        title: 'Go back to this backup?',
+        message: `It has ${plural(prompts.length - links, 'prompt')} and ${plural(links, 'link')}, from ${new Date(data.at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}. What you have now is backed up first.`,
+        confirm: 'Go Back'
+      });
+      if (ok) await restore(data);
+    });
+  }
+
+  async function restore(data) {
+    const time = new Date().toTimeString().slice(0, 5).replace(':', '.');
+    if (state.lib.prompts.length && !(await backUp(backupName(` ${time} before restoring`)))) return;
+    const { backup, backupFolder } = settings(); // these are about this computer
+    state.lib = PV.normalizeLibrary(data.library);
+    Object.assign(settings(), { backup, backupFolder, welcomed: true });
+    history = History.normalize(data.history);
+    known.clear();
+    try {
+      await api.kept.save('history', history);
+      await api.kept.save('backdrop', PV.isPicture(data.backdrop) ? data.backdrop : null);
+      await api.save(state.lib);
+    } catch (err) {
+      console.error(err);
+      await alertSheet('Couldn’t go back', 'Something went wrong while saving. Ambren starts again with what it has.');
+    }
+    dirty = historyDirty = false;
+    clearTimeout(saveTimer);
+    sessionStorage.setItem('restored', '1');
+    location.reload(); // the surest way to have everything as it was then
+  }
+
+  /* ---------- earlier versions ---------- */
+
+  function versionsSheet(p) {
+    keepHistory();
+    const all = History.versions(history[p.id]);
+    if (all.length < 2) {
+      alertSheet('No earlier versions yet', 'From now on, every change to this prompt is kept, and you can go back to any date here.');
+      return;
+    }
+    let at = all.length - 1;
+    openSheet({
+      wide: true,
+      html: `<h2>Earlier versions</h2><p class="v-when"></p>
+        <div class="v-slide"><button class="icon-btn" data-v="-1" title="Earlier" aria-label="Earlier">${I.back}</button><input type="range" min="0" max="${all.length - 1}" value="${at}" aria-label="Version" /><button class="icon-btn" data-v="1" title="Later" aria-label="Later">${I.forward}</button></div>
+        <div class="v-text scroll" tabindex="0"><strong></strong><pre></pre></div>`,
+      actions: [{ label: 'Cancel', value: null }, { label: 'Use This Version', value: 'use', primary: true }],
+      onMount(sheet) {
+        const range = $('input', sheet);
+        const draw = () => {
+          const v = all[at];
+          const now = at === all.length - 1;
+          range.value = at;
+          range.setAttribute('aria-valuetext', longDate(v.at));
+          $('.v-when', sheet).textContent = `${now ? 'As it is now, since' : 'As it was on'} ${longDate(v.at)}. Version ${at + 1} of ${all.length}.`;
+          $('strong', sheet).textContent = v.title || PV.displayTitle({ ...p, title: '', content: v.text });
+          $('pre', sheet).innerHTML = `${esc(v.text.slice(0, v.from))}${v.to > v.from ? `<mark>${esc(v.text.slice(v.from, v.to))}</mark>` : ''}${esc(v.text.slice(v.to))}`;
+          $('.btn-primary', sheet).disabled = now;
+          $('[data-v="-1"]', sheet).disabled = !at;
+          $('[data-v="1"]', sheet).disabled = now;
+        };
+        range.addEventListener('input', () => {
+          at = Number(range.value);
+          draw();
+        });
+        sheet.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-v]');
+          if (!b) return;
+          at = Math.max(0, Math.min(all.length - 1, at + Number(b.dataset.v)));
+          draw();
+        });
+        draw();
+        range.focus();
+      },
+      validate: () => at < all.length - 1
+    }).then((r) => r && useVersion(p.id, all[at]));
+  }
+
+  function useVersion(id, v) {
+    const p = findPrompt(id);
+    if (!p) return;
+    const was = { title: p.title, content: p.content, folded: p.folded };
+    const set = (to) => {
+      const now = findPrompt(id);
+      if (!now) return false;
+      Object.assign(now, { title: to.title, content: to.content, updatedAt: Date.now() });
+      if (to.folded) now.folded = to.folded;
+      else delete now.folded;
+      return true;
+    };
+    set({ title: v.title, content: v.text });
+    remember('Went back to a version', () => set(was));
+    scheduleSave();
+    renderAll();
+    hud('Back to that version', 'undo', true);
   }
 
   const SOUND_FILES = 'audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm,.mp4';
@@ -2410,7 +2805,7 @@
   async function bringTexts() {
     const chosen = await api.chooseTexts();
     if (!chosen) return;
-    if (state.sheet) state.sheet.finish(null);
+    closeSheets();
     if (chosen.files.length) await bring.review(chosen.files, chosen.unreadable);
     else hud('Those files aren’t text', 'warn');
   }
@@ -2682,9 +3077,11 @@
       PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', action: () => exportMarkdown(p, true) } : null,
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
+      { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
       { label: 'Move to Category…', icon: I.folder, action: (pos) => openMenu(categoryMenuItems(p), pos) },
       addTagItem(p),
       { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
+      history[p.id] ? { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) } : null,
       { sep: true },
       { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) },
       { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
@@ -2822,9 +3219,12 @@
           label: SORT_LABELS[k],
           checked: settings().sort === k,
           action: () => {
+            // The first time, your own order starts with how it is now.
+            if (k === 'own' && !state.lib.prompts.some((p) => p.order !== undefined)) PV.startOwnOrder(state.lib, settings().sort);
             settings().sort = k;
             scheduleSave();
             renderList();
+            if (k === 'own') hud('Drag them into the order you like', 'move');
           }
         }))
       ],
@@ -2844,6 +3244,7 @@
     closeMenu();
     return new Promise((resolve) => {
       const prevFocus = document.activeElement;
+      const under = state.sheet; // Settings, usually
       const scrim = document.createElement('div');
       scrim.className = 'scrim';
       scrim.innerHTML = `<div class="sheet${wide ? ' wide' : ''}" role="dialog" aria-modal="true" tabindex="-1">
@@ -2860,11 +3261,13 @@
       const sheet = scrim.firstElementChild;
       let reader = null;
       let done = false;
+      const me = { finish: (result) => finish(result) };
 
       const finish = (result) => {
         if (done) return;
         done = true;
-        state.sheet = null;
+        me.done = true;
+        if (state.sheet === me) state.sheet = under && !under.done ? under : null;
         scrim.classList.add('closing');
         setTimeout(() => scrim.remove(), 180);
         if (prevFocus && document.contains(prevFocus) && typeof prevFocus.focus === 'function') prevFocus.focus();
@@ -2902,13 +3305,18 @@
         }
       });
 
-      state.sheet = { finish };
+      state.sheet = me;
       if (onMount) reader = onMount(sheet, submit) || null;
       if (!sheet.contains(document.activeElement)) {
         const primary = $('.btn-primary', sheet) || $('.btn', sheet);
         if (primary) primary.focus();
       }
     });
+  }
+
+  /** Closes Settings and whatever lies on it. */
+  function closeSheets() {
+    while (state.sheet) state.sheet.finish(null);
   }
 
   function confirmSheet({ title, message, confirm, danger }) {
@@ -2961,7 +3369,7 @@
   const seasons = window.PVSeasons.create(() => (state.lib && settings().seasonal && !document.documentElement.classList.contains('saver') ? Theme.season(new Date()) : null));
 
   // Pure black is for screens that turn black pixels off, so that stays black.
-  const glow = window.PVGlow.create((dark) => !!state.lib && settings().glow && !(dark && settings().black) && !document.documentElement.classList.contains('saver'));
+  const glow = window.PVGlow.create((dark) => !!state.lib && settings().glow && !(settings().backdrop && backdrop) && !(dark && settings().black) && !document.documentElement.classList.contains('saver'));
 
   /* ---------- on battery ---------- */
 
@@ -2989,7 +3397,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup'];
   const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
   const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
 
@@ -3002,6 +3410,7 @@
     dock.leaves(s.dockLeave, s.bubble);
     document.documentElement.classList.toggle('vivid', s.vivid);
     dock.waits = s.dockRest;
+    dock.arrange(s.dockItems);
   }
 
   /** Tells Windows about the settings that it takes part in. */
@@ -3016,7 +3425,7 @@
   }
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
-  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.1', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel() });
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.2', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
   // Other words people may look for in Settings, by a part of what's there.
@@ -3031,7 +3440,15 @@
     'Open at login': 'startup boot start with windows',
     'Read page details': 'internet online privacy links',
     'Speech model': 'microphone dictation voice download',
-    'Back up': 'save copy json',
+    'A backup every': 'back up safe copy daily',
+    'Back up now': 'copy save',
+    'Go back to': 'restore backup undo',
+    Export: 'back up save copy json move',
+    'Your picture': 'photo avatar profile image',
+    Picture: 'wallpaper photo image background',
+    Compact: 'dense small rows',
+    'Which one': 'speech model fast accurate',
+    'Your year': 'recap summary statistics',
     'Text files': 'txt md import bring',
     'USB stick': 'portable travel',
     'New versions': 'update upgrade internet',
@@ -3043,12 +3460,33 @@
     'Shape of the bubble': 'round drop star'
   };
 
-  /** `at` is the id of the part to go to. */
+  // The categories, in order: [id, name, icon].
+  const PAGES = [
+    ['you', 'You', 'person'],
+    ['appearance', 'Appearance', 'brush'],
+    ['dock', 'Dock', 'dock'],
+    ['home', 'Home & Calendar', 'home'],
+    ['general', 'General', 'gear'],
+    ['sorting', 'Sorting & Links', 'sort'],
+    ['sounds', 'Sounds', 'speaker'],
+    ['voice', 'Voice Typing', 'mic'],
+    ['library', 'Library', 'tray'],
+    ['help', 'Updates & Help', 'refresh']
+  ];
+
+  /** A small window that shows what the settings do. */
+  const miniature = () => `<div class="mini" aria-hidden="true"><div class="mini-back"></div><div class="mini-list"><b></b>${'<p><u></u><u></u></p>'.repeat(7)}</div><div class="mini-page"><b></b><u></u><u></u><u></u><u></u></div><div class="mini-dock"></div></div>`;
+
+  /** Settings cover the whole window. `at` is a category, or the id of the part to go to. */
   function openSettings(at) {
-    if (state.sheet) return;
+    if (state.sheet || state.welcome) return;
+    if (state.peek) closePeek();
+    if (state.fill) state.fill.finish(null);
+    closeMenu();
     let body;
     const feels = (key, label, all) => `<div class="settings-row"><div class="lbl">${label}</div>
             <div class="segmented" role="radiogroup" aria-label="${label}">${all.map((f) => `<button data-feel-of="${key}" data-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>`;
+    const page = (id, html) => `<section class="set-page" data-page="${id}" role="tabpanel" aria-label="${PAGES.find((p) => p[0] === id)[1].replace('&', '&amp;')}"><h2>${PAGES.find((p) => p[0] === id)[1].replace('&', '&amp;')}</h2>${html}</section>`;
     const toggle = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <button class="switch" data-set="${key}" role="switch" aria-label="${label}"></button></div>`;
     const slider = (key, most, label, ends, least = 0) => `<div class="settings-row"><div class="lbl">${label}</div><div class="slider"><span>${ends[0]}</span>
@@ -3066,8 +3504,20 @@
 
     const render = () => {
       body.innerHTML = `
-        <div class="settings-top"><h2>Settings</h2><label class="settings-find">${I.search}<input type="text" data-find placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search settings" /></label></div>
         <p class="settings-none" hidden>Nothing in Settings is called that.</p>
+        ${page('you', `
+        <div class="settings-group" id="you-group"><div class="settings-card">
+          <div class="settings-row you-row"><button class="me large" data-set="picture" title="Choose a picture" aria-label="Choose a picture"></button><div class="lbl">Your picture<small>Next to the greeting on the home screen. It stays on this computer.</small></div>
+            <button class="btn" data-set="picture">Choose…</button><button class="btn" data-set="noPicture">Remove</button></div>
+          <div class="settings-row"><div class="lbl">Your name<small>For the greeting. It stays on this computer.</small></div>
+            <input class="text-field your-name" data-name maxlength="40" spellcheck="false" autocomplete="off" aria-label="Your name" value="${esc(settings().name)}" /></div>
+        </div></div>
+        <div class="settings-group"><h3>Looking back</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Your year in numbers<small>What you copied, wrote and saved, and the prompts you used most.</small></div><button class="btn" data-set="year">Show ${new Date().getFullYear()}</button></div>
+          <div class="settings-row"><div class="lbl">This month in numbers</div><button class="btn" data-set="month">Show</button></div>
+        </div></div>`)}
+        ${page('appearance', `
+        ${miniature()}
         <div class="settings-group"><h3>Theme</h3>
           <div class="themes" role="radiogroup" aria-label="Theme">${cards
             .map(
@@ -3090,11 +3540,30 @@
             ${scheduleRow('day', 'Day')}
             ${scheduleRow('night', 'Night')}
           </div></div>
+        </div></div>
+        <div class="settings-group"><h3>Your own background</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Picture<small>Lies softly behind everything, so that you can still read well.</small></div>
+            <button class="btn" data-set="backdrop">Choose…</button><button class="btn" data-set="noBackdrop">Remove</button></div>
+          <div class="unfold" id="backdrop-strength"><div>
+            ${slider('backdropStrength', 100, 'How clearly you see it', ['Faint', 'Clear'])}
+          </div></div>
+        </div></div>
+        <div class="settings-group"><h3>Look and feel</h3><div class="settings-card">
+          ${toggle('compact', 'Compact view', 'Lower rows and cards, so that more fits on the screen. Categories and tags are left out of the lists.')}
           ${slider('round', 150, 'Corners', ['Square', 'Round'])}
           ${toggle('glow', 'Moving colors', 'Soft colors of your theme drift slowly behind the home screen.')}
           ${toggle('seasonal', 'Seasonal looks', 'Blossom in April, fireflies in July, leaves in October and snow in December. They rest while you type.')}
+        </div></div>`)}
+        ${page('dock', `
+        ${miniature()}
+        <div class="settings-group" id="arrange-group"><h3>Buttons</h3><div class="settings-card dock-edit">
+          <p>Drag them into the order you like. Drag one away, or click its cross, to take it out.</p>
+          <div class="dock-strip" role="group" aria-label="In the dock"></div>
+          <p class="dock-more">Click one to add it.</p>
+          <div class="dock-tray" role="group" aria-label="Not in the dock"></div>
+          <button class="btn" data-set="dockReset">Back to How It Was</button>
         </div></div>
-        <div class="settings-group" id="dock-group"><h3>Dock</h3><div class="settings-card">
+        <div class="settings-group" id="dock-group"><h3>Look and behavior</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Position</div>
             <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
           ${slider('dockSize', 130, 'Size', ['Small', 'Large'], 75)}
@@ -3110,10 +3579,10 @@
           <div class="unfold" id="bubble"><div><div class="settings-row"><div class="lbl">Shape of the bubble</div>
             ${choice('bubble', [['round', 'Round'], ['drop', 'Drop'], ['star', 'Star']], 'Shape of the bubble')}</div></div></div>
         </div></div>
+`)}
+        ${page('home', `
         <div class="settings-group" id="home-group"><h3>Home</h3><div class="settings-card">
           ${toggle('startHome', 'Start on the home screen', 'Your calendar, what you used last and your favorites.')}
-          <div class="settings-row"><div class="lbl">Your name<small>For the greeting. It stays on this computer.</small></div>
-            <input class="text-field your-name" data-name maxlength="40" spellcheck="false" autocomplete="off" aria-label="Your name" value="${esc(settings().name)}" /></div>
           <div class="settings-row"><div class="lbl">What’s on it<small>Drag to change the order.</small></div></div>
           <div id="home-list"></div>
         </div></div>
@@ -3125,30 +3594,36 @@
           <div class="settings-row"><div class="lbl">Remind me<small>One quiet Windows notification when you’ve been away. Only while Ambren is in the tray.</small></div>
             <button class="select-btn" data-set="remind"></button></div>
         </div></div>
-        <div class="settings-group"><h3>General</h3><div class="settings-card">
+`)}
+        ${page('general', `
+        <div class="settings-group"><div class="settings-card">
           <div class="settings-row"><div class="lbl">Quick shortcut<small id="hotkey-hint"></small></div>
             <button class="select-btn" data-set="hotkey"></button></div>
           <div class="settings-row"><div class="lbl">The shortcut opens<small>The small bar finds and copies a prompt on top of what you’re doing.</small></div>
             ${choice('hotkeyOpens', [['bar', 'Small bar'], ['app', 'Whole app']], 'The shortcut opens')}</div>
           <div class="settings-row"><div class="lbl">Dock on the desktop<small>A small one with your favorite prompts, while the window is closed. Drag it where you like.</small></div>
             ${choice('desktopDock', [['off', 'Off'], ['desktop', 'Behind windows'], ['top', 'On top']], 'Dock on the desktop')}</div>
+          ${toggle('intro', 'Opening animation', 'Plays when Ambren starts. Click or press any key to skip it.')}
           ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
           ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Ambren ready in the system tray.')}
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
         </div></div>
+`)}
+        ${page('sorting', `
         <div class="settings-group" id="rules"><h3>Sorting Rules</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Your own rules<small>They go before the automatic sorting, from top to bottom. What you’ve filed yourself stays where it is.</small></div>
             <button class="btn" data-set="addRule">${I.plus}Add Rule</button></div>
           <div id="rule-list"></div>
           <div class="settings-row" id="sort-now"><div class="lbl">Use them on what you already have</div><button class="btn" data-set="sortNow">Sort Now</button></div>
         </div></div>
-        <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
+        <div class="settings-group"><h3>Links</h3><div class="settings-card">
           ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Ambren only goes online for new versions and the speech model.')}
-          ${toggle('intro', 'Opening animation', 'Plays when Ambren starts. Click or press any key to skip it.')}
         </div></div>
-        <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
+`)}
+        ${page('sounds', `
+        <div class="settings-group"><div class="settings-card">
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
-          ${toggle('clickSounds', 'Click sounds', 'A soft click for everything you click, copy, move and delete.')}
+          ${toggle('clickSounds', 'Click sounds', 'A soft click for buttons and everything else you can click, and when you copy, move or delete.')}
           ${toggle('dockPop', 'Dock pop', 'A soft pop when the dock turns into a bubble.')}
           ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
           ${feels('clickFeel', 'Sound of the clicks', PV.CLICK_FEELS)}
@@ -3159,16 +3634,28 @@
             <input type="time" class="time" data-quiet="from" aria-label="Quiet from" /><span>to</span>
             <input type="time" class="time" data-quiet="to" aria-label="Quiet until" /></div></div></div></div>
         </div></div>
-        <div class="settings-group"><h3>Voice Typing</h3><div class="settings-card">
+`)}
+        ${page('voice', `
+        <div class="settings-group"><div class="settings-card">
           <div class="settings-row"><div class="lbl">Speech model<small id="voice-hint"></small></div><button class="btn" data-set="voice"></button></div>
+          <div class="settings-row"><div class="lbl">Which one<small>The faster one takes a third of the time and makes a few more mistakes, mostly outside English.</small></div>
+            ${choice('voiceModel', [['fast', 'Faster'], ['accurate', 'More accurate']], 'Which speech model')}</div>
           <div class="settings-row"><div class="lbl">Language you speak<small>Choosing one makes it faster.</small></div>
             <button class="select-btn" data-set="voiceLanguage"></button></div>
           <div class="settings-row"><div class="lbl">Microphone</div><button class="select-btn" data-set="microphone"></button></div>
           ${toggle('liveWords', 'Words while you speak', 'Shows what it hears before you’re done. A slow computer skips this by itself.')}
           ${toggle('voiceCommands', 'Spoken commands', 'Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Start with “new prompt” to write a new one, and end with “copy that” to copy it. Works in English, Dutch, German, French and Spanish.')}
         </div></div>
-        <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
-          <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
+`)}
+        ${page('library', `
+        <div class="settings-group" id="backup-group"><h3>Backups</h3><div class="settings-card">
+          ${toggle('backup', 'A backup every day', 'One small file with everything: prompts, links, calendar, settings, earlier versions, pictures and your own sounds. The last seven days stay, and one for every month.')}
+          <div class="settings-row"><div class="lbl">Where they go<small class="path" id="backup-where"></small></div><button class="btn" data-set="backupFolder">Choose…</button></div>
+          <div class="settings-row"><div class="lbl">Back up now<small id="backup-hint"></small></div><button class="btn" data-set="backupNow">Back Up</button></div>
+          <div class="settings-row"><div class="lbl">Go back to a backup<small>What you have now is backed up first.</small></div><button class="btn" data-set="restore">Choose…</button></div>
+        </div></div>
+        <div class="settings-group"><h3>Import and export</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Export your prompts<small>Saves your library to a .json file that you can import later, here or somewhere else.</small></div>
             <button class="btn" data-set="export">Export…</button></div>
           <div class="settings-row"><div class="lbl">Import prompts<small>Adds prompts from an Ambren export. Nothing is overwritten unless the import is newer.</small></div>
             <button class="btn" data-set="import">Import…</button></div>
@@ -3176,9 +3663,11 @@
             <button class="btn" data-set="texts">Choose…</button></div>
           <div class="settings-row"><div class="lbl">USB stick<small id="travel-hint">${state.info.travel ? 'You’re using the copy on the stick. Everything stays on it.' : 'Puts the app and a copy of your library on a stick, to use on any Windows computer.'}</small></div>
             ${state.info.travel ? '' : '<button class="btn" data-set="travel">Choose…</button>'}</div>
-          <div class="settings-row"><div class="lbl">Data folder<small>Your library is saved automatically, with a backup copy.</small></div>
+          <div class="settings-row"><div class="lbl">Data folder<small>Where Ambren keeps your library on this computer.</small></div>
             <button class="btn" data-set="folder">Show</button></div>
         </div></div>
+`)}
+        ${page('help', `
         <div class="settings-group" id="updates-group"><h3>Updates</h3><div class="settings-card">
           ${toggle('updates', 'Update by itself', state.info.portable ? 'Looks on GitHub for new versions a few times a day, and tells you when there is one. Needs internet.' : 'Looks on GitHub for new versions a few times a day, and installs them while you’re not using the app. Needs internet; nothing about you is sent.')}
           <div class="settings-row"><div class="lbl">New versions<small id="update-hint"></small></div><button class="btn" data-set="update"></button></div>
@@ -3188,7 +3677,7 @@
           <div class="settings-row"><div class="lbl">What’s new</div><button class="btn" data-set="tour">Show</button></div>
           <div class="settings-row"><div class="lbl">Keyboard shortcuts</div><button class="btn" data-set="shortcuts">Show</button></div>
         </div></div>
-        <div class="about">Ambren ${esc(state.info.version || '')}</div>`;
+        <div class="about">Ambren ${esc(state.info.version || '')}</div>`)}`;
       sync();
     };
 
@@ -3216,6 +3705,23 @@
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', on);
       });
+      drawMe($('.me', body));
+      $('[data-set=noPicture]', body).hidden = !s.picture;
+      $('[data-set=noBackdrop]', body).hidden = !s.backdrop;
+      const strength = $('#backdrop-strength', body);
+      strength.classList.toggle('open', s.backdrop);
+      strength.inert = !s.backdrop;
+      $$('.mini', body).forEach((m) => {
+        m.style.setProperty('--mini', s.dockSize / 100);
+        const back = $('.mini-back', m);
+        const image = s.backdrop && backdrop ? `url("${backdrop}")` : '';
+        if (back.dataset.image !== String(image.length)) {
+          back.dataset.image = image.length;
+          back.style.backgroundImage = image;
+        }
+        $('.mini-dock', m).innerHTML = s.dockItems.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('');
+      });
+      $('#backup-where', body).textContent = s.backupFolder || 'Next to your library. A folder on another drive, or one that syncs, is safer.';
       $('[data-set=goal]', body).innerHTML = goalLabel(s.goal) + I.chevronDown;
       $('[data-set=remind]', body).innerHTML = AWAY[s.remind] + I.chevronDown;
       $('[data-feel=own]', body).disabled = !s.ownClick;
@@ -3287,19 +3793,23 @@
         b.setAttribute('aria-checked', b.dataset.homeSize === size);
       });
     };
-    /** Puts a row before another one (or last), and lets the ones in between glide. */
+    /** Puts something before another one (or last), and lets the ones in between glide. */
     const moveRow = (row, before) => {
-      const all = $$('.home-row', body).filter((r) => r !== row);
-      const was = all.map((r) => r.offsetTop);
+      const all = [...row.parentNode.children].filter((r) => r !== row);
+      const was = all.map((r) => [r.offsetLeft, r.offsetTop]);
       row.parentNode.insertBefore(row, before);
-      if (!calm.matches) all.forEach((r, i) => was[i] !== r.offsetTop && r.animate([{ transform: `translateY(${was[i] - r.offsetTop}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }));
+      if (calm.matches) return;
+      all.forEach((r, i) => {
+        const [x, y] = [was[i][0] - r.offsetLeft, was[i][1] - r.offsetTop];
+        if (x || y) r.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
+      });
     };
     const keepOrder = () => setHome($$('.home-row', body).map((r) => settings().home.find((h) => h.id === r.dataset.partId)));
     const dragRow = (e, grip) => {
       const row = grip.closest('.home-row');
       const from = e.clientY;
       const start = row.offsetTop;
-      const scroller = row.closest('.sheet-body');
+      const scroller = body.parentNode;
       const scrolled = scroller.scrollTop;
       let y = from;
       const list = row.parentNode; // the grip itself is taken out and put back on the way
@@ -3330,6 +3840,77 @@
       ['pointerup', 'pointercancel'].forEach((t) => list.addEventListener(t, end));
     };
 
+    /* the dock's buttons */
+
+    const itemHtml = (id, inside) => {
+      const { name } = PV.DOCK_ITEMS[id];
+      const fixed = id === 'settings';
+      return `<button class="dock-btn" data-dock-item="${id}" title="${inside ? (fixed ? `${name} always stays` : `${name}: drag it, or use the arrow keys`) : `Add ${name}`}" aria-label="${inside ? name : `Add ${name}`}">${DOCK_LOOKS[id].icon}<span>${name}</span>${inside && !fixed ? `<b data-dock-gone title="Take ${name} out">${I.close}</b>` : ''}</button>`;
+    };
+    const drawDock = () => {
+      const { dockItems } = settings();
+      $('.dock-strip', body).innerHTML = dockItems.map((id) => itemHtml(id, true)).join('');
+      const rest = Object.keys(PV.DOCK_ITEMS).filter((id) => !dockItems.includes(id));
+      $('.dock-tray', body).innerHTML = rest.map((id) => itemHtml(id)).join('');
+      $('.dock-more', body).hidden = !rest.length;
+      $('[data-set=dockReset]', body).hidden = dockItems.join() === PV.DOCK_FIRST.join();
+    };
+    const setDock = (list, draw = true) => {
+      settings().dockItems = list;
+      scheduleSave();
+      dock.arrange(list);
+      if (draw) drawDock();
+      sync();
+    };
+    const dockOrder = () => $$('.dock-strip [data-dock-item]', body).map((b) => b.dataset.dockItem);
+    const takeOut = (id) => id !== 'settings' && setDock(settings().dockItems.filter((x) => x !== id));
+    const dragButton = (e, b) => {
+      const strip = b.parentNode;
+      const [x0, y0] = [e.clientX, e.clientY];
+      const grab = b.getBoundingClientRect();
+      const [gx, gy] = [x0 - grab.left, y0 - grab.top];
+      let on = false;
+      let out = false;
+      const place = (m) => {
+        b.style.transform = '';
+        const box = strip.getBoundingClientRect();
+        out = b.dataset.dockItem !== 'settings' && (m.clientY < box.top - 12 || m.clientY > box.bottom + 12);
+        b.classList.toggle('leaving', out);
+        const over = !out && [...strip.children].find((c) => {
+          const r = c.getBoundingClientRect();
+          return c !== b && m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom;
+        });
+        if (over && !over.getAnimations().length) {
+          const r = over.getBoundingClientRect();
+          const before = m.clientX < r.left + r.width / 2 ? over : over.nextElementSibling;
+          if (before !== b && before !== b.nextElementSibling) moveRow(b, before);
+        }
+        const r = b.getBoundingClientRect();
+        b.style.transform = `translate(${m.clientX - gx - r.left}px, ${m.clientY - gy - r.top}px) scale(${out ? 0.8 : 1.06})`;
+      };
+      const move = (m) => {
+        if (!on && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+        if (!on) {
+          on = true;
+          strip.setPointerCapture(e.pointerId);
+          b.classList.add('moving');
+        }
+        place(m);
+      };
+      const end = (m) => {
+        strip.removeEventListener('pointermove', move);
+        ['pointerup', 'pointercancel'].forEach((t) => strip.removeEventListener(t, end));
+        if (!on) return;
+        b.classList.remove('moving', 'leaving');
+        b.style.transform = '';
+        if (out && m.type === 'pointerup') takeOut(b.dataset.dockItem);
+        else setDock(dockOrder(), false);
+        drawDock();
+      };
+      strip.addEventListener('pointermove', move);
+      ['pointerup', 'pointercancel'].forEach((t) => strip.addEventListener(t, end));
+    };
+
     const drawRules = () => {
       const { rules } = settings();
       $('#rule-list', body).innerHTML = rules
@@ -3350,18 +3931,19 @@
     };
 
     const syncVoice = async () => {
-      const { supported, installed, size } = await api.voice.status();
+      const { supported, installed, size, used } = await api.voice.status();
       const b = $('[data-set=voice]', body);
       const d = voice.download;
       const mb = Math.round(size / 1e6);
       b.disabled = !supported;
       b.textContent = d ? 'Cancel' : installed ? 'Delete' : 'Download';
+      $$('[data-choose=voiceModel]', body).forEach((x) => (x.disabled = !!d || !supported));
       $('#voice-hint', body).textContent = !supported
         ? 'This computer’s processor is too old for voice typing.'
         : d
           ? `Downloading: ${Math.round(d.done * 100)}% of ${mb} MB`
           : installed
-            ? `Uses ${mb} MB. Nothing you say leaves your computer.`
+            ? `Uses ${Math.round((used || size) / 1e6)} MB. Nothing you say leaves your computer.`
             : `One download of ${mb} MB. After that it works without internet.`;
       if (d) d.draw = syncVoice;
     };
@@ -3381,28 +3963,94 @@
       sync();
     };
 
-    /** Shows only the rows with these words in them. */
+    /* the categories */
+
+    let current = null;
+    const show = (id, o = {}) => {
+      const changed = id !== current;
+      current = id;
+      $$('.set-page', body).forEach((p) => (p.hidden = p.dataset.page !== id));
+      $$('.set-nav button', view).forEach((b) => {
+        const on = b.dataset.page === id;
+        b.setAttribute('aria-selected', on);
+        b.tabIndex = on ? 0 : -1;
+        b.classList.remove('without');
+      });
+      if (settings().settingsPage !== id) {
+        settings().settingsPage = id;
+        scheduleSave();
+      }
+      if (!changed && !o.top) return;
+      body.parentNode.scrollTop = 0;
+      if (changed && !calm.matches) body.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
+    };
+
+    /** Shows only what has these words in it, from every category. */
     const look = (query) => {
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const finding = words.length > 0;
       const has = (text) => words.every((w) => text.toLowerCase().includes(w));
       let any = false;
-      body.classList.toggle('finding', words.length > 0);
-      $$('.settings-group', body).forEach((group) => {
-        const all = has($('h3', group).textContent);
-        const rows = $$('.settings-row', group);
-        rows.forEach((row) => {
-          const text = $('.lbl', row) ? $('.lbl', row).textContent : '';
-          const also = Object.keys(ALSO).filter((k) => text.startsWith(k)).map((k) => ALSO[k]).join(' ');
-          row.classList.toggle('unfound', !all && !has(`${text} ${also}`));
+      body.classList.toggle('finding', finding);
+      if (!finding) {
+        $$('.unfound', body).forEach((x) => x.classList.remove('unfound'));
+        $('.settings-none', body).hidden = true;
+        show(current, { top: true });
+        return;
+      }
+      $$('.set-page', body).forEach((page) => {
+        const whole = has($('h2', page).textContent);
+        let here = false;
+        $$('.settings-group', page).forEach((group) => {
+          const title = $('h3', group);
+          const all = whole || (title && has(title.textContent));
+          const rows = $$('.settings-row', group);
+          rows.forEach((row) => {
+            const text = $('.lbl', row) ? $('.lbl', row).textContent : '';
+            const also = Object.keys(ALSO).filter((k) => text.startsWith(k)).map((k) => ALSO[k]).join(' ');
+            row.classList.toggle('unfound', !all && !has(`${text} ${also}`));
+          });
+          const more = { themes: 'theme color colour look palette', 'dock-strip': 'dock buttons order arrange add remove icons' };
+          const named = Object.keys(more).some((c) => $('.' + c, group) && has(`${more[c]} ${$('.' + c, group).textContent}`));
+          const themes = $('.themes', group);
+          // The custom theme's colors are part of the themes.
+          if (themes) themes.classList.toggle('unfound', !all && !named && !rows.some((r) => r.closest('.custom-theme') && !r.classList.contains('unfound')));
+          const found = all || named || rows.some((r) => !r.classList.contains('unfound'));
+          group.classList.toggle('unfound', !found);
+          here = here || found;
         });
-        const themes = $('.themes', group);
-        const themed = themes && has('theme color colour look palette ' + themes.textContent);
-        if (themes) themes.classList.toggle('unfound', !all && !themed);
-        const found = all || themed || rows.some((r) => !r.classList.contains('unfound'));
-        group.classList.toggle('unfound', !found);
-        any = any || found;
+        page.hidden = !here;
+        $(`.set-nav [data-page=${page.dataset.page}]`, view).classList.toggle('without', !here);
+        any = any || here;
       });
+      $$('.set-nav button', view).forEach((b) => b.setAttribute('aria-selected', false));
       $('.settings-none', body).hidden = any;
+      body.parentNode.scrollTop = 0;
+    };
+    const find = () => $('[data-find]', view);
+    /** From what was found to its category, with the row lit up for a moment. */
+    const goFrom = (page, row) => {
+      find().value = '';
+      look('');
+      show(page, { top: true });
+      if (!row) return;
+      row.scrollIntoView({ block: 'center' });
+      row.classList.add('lit');
+      setTimeout(() => row.classList.remove('lit'), 1600);
+    };
+
+    const syncBackup = async () => {
+      const { files, fallback } = await listBackups();
+      if (me.done) return;
+      const last = files[0];
+      $('#backup-hint', body).textContent = !last ? 'There is no backup yet.' : `The last one is from ${backupDay(last.name)}, ${sizeText(last.size)}.${fallback ? ' It’s next to your library, because your folder can’t be reached right now.' : ''}`;
+    };
+    const backUpNow = async (b) => {
+      b.disabled = true;
+      const made = await backUp();
+      b.disabled = false;
+      if (made) hud(made.fallback ? 'That folder can’t be reached. Backed up next to your library' : 'Everything is backed up', made.fallback ? 'warn' : 'check');
+      await syncBackup();
     };
 
     const syncUpdate = () => {
@@ -3459,238 +4107,356 @@
       ]);
     }
 
-    openSheet({
-      html: '<div id="settings-body"></div>',
-      actions: [{ label: 'Done', value: 'done', primary: true }],
-      onMount(sheet) {
-        body = $('#settings-body', sheet);
-        render();
+    const prevFocus = document.activeElement;
+    const view = document.createElement('div');
+    view.className = 'settings-view';
+    view.tabIndex = -1;
+    view.setAttribute('role', 'dialog');
+    view.setAttribute('aria-modal', 'true');
+    view.setAttribute('aria-label', 'Settings');
+    view.innerHTML = `<header class="titlebar drag"><div class="traffic no-drag">${['close', 'minimize', 'maximize'].map((w) => `<button class="tl tl-${{ close: 'close', minimize: 'min', maximize: 'max' }[w]}" data-win="${w}" title="${w[0].toUpperCase() + w.slice(1)}" aria-label="${w[0].toUpperCase() + w.slice(1)}"></button>`).join('')}</div>
+        <button class="set-back no-drag" data-settings-back title="Back (Esc)">${I.back}Back</button><h1>Settings</h1>
+        <label class="settings-find no-drag">${I.search}<input type="text" data-find placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search settings" /></label></header>
+      <div class="set-main"><nav class="set-nav" role="tablist" aria-orientation="vertical" aria-label="Categories">${PAGES.map(([id, name, icon]) => `<button role="tab" data-page="${id}" title="${name.replace('&', '&amp;')}">${I[icon]}<span>${name.replace('&', '&amp;')}</span></button>`).join('')}</nav>
+        <div class="set-scroll scroll"><div id="settings-body"></div></div></div>`;
+    els.overlay.append(view);
+    body = $('#settings-body', view);
+    const me = {
+      settings: true,
+      finish() {
+        if (me.done) return;
+        me.done = true;
+        if (state.sheet === me) state.sheet = null;
+        closeMenu();
+        view.inert = true;
+        view.classList.add('closing');
+        setTimeout(() => view.remove(), 200);
+        if (prevFocus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
+        if (state.view === 'home') renderHome();
+        else renderList();
+      }
+    };
+    state.sheet = me;
+    bindWindowButtons(view);
+    render();
+    drawRules();
+    drawHome();
+    drawDock();
+    syncVoice();
+    syncUpdate();
+    syncBackup();
+    const part = typeof at === 'string' && !PV.SETTINGS_PAGES.includes(at) && $('#' + at, body);
+    show(part ? part.closest('.set-page').dataset.page : PV.SETTINGS_PAGES.includes(at) ? at : settings().settingsPage);
+    if (part && part.previousElementSibling && part.previousElementSibling.matches('.settings-group')) part.scrollIntoView();
+    view.focus({ preventScroll: true });
+
+    view.addEventListener('keydown', (e) => {
+      // Keys pressed here never reach the app's global shortcuts.
+      e.stopPropagation();
+      if (state.menu) {
+        handleMenuKey(e);
+        return;
+      }
+      const tab = e.target.closest('.set-nav button');
+      if (e.key === 'Escape') {
+        if (find().value) goFrom(current);
+        else me.finish();
+      } else if (e.key === 'ArrowLeft' && e.altKey) me.finish();
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') find().select();
+      else if (tab && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+        const next = e.key === 'ArrowDown' ? tab.nextElementSibling : tab.previousElementSibling;
+        if (next) {
+          next.click();
+          next.focus();
+        }
+      } else if (e.key === 'Enter' && e.target === find() && body.classList.contains('finding')) {
+        const row = $$('.settings-row, .dock-strip', body).find((r) => r.offsetParent && !r.classList.contains('unfound'));
+        if (row) goFrom(row.closest('.set-page').dataset.page, row);
+      } else return;
+      e.preventDefault();
+    });
+    view.addEventListener('click', (e) => {
+      if (e.target.closest('[data-settings-back]')) me.finish();
+      const tab = e.target.closest('.set-nav button');
+      if (tab) goFrom(tab.dataset.page);
+      const title = body.classList.contains('finding') && e.target.closest('.set-page > h2');
+      if (title) goFrom(title.parentNode.dataset.page);
+    });
+    find().addEventListener('input', () => look(find().value));
+
+    body.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      const grip = e.target.closest('.grip');
+      if (grip) dragRow(e, grip);
+      const item = e.target.closest('.dock-strip [data-dock-item]');
+      if (item && !e.target.closest('[data-dock-gone]')) dragButton(e, item);
+    });
+    body.addEventListener('keydown', (e) => {
+      const item = e.target.closest('.dock-strip [data-dock-item]');
+      if (item) {
+        const { dockItem: id } = item.dataset;
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (step) {
+          const next = step < 0 ? item.previousElementSibling : item.nextElementSibling && item.nextElementSibling.nextElementSibling;
+          if (step < 0 ? !next : !item.nextElementSibling) return;
+          moveRow(item, next);
+          item.focus();
+          setDock(dockOrder(), false);
+          $('[data-set=dockReset]', body).hidden = false;
+        } else if (e.key === 'Delete' || e.key === 'Backspace') takeOut(id);
+        else return;
+        e.preventDefault();
+        return;
+      }
+      const grip = e.target.closest('.grip');
+      if (!grip || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const row = grip.closest('.home-row');
+      const next = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling && row.nextElementSibling.nextElementSibling;
+      if (e.key === 'ArrowUp' ? !next : !row.nextElementSibling) return;
+      moveRow(row, next);
+      grip.focus();
+      keepOrder();
+    });
+    body.addEventListener('input', (e) => {
+      if (e.target.dataset.name !== undefined) {
+        settings().name = e.target.value;
+        scheduleSave();
+        renderHome();
+        return;
+      }
+      if (e.target.dataset.ruleValue !== undefined) {
+        settings().rules[e.target.closest('.rule').dataset.rule].value = e.target.value;
+        scheduleSave();
+        return;
+      }
+      if (e.target.type === 'range') {
+        const { range } = e.target.dataset;
+        if (range === 'strength') setCustom({ strength: e.target.value });
+        else paint({ [range]: Number(e.target.value) });
+        if (range === 'dockSize') dock.size = settings().dockSize;
+        if (range === 'backdropStrength') showBackdrop();
+      } else if (e.target.dataset.quiet) setQuiet(e.target.value ? { [e.target.dataset.quiet]: e.target.value } : {});
+      else if (e.target.type === 'time') setSchedule(e.target.value ? { [e.target.dataset.time]: e.target.value } : {});
+      else if (e.target.type === 'color') setCustom({ [e.target.closest('[data-color-for]').dataset.colorFor]: e.target.value });
+    });
+    body.addEventListener('click', async (e) => {
+      const gone = e.target.closest('[data-dock-gone]');
+      if (gone) {
+        takeOut(gone.parentNode.dataset.dockItem);
+        return;
+      }
+      const added = e.target.closest('.dock-tray [data-dock-item]');
+      if (added) {
+        // Places go with the places, and the rest before Settings if that's last.
+        const { dockItem: id } = added.dataset;
+        const list = [...settings().dockItems];
+        const places = list.map((x) => !!PV.DOCK_ITEMS[x].place).lastIndexOf(true) + 1;
+        list.splice(PV.DOCK_ITEMS[id].place ? places : list.at(-1) === 'settings' ? -1 : list.length, 0, id);
+        setDock(list);
+        return;
+      }
+      const card = e.target.closest('[data-palette]');
+      if (card) {
+        // With a schedule, this changes the theme you're looking at: the day's or the night's.
+        const { schedule } = settings();
+        if (schedule.on) setSchedule({ [Theme.partOfDay(schedule, new Date())]: card.dataset.palette });
+        else paint({ palette: card.dataset.palette }, true);
+        return;
+      }
+      const part = e.target.closest('.home-row');
+      if (part) {
+        const size = e.target.closest('[data-home-size]');
+        if (size) changeHome(part.dataset.partId, { size: size.dataset.homeSize });
+        else if (e.target.closest('[data-home-switch]')) changeHome(part.dataset.partId, { off: !part.classList.contains('off') });
+        return;
+      }
+      const swatch = e.target.closest('[data-hex]');
+      if (swatch) {
+        setCustom({ [swatch.closest('[data-color-for]').dataset.colorFor]: swatch.dataset.hex }, true);
+        return;
+      }
+      const t = e.target.closest('[data-set-theme]');
+      if (t) {
+        settings().theme = t.dataset.setTheme;
+        applyTheme(true); // fades while Windows switches
+        await apply();
+        return;
+      }
+      const side = e.target.closest('[data-set-dock]');
+      if (side) {
+        moveDock(side.dataset.setDock);
+        sync();
+        return;
+      }
+      const feel = e.target.closest('[data-feel]');
+      if (feel) {
+        const { feelOf, feel: chosen } = feel.dataset;
+        settings()[feelOf] = chosen;
+        scheduleSave();
+        sync();
+        hear(false, chosen);
+        return;
+      }
+      const chosen = e.target.closest('[data-choose]');
+      if (chosen) {
+        settings()[chosen.dataset.choose] = chosen.dataset.value;
+        if (['dockLeave', 'bubble'].includes(chosen.dataset.choose)) setUpDock();
+        await apply();
+        if (chosen.dataset.choose === 'voiceModel') syncVoice();
+        return;
+      }
+      const rest = e.target.closest('[data-rest]');
+      if (rest) {
+        const day = Number(rest.dataset.rest);
+        const { restDays } = settings();
+        if (!restDays.includes(day) && restDays.length === 6) hud('One day has to be left', 'warn');
+        else save({ restDays: restDays.includes(day) ? restDays.filter((d) => d !== day) : [...restDays, day] });
+        renderHome();
+        return;
+      }
+      const when = e.target.closest('[data-part]');
+      if (when) {
+        openMenu(
+          cards.map((c) => ({
+            label: c.name,
+            checked: settings().schedule[when.dataset.part] === c.id,
+            action: () => setSchedule({ [when.dataset.part]: c.id })
+          })),
+          when
+        );
+        if (state.menu) state.menu.el.style.zIndex = 70;
+        return;
+      }
+      const b = e.target.closest('[data-set]');
+      if (!b) return;
+      const key = b.dataset.set;
+      const line = b.closest('.rule');
+      const i = line && Number(line.dataset.rule);
+      if (key === 'addRule') {
+        settings().rules = settings().rules.concat({ by: 'tag', value: '', to: '' });
+        scheduleSave();
         drawRules();
-        drawHome();
+        $('.rule:last-child input', body).focus();
+        return;
+      }
+      if (key === 'ruleGone') {
+        setRule(i, null);
+        return;
+      }
+      if (key === 'ruleBy') {
+        pick(b, Object.entries(PV.RULE_KINDS).map(([by, label]) => ({
+          label,
+          checked: settings().rules[i].by === by,
+          // Only links come from a site.
+          action: () => setRule(i, by === 'site' && settings().rules[i].to.startsWith('cat:') ? { by, to: '' } : { by })
+        })));
+        return;
+      }
+      if (key === 'ruleTo') {
+        const { by, to } = settings().rules[i];
+        const place = (id, x) => ({ label: x.name, dot: x.color, checked: to === id, action: () => setRule(i, { to: id }) });
+        pick(b, [
+          ...(by === 'site' ? [] : [{ heading: 'Prompts' }, ...state.lib.categories.map((c) => place(`cat:${c.id}`, c))]),
+          { heading: 'Links' },
+          ...Links.LINK_TYPES.map((t) => place(`link:${t.id}`, t))
+        ]);
+        return;
+      }
+      if (key === 'sortNow') {
+        sortEverything();
+        return;
+      }
+      if (key === 'voice') {
+        if (voice.download) await api.voice.cancelDownload();
+        else if ((await api.voice.status()).installed) await api.voice.delete();
+        else voice.get().then(() => document.contains(body) && syncVoice());
         syncVoice();
-        syncUpdate();
-        if (typeof at === 'string') $('#' + at, body).scrollIntoView();
-        body.addEventListener('pointerdown', (e) => {
-          const grip = e.target.closest('.grip');
-          if (grip && !e.button) dragRow(e, grip);
-        });
-        body.addEventListener('keydown', (e) => {
-          const grip = e.target.closest('.grip');
-          if (!grip || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
-          e.preventDefault();
-          const row = grip.closest('.home-row');
-          const next = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling && row.nextElementSibling.nextElementSibling;
-          if (e.key === 'ArrowUp' ? !next : !row.nextElementSibling) return;
-          moveRow(row, next);
-          grip.focus();
-          keepOrder();
-        });
-        body.addEventListener('input', (e) => {
-          if (e.target.dataset.find !== undefined) {
-            look(e.target.value);
-            return;
+      } else if (key === 'voiceLanguage') {
+        openMenu(
+          Object.entries(PV.VOICE_LANGUAGES).map(([id, label]) => ({
+            label,
+            checked: settings().voiceLanguage === id,
+            action: () => {
+              settings().voiceLanguage = id;
+              scheduleSave();
+              sync();
+            }
+          })),
+          b
+        );
+        if (state.menu) state.menu.el.style.zIndex = 70;
+      } else if (key === 'keyFeel') {
+        pick(b, Object.entries(PV.KEY_FEELS).map(([id, label]) => ({
+          label,
+          checked: settings().keyFeel === id,
+          action: () => {
+            save({ keyFeel: id });
+            hear(true, id);
           }
-          if (e.target.dataset.name !== undefined) {
-            settings().name = e.target.value;
-            scheduleSave();
-            renderHome();
-            return;
+        })));
+      } else if (key === 'dockRest') {
+        pick(b, PV.DOCK_RESTS.map((n) => ({
+          label: DOCK_WAITS[n],
+          checked: settings().dockRest === n,
+          action: () => {
+            save({ dockRest: n });
+            setUpDock();
           }
-          if (e.target.dataset.ruleValue !== undefined) {
-            settings().rules[e.target.closest('.rule').dataset.rule].value = e.target.value;
-            scheduleSave();
-            return;
-          }
-          if (e.target.type === 'range') {
-            const { range } = e.target.dataset;
-            if (range === 'strength') setCustom({ strength: e.target.value });
-            else paint({ [range]: Number(e.target.value) });
-            if (range === 'dockSize') dock.size = settings().dockSize;
-          } else if (e.target.dataset.quiet) setQuiet(e.target.value ? { [e.target.dataset.quiet]: e.target.value } : {});
-          else if (e.target.type === 'time') setSchedule(e.target.value ? { [e.target.dataset.time]: e.target.value } : {});
-          else if (e.target.type === 'color') setCustom({ [e.target.closest('[data-color-for]').dataset.colorFor]: e.target.value });
-        });
-        body.addEventListener('click', async (e) => {
-          const card = e.target.closest('[data-palette]');
-          if (card) {
-            // With a schedule, this changes the theme you're looking at: the day's or the night's.
-            const { schedule } = settings();
-            if (schedule.on) setSchedule({ [Theme.partOfDay(schedule, new Date())]: card.dataset.palette });
-            else paint({ palette: card.dataset.palette }, true);
-            return;
-          }
-          const part = e.target.closest('.home-row');
-          if (part) {
-            const size = e.target.closest('[data-home-size]');
-            if (size) changeHome(part.dataset.partId, { size: size.dataset.homeSize });
-            else if (e.target.closest('[data-home-switch]')) changeHome(part.dataset.partId, { off: !part.classList.contains('off') });
-            return;
-          }
-          const swatch = e.target.closest('[data-hex]');
-          if (swatch) {
-            setCustom({ [swatch.closest('[data-color-for]').dataset.colorFor]: swatch.dataset.hex }, true);
-            return;
-          }
-          const t = e.target.closest('[data-set-theme]');
-          if (t) {
-            settings().theme = t.dataset.setTheme;
-            applyTheme(true); // fades while Windows switches
-            await apply();
-            return;
-          }
-          const side = e.target.closest('[data-set-dock]');
-          if (side) {
-            moveDock(side.dataset.setDock);
-            sync();
-            return;
-          }
-          const feel = e.target.closest('[data-feel]');
-          if (feel) {
-            const { feelOf, feel: chosen } = feel.dataset;
-            settings()[feelOf] = chosen;
-            scheduleSave();
-            sync();
-            hear(false, chosen);
-            return;
-          }
-          const chosen = e.target.closest('[data-choose]');
-          if (chosen) {
-            settings()[chosen.dataset.choose] = chosen.dataset.value;
-            if (['dockLeave', 'bubble'].includes(chosen.dataset.choose)) setUpDock();
-            await apply();
-            return;
-          }
-          const rest = e.target.closest('[data-rest]');
-          if (rest) {
-            const day = Number(rest.dataset.rest);
-            const { restDays } = settings();
-            if (!restDays.includes(day) && restDays.length === 6) hud('One day has to be left', 'warn');
-            else save({ restDays: restDays.includes(day) ? restDays.filter((d) => d !== day) : [...restDays, day] });
-            renderHome();
-            return;
-          }
-          const when = e.target.closest('[data-part]');
-          if (when) {
-            openMenu(
-              cards.map((c) => ({
-                label: c.name,
-                checked: settings().schedule[when.dataset.part] === c.id,
-                action: () => setSchedule({ [when.dataset.part]: c.id })
-              })),
-              when
-            );
-            if (state.menu) state.menu.el.style.zIndex = 70;
-            return;
-          }
-          const b = e.target.closest('[data-set]');
-          if (!b) return;
-          const key = b.dataset.set;
-          const line = b.closest('.rule');
-          const i = line && Number(line.dataset.rule);
-          if (key === 'addRule') {
-            settings().rules = settings().rules.concat({ by: 'tag', value: '', to: '' });
-            scheduleSave();
-            drawRules();
-            $('.rule:last-child input', body).focus();
-            return;
-          }
-          if (key === 'ruleGone') {
-            setRule(i, null);
-            return;
-          }
-          if (key === 'ruleBy') {
-            pick(b, Object.entries(PV.RULE_KINDS).map(([by, label]) => ({
-              label,
-              checked: settings().rules[i].by === by,
-              // Only links come from a site.
-              action: () => setRule(i, by === 'site' && settings().rules[i].to.startsWith('cat:') ? { by, to: '' } : { by })
-            })));
-            return;
-          }
-          if (key === 'ruleTo') {
-            const { by, to } = settings().rules[i];
-            const place = (id, x) => ({ label: x.name, dot: x.color, checked: to === id, action: () => setRule(i, { to: id }) });
-            pick(b, [
-              ...(by === 'site' ? [] : [{ heading: 'Prompts' }, ...state.lib.categories.map((c) => place(`cat:${c.id}`, c))]),
-              { heading: 'Links' },
-              ...Links.LINK_TYPES.map((t) => place(`link:${t.id}`, t))
-            ]);
-            return;
-          }
-          if (key === 'sortNow') {
-            sortEverything();
-            return;
-          }
-          if (key === 'voice') {
-            if (voice.download) await api.voice.cancelDownload();
-            else if ((await api.voice.status()).installed) await api.voice.delete();
-            else voice.get().then(() => document.contains(body) && syncVoice());
-            syncVoice();
-          } else if (key === 'voiceLanguage') {
-            openMenu(
-              Object.entries(PV.VOICE_LANGUAGES).map(([id, label]) => ({
-                label,
-                checked: settings().voiceLanguage === id,
-                action: () => {
-                  settings().voiceLanguage = id;
-                  scheduleSave();
-                  sync();
-                }
-              })),
-              b
-            );
-            if (state.menu) state.menu.el.style.zIndex = 70;
-          } else if (key === 'keyFeel') {
-            pick(b, Object.entries(PV.KEY_FEELS).map(([id, label]) => ({
-              label,
-              checked: settings().keyFeel === id,
-              action: () => {
-                save({ keyFeel: id });
-                hear(true, id);
-              }
-            })));
-          } else if (key === 'dockRest') {
-            pick(b, PV.DOCK_RESTS.map((n) => ({
-              label: DOCK_WAITS[n],
-              checked: settings().dockRest === n,
-              action: () => {
-                save({ dockRest: n });
-                setUpDock();
-              }
-            })));
-          } else if (key === 'ownClick') await chooseOwnClick();
-          else if (key === 'microphone') await chooseMicrophone(b);
-          else if (key === 'quiet') setQuiet({ on: !settings().quiet.on });
-          else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
-          else if (SWITCHES.includes(key)) {
-            settings()[key] = !settings()[key];
-            if (['magnify', 'dockLabels', 'vivid', 'shine'].includes(key)) setUpDock();
-            if (key === 'glow') glow.update();
-            if (key === 'dockPop') soft('pop');
-            if (key === 'black') applyTheme(true);
-            if (key === 'battery') savePower();
-            if (key === 'seasonal') seasons.update();
-            if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
-            await apply();
-          } else if (key === 'hotkey') chooseHotkey(b, sync);
-          else if (key === 'goal') chooseGoal(b, sync);
-          else if (key === 'remind') pick(b, PV.REMINDERS.map((n) => ({ label: AWAY[n], checked: settings().remind === n, action: () => save({ remind: n }) })));
-          else if (key === 'texts') await bringTexts();
-          else if (key === 'travel') await packForTravel();
-          else if (key === 'update') pressUpdate();
-          else if (['welcome', 'tour', 'shortcuts'].includes(key)) {
-            state.sheet.finish(null);
-            ({ welcome: () => startWelcome(true), tour: () => openTour(), shortcuts: showShortcuts })[key]();
-          } else if (key === 'export') {
-            await flush();
-            const ok = await api.exportFile(state.lib);
-            if (ok) hud('Library Exported');
-          } else if (key === 'import') {
-            await importFlow();
-          } else if (key === 'folder') {
-            await api.openDataFolder();
-          }
-        });
+        })));
+      } else if (key === 'ownClick') await chooseOwnClick();
+      else if (key === 'microphone') await chooseMicrophone(b);
+      else if (key === 'quiet') setQuiet({ on: !settings().quiet.on });
+      else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
+      else if (SWITCHES.includes(key)) {
+        settings()[key] = !settings()[key];
+        if (['magnify', 'dockLabels', 'vivid', 'shine'].includes(key)) setUpDock();
+        if (key === 'glow') glow.update();
+        if (key === 'dockPop') soft('pop');
+        if (key === 'black') applyTheme(true);
+        if (key === 'battery') savePower();
+        if (key === 'compact') applyCompact();
+        if (key === 'backup' && settings().backup) dailyBackup().then(syncBackup);
+        if (key === 'seasonal') seasons.update();
+        if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
+        await apply();
+      } else if (key === 'hotkey') chooseHotkey(b, sync);
+      else if (key === 'goal') chooseGoal(b, sync);
+      else if (key === 'remind') pick(b, PV.REMINDERS.map((n) => ({ label: AWAY[n], checked: settings().remind === n, action: () => save({ remind: n }) })));
+      else if (key === 'picture') {
+        await choosePicture();
+        sync();
+      } else if (key === 'noPicture') save({ picture: '' });
+      else if (key === 'backdrop') {
+        await chooseBackdrop();
+        sync();
+      } else if (key === 'noBackdrop') {
+        await setBackdrop(null);
+        sync();
+      } else if (key === 'year') recapSheet(String(new Date().getFullYear()));
+      else if (key === 'month') recapSheet(Days.key(Date.now()).slice(0, 7));
+      else if (key === 'dockReset') setDock([...PV.DOCK_FIRST]);
+      else if (key === 'backupFolder') {
+        const folder = await api.backup.chooseFolder();
+        if (!folder) return;
+        save({ backupFolder: folder });
+        await backUpNow(b);
+      } else if (key === 'backupNow') await backUpNow(b);
+      else if (key === 'restore') restoreSheet();
+      else if (key === 'texts') await bringTexts();
+      else if (key === 'travel') await packForTravel();
+      else if (key === 'update') pressUpdate();
+      else if (['welcome', 'tour', 'shortcuts'].includes(key)) {
+        closeSheets();
+        ({ welcome: () => startWelcome(true), tour: () => openTour(), shortcuts: showShortcuts })[key]();
+      } else if (key === 'export') {
+        await flush();
+        const ok = await api.exportFile(state.lib);
+        if (ok) hud('Library Exported');
+      } else if (key === 'import') {
+        await importFlow();
+      } else if (key === 'folder') {
+        await api.openDataFolder();
       }
     });
   }
@@ -3734,7 +4500,7 @@
       return;
     }
     if (!made) return;
-    if (state.sheet) state.sheet.finish(null);
+    closeSheets();
     openSheet({
       html: `<div class="alert-icon">${I.usb}</div><h2>${made.new ? 'Your stick is ready' : 'The app on your stick is up to date'}</h2>
         <p>Open <b>Ambren</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? 'It has a copy of your library.' : 'The library that was already on it is still there.'}</p>
@@ -3926,14 +4692,12 @@
     const res = await api.importFile();
     if (!res) return;
     if (!res.ok) {
-      state.sheet && state.sheet.finish(null);
       await alertSheet('Couldn’t import that file', res.error || 'The file could not be read.');
       return;
     }
     const raw = res.data;
     const looksValid = Array.isArray(raw) || (raw && typeof raw === 'object' && Array.isArray(raw.prompts));
     if (!looksValid) {
-      state.sheet && state.sheet.finish(null);
       await alertSheet('Couldn’t import that file', 'It doesn’t look like an Ambren library.');
       return;
     }
@@ -3963,6 +4727,23 @@
     if (state.lib && settings().clickSounds && !quiet()) window.PVSound.click(kind, settings().clickFeel);
   }
 
+  const CLICKABLE = 'button, a[href], select, summary, .row, .home-card, .cal-strip, input:is([type=range], [type=color], [type=checkbox], [type=radio]), .any-color, [data-drop], [role=button], [role=option], [role=menuitem]';
+  let pressed = false;
+
+  /** Like a real button, it clicks when it goes down and, softer, when it comes back up. Silent anywhere else. */
+  function pressSound(e) {
+    if (e.button !== 0) return;
+    if (e.type === 'pointerdown') {
+      const el = e.target.closest && e.target.closest(CLICKABLE);
+      pressed = !!el && !el.matches(':disabled, [aria-disabled=true]') && !isTextField(e.target);
+      if (pressed) click('tap');
+    } else if (pressed) {
+      pressed = false;
+      click('release');
+    }
+  }
+  const isTextField = (el) => isEditable(el) && !/^(range|color|checkbox|radio)$/.test(el.type);
+
   /** Small sounds with a switch of their own. */
   function soft(kind) {
     if (state.lib && settings().dockPop && !quiet() && document.hasFocus()) window.PVSound.click(kind);
@@ -3981,7 +4762,7 @@
    * `undo` adds a button that takes back the last thing.
    */
   function hud(text, kind, undo) {
-    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, party: I.party, archive: I.archive, folder: I.folder, copy: I.tick }[kind];
+    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, pin: I.pin, check: I.tick, party: I.party, archive: I.archive, folder: I.folder, copy: I.tick }[kind];
     click({ warn: 'warn', trash: 'trash', archive: 'trash', undo: 'undo', party: 'party', copy: 'copy' }[kind] || 'move');
     if (!state.sheet && !state.peek && !state.welcome) {
       dock.note(text, { icon, warn: kind === 'warn', undo, long: kind !== 'undo' });
@@ -4114,12 +4895,17 @@
     'home-view': (el) => goTo(el.dataset.view),
     'home-continue': () => continueWriting(),
     recap(el) {
-      settings().recapSeen = el.dataset.month;
+      settings()[el.dataset.month.length === 4 ? 'yearSeen' : 'recapSeen'] = el.dataset.month;
       scheduleSave();
       recapSheet(el.dataset.month);
       renderHome();
     },
     'home-arrange': () => openSettings('home-group'),
+    'home-picture': (el) =>
+      settings().picture
+        ? openMenu([{ label: 'Another Picture…', icon: I.image, action: choosePicture }, { label: 'Remove', icon: I.trash, danger: true, action: () => setPicture('') }], el)
+        : choosePicture(),
+    surprise: () => surprise(),
     'use-title': (el) => {
       const p = selected();
       const t = $('#title-input');
@@ -4184,6 +4970,8 @@
           PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', action: () => exportMarkdown(p, true) } : null,
           { sep: true },
           { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
+          { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) },
+          { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
           { label: 'Move to Category…', icon: I.folder, action: () => openMenu(categoryMenuItems(p), $('[data-action="pick-category"]') || el) },
           { sep: true },
           { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) },
@@ -4201,9 +4989,8 @@
     }
   };
 
-  function bindEvents() {
-    // window controls
-    $$('[data-win]').forEach((b) =>
+  function bindWindowButtons(root) {
+    $$('[data-win]', root).forEach((b) =>
       b.addEventListener('click', () => {
         const a = b.dataset.win;
         if (a === 'close') api.window.close();
@@ -4211,16 +4998,14 @@
         else api.window.toggleMaximize();
       })
     );
+  }
+
+  function bindEvents() {
+    // window controls
+    bindWindowButtons(document);
 
     const label = (sel, icon, text) => ($(sel).innerHTML = icon + (text ? `<span>${text}</span>` : ''));
-    label('[data-place=home]', I.home, 'Home');
-    label('[data-place=all]', I.list, 'Prompts');
-    label('[data-place=links]', I.link, 'Links');
-    label('[data-place=favorites]', I.star, 'Favorites');
-    label('[data-place=recent]', I.clock, 'Recent');
-    label('[data-action=dock-new]', I.plus, 'New');
-    label('[data-action=search]', I.search, 'Search');
-    label('[data-action=settings]', I.gear, 'Settings');
+    Object.entries(DOCK_LOOKS).forEach(([id, { icon }]) => label(`#dock [data-item=${id}]`, icon, PV.DOCK_ITEMS[id].name));
     label('.search-icon', I.search);
     $$('[data-action=back]').forEach((b) => (b.innerHTML = I.back));
     $$('[data-action=forward]').forEach((b) => (b.innerHTML = I.forward));
@@ -4232,9 +5017,8 @@
     els.search.addEventListener('input', onSearchInput);
     els.sortBtn.addEventListener('click', () => sortMenu(els.sortBtn));
 
-    // Like a real button, it clicks when it goes down and, softer, when it comes back up.
-    window.addEventListener('pointerdown', (e) => e.button === 0 && click('tap'), true);
-    window.addEventListener('pointerup', (e) => e.button === 0 && click('release'), true);
+    window.addEventListener('pointerdown', pressSound, true);
+    window.addEventListener('pointerup', pressSound, true);
     window.addEventListener('keydown', typeSound, true);
     window.addEventListener('keyup', typeSound, true);
 
@@ -4266,6 +5050,7 @@
       if (e.pointerType === 'touch') return; // touch scrolls
       dock.grab(e, row, {
         targets: () => dropTargetsHtml(p),
+        ...(settings().sort === 'own' && !els.sortBtn.disabled && !state.query.trim() ? { over: (at) => aimRow(p, at), place: () => placeRow(p) } : {}),
         accepts: (target) => canDrop(target, p),
         onDrop: (target) => applyDrop(target, p)
       });
@@ -4344,9 +5129,10 @@
 
     // the extra buttons of a mouse
     document.addEventListener('mouseup', (e) => {
-      if ((e.button !== 3 && e.button !== 4) || state.sheet || state.welcome) return;
+      if ((e.button !== 3 && e.button !== 4) || state.welcome) return;
+      if (state.sheet && state.sheet.settings && e.button === 3) state.sheet.finish(null);
+      else if (!state.sheet) travel(e.button === 3 ? -1 : 1);
       e.preventDefault();
-      travel(e.button === 3 ? -1 : 1);
     });
 
     // text files dropped on the window
@@ -4386,6 +5172,8 @@
     setInterval(followClock, 20000);
     setInterval(lookAround, 60000);
     setInterval(lookForUpdate, LOOK_EVERY);
+    setInterval(dailyBackup, 30 * 60000);
+    setTimeout(dailyBackup, 20000);
     setTimeout(lookForUpdate, 45000);
     // Rows are measured again when the window gets a size, and once the letters are there.
     new ResizeObserver(() => drawRows()).observe(els.list);
@@ -4403,6 +5191,7 @@
     api.on('focus-search', () => {
       if (state.welcome) return;
       Intro.dismiss();
+      if (state.sheet && state.sheet.settings) state.sheet.finish(null);
       if (state.sheet) return;
       if (state.peek) closePeek();
       voice.cancel();
@@ -4542,7 +5331,7 @@
       },
       previewLink: async (url) => (window.__previewLink ? window.__previewLink(url) : null),
       voice: {
-        status: async () => ({ supported: true, installed: !!window.__voice, size: 190085487 }),
+        status: async () => ({ supported: true, installed: !!window.__voice, size: settings().voiceModel === 'fast' ? 59707625 : 190085487 }),
         download: async () => false,
         cancelDownload: async () => {},
         delete: async () => {},
@@ -4562,6 +5351,22 @@
       notify: async (...said) => (window.__notified = said),
       flushed() {},
       openDataFolder: async () => {},
+      kept: {
+        load: async (name) => JSON.parse(localStorage.getItem(`kept-${name}`) || 'null'),
+        save: async (name, value) => (value === null ? localStorage.removeItem(`kept-${name}`) : localStorage.setItem(`kept-${name}`, JSON.stringify(value)))
+      },
+      backup: {
+        make: async (folder, name, data) => {
+          if (folder && window.__noFolder) throw 'gone';
+          const all = JSON.parse(localStorage.getItem('backups' + folder) || '{}');
+          localStorage.setItem('backups' + folder, JSON.stringify({ ...all, [name]: data }));
+          return JSON.stringify(data).length;
+        },
+        list: async (folder) => (folder && window.__noFolder ? [] : Object.entries(JSON.parse(localStorage.getItem('backups' + folder) || '{}')).map(([name, d]) => ({ name, size: JSON.stringify(d).length })).sort((a, b) => (a.name < b.name ? 1 : -1))),
+        read: async (folder, name) => JSON.parse(localStorage.getItem('backups' + folder))[name],
+        pick: async () => window.__backup || null,
+        chooseFolder: async () => window.__folder || null
+      },
       own: {
         open: async (id) => (window.__own = window.open(`own.html?${encodeURIComponent(id)}`, id, 'width=460,height=560')),
         post: (message) => channel.postMessage(message),
@@ -4587,6 +5392,14 @@
       state.lib.prompts = state.lib.prompts.filter((p) => p.deletedAt || !PV.isEmptyPrompt(p));
       if (!raw || state.lib.prompts.length !== before) scheduleSave();
 
+      history = History.normalize(await api.kept.load('history').catch(() => null));
+      historyDirty = History.tidy(history, state.lib.prompts.map((p) => p.id));
+      keepHistory();
+      if (settings().backdrop) {
+        const picture = await api.kept.load('backdrop').catch(() => null);
+        backdrop = PV.isPicture(picture) ? picture : null;
+      }
+
       try {
         const r = await api.applySettings(state.lib.settings);
         state.hotkeyOk = !r || r.hotkeyOk !== false;
@@ -4597,6 +5410,8 @@
       applyTheme();
       dock.side = settings().dock;
       setUpDock();
+      showBackdrop();
+      document.documentElement.classList.toggle('compact', settings().compact);
       watchPower();
       window.PVSound.setOwn(settings().ownClick && settings().ownClick.sound);
       bindEvents();
@@ -4605,13 +5420,16 @@
       renderAll();
 
       if (!settings().welcomed) startWelcome();
-      const intro = settings().intro && !state.info.startHidden;
+      const restored = sessionStorage.getItem('restored');
+      sessionStorage.removeItem('restored');
+      const intro = settings().intro && !state.info.startHidden && !restored;
       if (!intro) Intro.dismiss();
       if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
       if (intro) Intro.play(settings().introSound && !quiet());
       seasons.update();
       document.documentElement.dataset.ready = 'true';
       celebrate();
+      if (restored) hud('Everything is as it was then', 'check');
       reopenOwns();
       tellTaskbar();
       if (state.info.asked) onAsked(state.info.asked);
