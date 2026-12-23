@@ -7,7 +7,7 @@
   const I = window.ICONS;
   const Intro = window.PVIntro;
   const Theme = window.PVTheme;
-  const { spring, calm, nudge } = window.PVMotion;
+  const { spring, calm } = window.PVMotion;
   const api = window.PVApi || createBrowserMock();
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -1543,9 +1543,6 @@
   function toggleFavorite(p) {
     if (!p || p.deletedAt) return;
     undoable(p, p.favorite ? 'Removed from Favorites' : 'Added to Favorites', () => (p.favorite = !p.favorite), 'star');
-    const star = $('[data-action="toggle-fav"]');
-    if (star && p.favorite && !calm.matches)
-      star.animate([{ transform: 'scale(0.6)' }, { transform: 'scale(1.25)', offset: 0.45 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
   }
 
   function setCategory(p, categoryId) {
@@ -4251,18 +4248,6 @@
         fn(b);
       }
     });
-    // Icons move a little when you click them.
-    document.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      const { action, id, place, own } = b.dataset;
-      requestAnimationFrame(() => {
-        // What you clicked may have been drawn again.
-        const now = b.isConnected ? b : action && $(`[data-action="${action}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''}`);
-        if (now) nudge(now, place || action || own);
-      });
-    }, true);
-
     // categories and link types: click to filter, click again to see everything
     els.chips.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-view]');
