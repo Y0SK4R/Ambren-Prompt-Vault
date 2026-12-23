@@ -171,18 +171,27 @@
     uses[m][id] = (uses[m][id] || 0) + 1;
   }
 
-  /** A month ('2026-12') in numbers: { active, counts, busiest, longest, most: { id, times } }. */
-  function recap(days, uses, month, rest) {
-    const own = Object.fromEntries(Object.entries(days).filter(([k]) => k.startsWith(month)));
+  /**
+   * A month ('2026-12') or a year ('2026') in numbers:
+   * { active, counts, busiest, month: the busiest one, longest, most: { id, times }, top: [those, …] }.
+   */
+  function recap(days, uses, period, rest) {
+    const own = Object.fromEntries(Object.entries(days).filter(([k]) => k.startsWith(period)));
     const sum = (k) => own[k].reduce((a, b) => a + b, 0);
     const keys = Object.keys(own).sort();
-    const most = Object.entries(uses[month] || {}).sort((a, b) => b[1] - a[1])[0];
+    const used = {};
+    Object.keys(uses).filter((m) => m.startsWith(period)).forEach((m) => Object.entries(uses[m]).forEach(([id, n]) => (used[id] = (used[id] || 0) + n)));
+    const top = Object.entries(used).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, times]) => ({ id, times }));
+    const months = {};
+    keys.forEach((k) => (months[k.slice(0, 7)] = (months[k.slice(0, 7)] || 0) + sum(k)));
     return {
       active: keys.length,
       counts: KINDS.map((_, i) => keys.reduce((n, k) => n + own[k][i], 0)),
       busiest: keys.reduce((a, k) => (a && sum(a) >= sum(k) ? a : k), null),
+      month: Object.keys(months).reduce((a, m) => (a && months[a] >= months[m] ? a : m), null),
       longest: longest(own, rest),
-      most: most ? { id: most[0], times: most[1] } : null
+      most: top[0] || null,
+      top
     };
   }
 

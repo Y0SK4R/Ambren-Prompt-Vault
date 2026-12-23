@@ -29,6 +29,19 @@
       invoke('data_save', { data }).catch(console.error);
       return true;
     },
+    // What has a file of its own: 'history' and 'backdrop'. Null when there's nothing.
+    kept: {
+      load: (name) => invoke('kept_load', { name }),
+      save: (name, value) => invoke('kept_save', { name, value })
+    },
+    // `folder` is '' for the one next to the library.
+    backup: {
+      make: (folder, name, data) => invoke('backup_make', { folder, name, data }),
+      list: (folder) => invoke('backup_list', { folder }),
+      read: (folder, name) => invoke('backup_read', { folder, name }),
+      pick: () => invoke('backup_pick'),
+      chooseFolder: () => invoke('backup_folder')
+    },
     flushed: () => invoke('app_flushed'),
     copy: (text) => invoke('clipboard_write', { text }),
     applySettings: (settings) => invoke('settings_apply', { settings }),

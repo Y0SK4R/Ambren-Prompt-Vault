@@ -14,7 +14,7 @@
   const DAY = 24 * 60 * 60 * 1000;
   const COLORS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'indigo', 'gray'];
   const THEMES = ['system', 'light', 'dark'];
-  const SORTS = ['updated', 'created', 'title', 'used', 'rating'];
+  const SORTS = ['updated', 'created', 'title', 'used', 'rating', 'own'];
   const CLICK_FEELS = ['soft', 'crisp', 'deep', 'own'];
   const KEY_FEELS = { tight: 'Tight', full: 'Full', creamy: 'Creamy', office: 'Quiet Office', typewriter: 'Typewriter' };
   const VOICE_LANGUAGES = {
@@ -38,6 +38,25 @@
     categories: { name: 'Categories' }
   };
   const HOME_SIZES = { small: 3, medium: 6, large: 12 };
+  // What can be in the dock. `place` ones are somewhere to go, and the highlight slides between them.
+  const DOCK_ITEMS = {
+    home: { name: 'Home', place: true },
+    all: { name: 'Prompts', place: true },
+    links: { name: 'Links', place: true },
+    favorites: { name: 'Favorites', place: true },
+    recent: { name: 'Recent', place: true },
+    archive: { name: 'Archive', place: true },
+    trash: { name: 'Deleted', place: true },
+    new: { name: 'New' },
+    search: { name: 'Search' },
+    settings: { name: 'Settings' },
+    speak: { name: 'Speak' },
+    link: { name: 'Add Link' },
+    surprise: { name: 'Surprise' }
+  };
+  const DOCK_FIRST = ['home', 'all', 'links', 'favorites', 'recent', 'new', 'search', 'settings'];
+  // The categories of Settings.
+  const SETTINGS_PAGES = ['you', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'help'];
   const DOCK_LEAVES = ['bubble', 'slide', 'fade'];
   const BUBBLES = ['round', 'drop', 'star'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
@@ -54,6 +73,14 @@
     startHome: true, // open on the home screen
     home: Object.keys(HOME_PARTS).map((id) => ({ id, size: 'medium', off: false })), // its parts, in order
     name: '', // for the greeting
+    picture: '', // a small picture next to it, as a data URL
+    backdrop: false, // an own picture behind everything, kept in a file of its own
+    backdropStrength: 45, // how clearly you see it, 0 to 100
+    compact: false, // lower rows and cards
+    dockItems: DOCK_FIRST, // the dock's buttons, in order
+    backup: true, // a backup every day
+    backupFolder: '', // where; '' is next to the library
+    settingsPage: 'you', // the category of Settings that was open last
     lastWrite: null, // where you stopped writing: { id, at, when, words }
     battery: true, // fewer effects on battery power
     rules: [], // the user's own sorting rules, see normalizeRules
@@ -66,6 +93,7 @@
     quiet: Theme.DEFAULT_QUIET, // the hours without sounds
     voiceLanguage: 'auto', // or one of VOICE_LANGUAGES
     voiceCommands: true, // "new line" starts a new line
+    voiceModel: 'accurate', // or 'fast'
     microphone: null, // { id, name }, or what Windows uses
     round: 100, // how round the corners are, in percent
     glass: 50, // how see-through the dock is, 0 to 100
@@ -350,6 +378,8 @@
     };
     const folded = Array.isArray(src.folded) ? [...new Set(src.folded.filter((n) => Number.isInteger(n) && n >= 0))].slice(0, Writing.MOST_FOLDS) : [];
     if (folded.length) item.folded = folded; // the headings whose sections are folded away
+    if (src.pinned === true) item.pinned = true; // stays on top of its lists
+    if (Number.isFinite(src.order)) item.order = src.order; // its place in the user's own order
     // A link is a library item with an address; its `content` is the user's own note.
     const url = src.kind === 'link' ? Links.normalizeUrl(src.url) : null;
     if (url) {
@@ -492,6 +522,16 @@
     return { name: str(c.name).slice(0, 60) || 'My sound', sound: c.sound };
   }
 
+  /** Is this a picture as it's kept, such as "data:image/jpeg;base64,…"? */
+  const isPicture = (v) => typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v);
+
+  /** Known buttons, each once. Settings can always be reached. */
+  function normalizeDock(list) {
+    if (!Array.isArray(list)) return [...DOCK_FIRST];
+    const items = [...new Set(list.filter((id) => Object.hasOwn(DOCK_ITEMS, id)))];
+    return items.includes('settings') ? items : items.concat('settings');
+  }
+
   function normalizeHome(list) {
     const parts = new Map();
     (Array.isArray(list) ? list : []).concat(Object.keys(HOME_PARTS).map((id) => ({ id }))).forEach((h) => {
@@ -526,6 +566,14 @@
       startHome: src.startHome !== false,
       home: normalizeHome(src.home),
       name: str(src.name).slice(0, 40),
+      picture: isPicture(src.picture) && src.picture.length <= 60000 ? src.picture : '',
+      backdrop: src.backdrop === true,
+      backdropStrength: percent(src.backdropStrength, 100, DEFAULT_SETTINGS.backdropStrength),
+      compact: src.compact === true,
+      dockItems: normalizeDock(src.dockItems),
+      backup: src.backup !== false,
+      backupFolder: str(src.backupFolder).slice(0, 1000),
+      settingsPage: SETTINGS_PAGES.includes(src.settingsPage) ? src.settingsPage : DEFAULT_SETTINGS.settingsPage,
       lastWrite: normalizeLastWrite(src.lastWrite),
       battery: src.battery !== false,
       rules: normalizeRules(src.rules),
@@ -539,6 +587,7 @@
       keyFeel: Object.hasOwn(KEY_FEELS, src.keyFeel) ? src.keyFeel : DEFAULT_SETTINGS.keyFeel,
       voiceLanguage: Object.hasOwn(VOICE_LANGUAGES, src.voiceLanguage) ? src.voiceLanguage : DEFAULT_SETTINGS.voiceLanguage,
       voiceCommands: src.voiceCommands !== false,
+      voiceModel: src.voiceModel === 'fast' ? 'fast' : 'accurate',
       microphone: src.microphone && src.microphone.id ? { id: str(src.microphone.id), name: str(src.microphone.name).slice(0, 80) || 'Microphone' } : null,
       round: percent(src.round, 150, DEFAULT_SETTINGS.round),
       glass: percent(src.glass, 100, DEFAULT_SETTINGS.glass),
@@ -677,10 +726,29 @@
         return (a, b) => (b.rating || 0) - (a.rating || 0) || b.updatedAt - a.updatedAt;
       case 'used':
         return (a, b) => b.useCount - a.useCount || (b.lastUsedAt || 0) - (a.lastUsedAt || 0) || b.updatedAt - a.updatedAt;
+      case 'own': // what has no place yet is new, and goes on top
+        return (a, b) => (a.order ?? -1) - (b.order ?? -1) || b.createdAt - a.createdAt;
       case 'updated':
       default:
         return (a, b) => b.updatedAt - a.updatedAt;
     }
+  }
+
+  /** Gives everything a place in the user's own order, starting from another one. */
+  function startOwnOrder(lib, sort) {
+    [...lib.prompts].sort(compareBy(sort)).forEach((p, i) => (p.order = i));
+  }
+
+  /** Puts an item right before another one in the user's own order, or right after one. */
+  function moveInOrder(lib, id, { before, after }) {
+    const list = [...lib.prompts].sort(compareBy('own'));
+    const from = list.findIndex((p) => p.id === id);
+    if (from < 0) return;
+    const [item] = list.splice(from, 1);
+    const next = list.findIndex((p) => p.id === (before || after));
+    if (next < 0) return;
+    list.splice(before ? next : next + 1, 0, item);
+    list.forEach((p, i) => (p.order = i));
   }
 
   function inView(p, view) {
@@ -720,8 +788,9 @@
       const score = matchScore(p, tokens, isLink(p) ? linkType(p.linkType).name : categoryName(lib, p.categoryId));
       if (score > 0) scored.push({ p, score });
     }
-    // What's archived can be found, but comes last.
-    scored.sort((a, b) => !!a.p.archivedAt - !!b.p.archivedAt || (tokens.length ? b.score - a.score : 0) || cmp(a.p, b.p));
+    // What's archived can be found, but comes last. Lists that are about time have no pins.
+    const pins = !tokens.length && !['recent', 'trash', 'archive'].includes(view);
+    scored.sort((a, b) => !!a.p.archivedAt - !!b.p.archivedAt || (pins && !!b.p.pinned - !!a.p.pinned) || (tokens.length ? b.score - a.score : 0) || cmp(a.p, b.p));
     let list = scored.map((x) => x.p);
     if (view === 'recent') list = list.slice(0, 50);
     return list;
@@ -1082,6 +1151,12 @@
     REMINDERS,
     HOME_PARTS,
     HOME_SIZES,
+    DOCK_ITEMS,
+    DOCK_FIRST,
+    SETTINGS_PAGES,
+    isPicture,
+    startOwnOrder,
+    moveInOrder,
     dailyPrompt,
     CLICK_FEELS,
     KEY_FEELS,
