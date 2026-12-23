@@ -2,7 +2,7 @@
 
 **Why:** use the same prompts and links on a phone (Samsung S24 Ultra) as on the computer, without an account or a server.
 
-**Status:** waiting for approval. Decided by the user: a connection by QR code, and a code that works once, with a new one for every connection. The writing features that were planned as 2.3 come after this.
+**Status:** waiting for approval. Decided by the user: a connection by QR code, and a code that works once, with a new one for every connection, and at most 3 mobile devices. The writing features that were planned as 2.3 come after this.
 
 ## Goals
 - The library on the phone and on the computer stay the same.
@@ -25,15 +25,16 @@ For the connection: home Wi-Fi (chosen) or an encrypted file in Google Drive (ne
 - **A code works once.** It's random, and is thrown away the moment a phone uses it, after 2 minutes, or when Settings closes. Showing the page again makes a new one. A photo of an old code is worthless.
 - The code only starts the connection. With it, both sides agree on a new secret key that was never in the code and is never sent. Everything after that is encrypted with it, by a well-known library.
 - Once connected, the phone stays connected without scanning. Disconnecting, on either side, throws the key away; connecting again needs a new code and makes a new key. The libraries stay.
+- **At most 3 mobile devices.** Each has its own code and its own key. Settings lists them by name, with when they were last up to date and a Disconnect button each. With 3 connected there's no code until one is disconnected; the computer checks this too, not only the page.
 - Before the first exchange both sides make a backup.
 
 ## Keeping up to date
-- The computer listens only while a phone is connected or a code is on screen. Being in the tray is enough.
+- The computer listens only while at least one device is connected or a code is on screen. Being in the tray is enough.
 - The phone starts: when it opens, a moment after each change, and every 30 seconds while on screen. When the computer's address changed, it asks the network where it is.
 - Windows asks once whether Ambren may use the network. Settings explains this, and says what to check when the connection fails (same Wi-Fi, no guest network, VPN, the Windows question).
 
 ## Merging
-Each side keeps the library as it was after the last exchange, so it knows what changed on each side since then.
+The computer is in the middle: devices exchange with it, never with each other, so a change on one reaches the others through it. For each device, both sides keep the library as it was after their last exchange, so it knows what changed on each side since then.
 - Per item and per field: a change on one side wins over no change. Starring on the phone and editing on the computer both survive.
 - The same text changed on both sides: the newest stays, the other goes into Earlier Versions. Clock differences are measured and taken off.
 - Deleting goes across, unless the item was edited on the other side after that; then it stays.
@@ -66,6 +67,7 @@ Each side keeps the library as it was after the last exchange, so it knows what 
 - Both sides changed offline, in every combination of edit, star, move, delete and restore.
 - A lost connection at every step; the same exchange twice.
 - A clock that is hours off; a phone that was away for months; an empty phone; two libraries that were both in use before connecting.
+- Three devices with changes at once, and a fourth that is refused. Disconnecting one leaves the others alone.
 - A code that was used, is too old, or is scanned by two phones at once; a stranger on the same Wi-Fi.
 - Different versions on both sides: they say so, and exchange nothing they don't both understand.
 
