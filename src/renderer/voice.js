@@ -61,6 +61,14 @@
         const loud = Math.sqrt(wave.reduce((n, v) => n + v * v, 0) / wave.length);
         return Math.min(1, Math.max(0, 1 + Math.log10(loud + 1e-5) / 2.4));
       },
+      /** What was said until now, as samples. */
+      async soFar() {
+        await new Promise((r) => {
+          recorder.addEventListener('dataavailable', r, { once: true });
+          recorder.requestData();
+        });
+        return samplesOf(await new Blob(parts, { type: recorder.mimeType }).arrayBuffer());
+      },
       /** The sound as 16-bit mono. */
       async stop() {
         await new Promise((r) => {
@@ -90,12 +98,14 @@
 
   /**
    * target() says where the text goes: { from, to, field() }, { use(text) } or null; options() gives
-   * { language: a code or 'auto', microphone: its id, commands: whether "new line" starts a new line }.
+   * { language: a code or 'auto', microphone: its id, commands: whether "new line" starts a new line,
+   * live: whether to show the words while you speak }. orders { new(), copy() } do what was asked aloud.
    * onFile({ name, done }) tells how far a sound file is, from 0 to 1, and onFile(null) that it's over.
    */
-  function create({ api, dock, hud, openSheet, target, options, restore, onFile }) {
+  function create({ api, dock, hud, openSheet, target, options, orders, restore, onFile }) {
     const pane = dock.pane('voice');
     let now = null; // { rec, spot, stage: 'starting' | 'listening' | 'writing' }
+    let slow = false; // this computer can't write along
     let job = null; // a sound file being written down: { name, cancelled }
     let download = null; // while it runs: { done: 0 to 1, draw() }
 
@@ -107,13 +117,59 @@
 
     function draw(stage) {
       pane.innerHTML = `<button class="dock-btn round" data-action="voice-cancel" title="Cancel (Esc)" aria-label="Cancel">${I.close}</button>
-        <div class="dock-field voice ${stage}">${
+        <div class="fill"><div class="voice-words"${now && now.words ? '' : ' hidden'}><span></span></div><div class="dock-field voice ${stage}">${
           stage === 'writing'
             ? '<span class="voice-label">Writing it down…</span>'
             : `<span class="voice-dot"></span><span class="voice-bars" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span><small>0:00</small>`
-        }</div>
+        }</div></div>
         ${stage === 'writing' ? '' : `<button class="dock-main" data-action="voice-done" title="Enter">${I.checkBig}<span>Done</span></button>`}`;
+      if (now && now.words) pane.querySelector('.voice-words span').textContent = now.words;
       dock.setMode('voice');
+    }
+
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    /** Shows the words while you speak. What ends up in your text is written down once more, all at once. */
+    async function writeAlong(mine) {
+      const listening = () => now === mine && mine.stage === 'listening';
+      let from = 0; // what's before this won't change anymore
+      let kept = '';
+      let { language } = options();
+      try {
+        await api.voice.prepare();
+        await pause(900);
+        while (listening()) {
+          const began = performance.now();
+          const part = (await mine.rec.soFar()).subarray(from);
+          const long = part.length > RATE * 14;
+          const piece = long ? part.slice(0, window.PVSpeech.quietest(part, RATE, 8, 12)) : part.slice();
+          if (!listening()) return;
+          const said = piece.length < RATE ? { text: '' } : await api.voice.transcribe(bytesOf(piece), language, true);
+          if (!listening()) return;
+          if (said.text) {
+            language = said.language || language;
+            mine.words = `${kept} ${said.text}`.trim();
+            const box = pane.querySelector('.voice-words');
+            box.firstElementChild.textContent = mine.words;
+            if (box.hidden) {
+              box.hidden = false;
+              dock.fit();
+            }
+          }
+          if (long) {
+            kept = mine.words || '';
+            from += piece.length;
+          }
+          const took = performance.now() - began;
+          if (took > 5000) {
+            slow = true;
+            return;
+          }
+          await pause(Math.max(500, took)); // the computer has other things to do too
+        }
+      } catch (err) {
+        if (listening()) console.warn('Not writing along', err);
+      }
     }
 
     function follow(mine) {
@@ -180,6 +236,7 @@
       mine.stage = 'listening';
       draw('listening');
       follow(mine);
+      if (options().live && !slow) writeAlong(mine);
     }
 
     async function finish() {
@@ -188,11 +245,17 @@
       mine.stage = 'writing';
       draw('writing');
       let text = '';
+      let asked = {};
       let failed = null;
       try {
         const { language, commands } = options();
         const said = await api.voice.transcribe(await mine.rec.stop(), language);
-        text = commands && !mine.spot.use ? window.PVSpeech.applyCommands(said.text, said.language) : said.text;
+        text = said.text;
+        if (commands && !mine.spot.use) {
+          asked = window.PVSpeech.orders(text, said.language);
+          if (mine.spot.blank && asked.new) asked = { text }; // an ordinary answer there
+          text = window.PVSpeech.applyCommands(asked.text, said.language);
+        }
       } catch (err) {
         failed = err;
       }
@@ -203,7 +266,7 @@
         hud(typeof failed === 'string' ? failed : 'Couldn’t write that down', 'warn');
         return;
       }
-      if (!text) {
+      if (!text && !asked.new && !asked.copy) {
         hud('Didn’t hear any words', 'warn');
         return;
       }
@@ -211,8 +274,12 @@
         mine.spot.use(text);
         return;
       }
-      const field = mine.spot.field();
-      if (field) insert(field, text, mine.spot.from, mine.spot.to);
+      const field = asked.new ? orders.new() : mine.spot.field();
+      if (field && text) insert(field, text, asked.new ? 0 : mine.spot.from, asked.new ? 0 : mine.spot.to);
+      if (asked.copy) {
+        orders.copy();
+        return;
+      }
       dock.back(); // no hands on the keyboard, and Copy is probably next
     }
 

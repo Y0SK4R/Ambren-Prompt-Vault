@@ -53,7 +53,7 @@
     await api.copy(p.text);
     send('used', { id: p.id });
     const icon = mine.querySelector('b');
-    icon.innerHTML = I.check;
+    icon.innerHTML = I.tick;
     mine.classList.add('copied');
     setTimeout(() => {
       icon.textContent = [...p.title][0].toUpperCase();

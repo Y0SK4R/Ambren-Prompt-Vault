@@ -56,6 +56,7 @@
       '<rect x="8.25" y="8.25" width="11.5" height="11.5" rx="2"/><path d="M15.75 8.25V6a1.75 1.75 0 0 0-1.75-1.75H6A1.75 1.75 0 0 0 4.25 6v8A1.75 1.75 0 0 0 6 15.75h2.25"/>'
     ),
     check: wrap('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    tick: '<svg class="icon tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>', // draws itself
     checkBig: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
     chevronDown: wrap('<path d="M7 10l5 5 5-5"/>'),
     back: wrap('<path d="M14 6.5 8.5 12l5.5 5.5"/>'),

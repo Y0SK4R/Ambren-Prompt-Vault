@@ -523,8 +523,9 @@ async fn voice_prepare(vault: State<'_, Vault>) -> Result<(), String> {
 async fn voice_transcribe(vault: State<'_, Vault>, request: tauri::ipc::Request<'_>) -> Result<Value, String> {
     let tauri::ipc::InvokeBody::Raw(sound) = request.body() else { return Err("No sound arrived.".into()) };
     let language = request.headers().get("x-language").and_then(|v| v.to_str().ok()).unwrap_or("auto").to_string();
+    let live = request.headers().get("x-live").is_some_and(|v| v == "1");
     let (voice, sound) = (vault.voice.clone(), sound.clone());
-    let text = tauri::async_runtime::spawn_blocking(move || voice.transcribe(&sound, &language));
+    let text = tauri::async_runtime::spawn_blocking(move || voice.transcribe(&sound, &language, live));
     let (text, language) = text.await.map_err(|e| e.to_string())??;
     Ok(json!({ "text": text, "language": language }))
 }

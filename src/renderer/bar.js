@@ -123,7 +123,7 @@
     const text = PV.plainText(p.content);
     await api.copy(values ? PV.fillVariables(text, values) : text);
     send('used', { id: p.id });
-    leave('Copied', I.check);
+    leave('Copied', I.tick);
   }
 
   function use(p, inApp) {

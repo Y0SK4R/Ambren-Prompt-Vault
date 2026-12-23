@@ -13,8 +13,28 @@
   const GONE = 112; // far enough to be out of the window
   const PAUSE = 4000; // without typing for this long, you're done
 
-  /** onPlace(id): a place was picked. busy(): something is open that belongs to the dock, so it has to stay. */
-  function create({ wrap, layer, onPlace, busy }) {
+  /* The bubble's other shapes, as points around the middle for `t` from 0 to 1, starting at the top. */
+  const R = BALL / 2;
+  const POINTS = 60;
+  const SHAPES = {
+    drop: (t) => [22 * Math.sin(t) * Math.sin(t / 2), -R * Math.cos(t)],
+    star: (t) => {
+      const r = R * (0.77 + 0.23 * Math.cos(5 * t));
+      return [r * Math.sin(t), -r * Math.cos(t)];
+    }
+  };
+  /** Between a circle (0) and a shape (1). */
+  function outline(shape, much) {
+    return Array.from({ length: POINTS }, (_, i) => {
+      const t = (i / POINTS) * 2 * Math.PI;
+      const [x, y] = SHAPES[shape](t);
+      const mix = (circle, to) => (circle + (to - circle) * much).toFixed(2);
+      return `calc(50% + ${mix(R * Math.sin(t), x)}px) calc(50% + ${mix(-R * Math.cos(t), y)}px)`;
+    }).join(', ');
+  }
+
+  /** onPlace(id): a place was picked. onBubble(): it turned into a bubble. busy(): something is open that belongs to the dock, so it has to stay. */
+  function create({ wrap, layer, onPlace, onBubble, busy }) {
     const root = wrap.querySelector('#dock');
     const live = document.getElementById('live');
     const panes = {};
@@ -45,18 +65,35 @@
     const height = spring(64, () => paintBox());
     const ball = spring(0, () => {
       paintBox();
-      if (act === 'shrink' && ball.x > 0.9) hop('hop', -HOP, 0.24);
+      if (act === 'shrink' && ball.x > 0.9 && shape === 'round') away();
+      else if (act === 'shrink' && ball.x > 0.97 && !morph.target) morph.to(1, { response: 0.24 });
     }, 0.004);
+    let shape = 'round';
+    const morph = spring(0, (m) => {
+      root.style.clipPath = m > 0 ? `polygon(${outline(shape, m)})` : '';
+      root.classList.toggle('shaped', m > 0);
+      if (act === 'shrink' && m > 0.8) away();
+      else if (act === 'rise' && !morph.target && m < 0.15) unfold();
+    }, 0.004);
+    function away() {
+      hop('hop', -HOP, 0.24);
+      onBubble();
+    }
+    function unfold() {
+      setAct('open');
+      morph.set(0);
+      drop.to(0, { response: 0.34, damping: 0.72 });
+      ball.to(0, { response: 0.42, damping: 0.8, done: () => act === 'open' && setAct('') });
+      panes[mode].show.to(1, { response: 0.4 });
+    }
     // How far the bubble is from its place, out of the window being positive.
     const drop = spring(0, () => {
       paintRoot();
       if (act === 'hop' && drop.x < -HOP * 0.8) hop('fall', GONE, 0.42);
       else if (act === 'fall' && drop.x > GONE - 4) setAct('gone');
       else if (act === 'rise' && drop.x < -HOP * 0.7) {
-        setAct('open');
-        drop.to(0, { response: 0.34, damping: 0.72 });
-        ball.to(0, { response: 0.42, damping: 0.8, done: () => act === 'open' && setAct('') });
-        panes[mode].show.to(1, { response: 0.4 });
+        if (!morph.x) unfold();
+        else if (morph.target) morph.to(0, { response: 0.2 }); // round again first
       }
     });
     // On a side, the tall shapes stand in the middle and the wide ones come down to the bottom.
@@ -75,6 +112,7 @@
 
     /* ---------- the bubble: it shrinks, hops and drops out of the window, and comes back the same way ---------- */
 
+    let way = 'bubble'; // how it leaves: 'bubble', 'slide' or 'fade'
     let restless = 5; // seconds without use before it goes; 0 is only while typing, -1 never
     let idle = null;
 
@@ -94,14 +132,18 @@
 
     function leave() {
       if (['shrink', 'hop', 'fall', 'gone'].includes(act)) return;
-      if (calm.matches) {
-        const fade = root.animate({ opacity: [1, 0] }, 160);
+      if (calm.matches || way === 'fade') {
+        const fade = root.animate({ opacity: [1, 0] }, calm.matches ? 160 : 260);
         act = 'fall';
         fade.finished.then(() => act === 'fall' && setAct('gone'), () => {});
         return;
       }
-      setAct('shrink');
       shrink();
+      if (way === 'slide') {
+        hop('fall', GONE, 0.4);
+        return;
+      }
+      setAct('shrink');
       panes.places.show.to(0, { response: 0.22 });
       ball.to(1, { response: 0.36 });
     }
@@ -110,13 +152,16 @@
     function come(now) {
       clearTimeout(idle);
       if (act && act !== 'rise' && act !== 'open') {
-        if (calm.matches || now) {
-          const was = act;
+        const faded = act === 'gone' && (calm.matches || way === 'fade');
+        // Without the bubble it comes back the way it went.
+        if (calm.matches || now || !ball.target) {
           setAct('');
+          morph.set(0);
+          if (faded) drop.set(0);
           drop.to(0, { response: 0.34 });
           ball.to(0, { response: 0.36 });
           panes[mode].show.to(1, { response: 0.32 });
-          if (calm.matches && was) root.animate({ opacity: [0, 1] }, 160);
+          if (faded) root.animate({ opacity: [0, 1] }, 180);
         } else hop('rise', -HOP, act === 'gone' || act === 'fall' ? 0.42 : 0.24);
       }
       wait();
@@ -287,6 +332,26 @@
       });
     });
     pane.addEventListener('pointerleave', shrink);
+
+    /* ---------- a light on the glass that follows the mouse ---------- */
+
+    const light = root.querySelector('.dock-light');
+    let shine = true;
+    let spot = null;
+    document.addEventListener('pointermove', (e) => {
+      if (!shine || e.pointerType !== 'mouse' || calm.matches) return;
+      if (!spot) {
+        requestAnimationFrame(() => {
+          const r = root.getBoundingClientRect();
+          const [x, y] = [spot.x - r.left, spot.y - r.top];
+          spot = null;
+          const away = Math.hypot(Math.max(0, -x, x - r.width), Math.max(0, -y, y - r.height));
+          light.style.opacity = shine && !act ? Math.max(0, 1 - away / 90) : 0;
+          if (away < 90) light.style.transform = `translate(${x / scale}px, ${y / scale}px)`;
+        });
+      }
+      spot = { x: e.clientX, y: e.clientY };
+    });
 
     /* ---------- messages ---------- */
 
@@ -505,6 +570,7 @@
         come(true);
         drop.set(0);
         ball.set(0);
+        morph.set(0);
         refit();
       },
       /** In percent. */
@@ -516,6 +582,18 @@
       set labels(on) {
         document.documentElement.classList.toggle('no-labels', !on);
         refit();
+      },
+      /** How it leaves ('bubble', 'slide' or 'fade'), and the bubble's shape ('round', 'drop' or 'star'). */
+      leaves(how, bubble) {
+        if (act) come(true); // back first, so that nothing of the old way is left
+        way = how;
+        shape = bubble;
+        if (act) morph.set(0);
+      },
+      /** Whether a light follows the mouse. */
+      set shine(on) {
+        shine = on;
+        if (!on) light.style.opacity = 0;
       },
       /** How long it waits before it goes, in seconds. 0: only while you type, -1: it always stays. */
       set waits(seconds) {

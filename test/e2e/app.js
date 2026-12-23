@@ -276,6 +276,8 @@ async function main() {
       await page.waitForSelector('.voice-bars');
       await wait(11500);
       await page.screenshot({ path: path.join(shots, 'voice.png') });
+      const along = await page.textContent('.voice-words');
+      console.log(along ? `While speaking: ${along}` : '::warning::No words were shown while speaking. This computer may be too slow for it.');
       const began = Date.now();
       await page.click('[data-action=voice-done]');
       const text = await until('the spoken words', () => page.inputValue('#content-input'), 90000);

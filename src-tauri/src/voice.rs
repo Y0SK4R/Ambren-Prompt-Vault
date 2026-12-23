@@ -39,6 +39,8 @@ pub struct Voice {
     dir: PathBuf,
     context: Mutex<Option<Arc<WhisperContext>>>,
     used: AtomicU64,
+    /// Counts what there is to write down, so that a look in between gives way to it.
+    asked: AtomicU64,
     downloading: AtomicBool,
     cancel: AtomicBool,
 }
@@ -54,7 +56,7 @@ fn supported() -> bool {
 impl Voice {
     pub fn new(dir: PathBuf) -> Self {
         whisper_rs::install_logging_hooks(); // without a logger this keeps whisper.cpp quiet
-        Voice { dir, context: Mutex::default(), used: AtomicU64::new(0), downloading: AtomicBool::new(false), cancel: AtomicBool::new(false) }
+        Voice { dir, context: Mutex::default(), used: AtomicU64::new(0), asked: AtomicU64::new(0), downloading: AtomicBool::new(false), cancel: AtomicBool::new(false) }
     }
 
     fn file(&self) -> PathBuf {
@@ -125,14 +127,16 @@ impl Voice {
     }
 
     /// `sound` is 16-bit mono at 16 kHz. `language` is a code such as "en", or "auto".
+    /// `live` is a look while someone still speaks: it stops as soon as there's another sound.
     /// Gives the text and the language it's in.
-    pub fn transcribe(self: &Arc<Self>, sound: &[u8], language: &str) -> Result<(String, String), String> {
+    pub fn transcribe(self: &Arc<Self>, sound: &[u8], language: &str, live: bool) -> Result<(String, String), String> {
+        let turn = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
         let samples: Vec<f32> = sound.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
         if is_silent(&samples) {
             return Ok(Default::default());
         }
         let context = self.prepare()?;
-        write_down(&context, samples, language)
+        write_down(&context, samples, language, live.then_some(&Turn { asked: &self.asked, turn }))
     }
 }
 
@@ -151,7 +155,17 @@ unsafe extern "C" fn stop_here(_: *mut whisper_rs_sys::whisper_context, _: *mut 
     false
 }
 
-fn write_down(context: &WhisperContext, mut samples: Vec<f32>, language: &str) -> Result<(String, String), String> {
+struct Turn<'a> {
+    asked: &'a AtomicU64,
+    turn: u64,
+}
+
+unsafe extern "C" fn no_longer_needed(turn: *mut std::ffi::c_void) -> bool {
+    let turn = &*(turn as *const Turn);
+    turn.asked.load(Ordering::Relaxed) != turn.turn
+}
+
+fn write_down(context: &WhisperContext, mut samples: Vec<f32>, language: &str, live: Option<&Turn>) -> Result<(String, String), String> {
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_n_threads(threads());
     params.set_language(Some(language));
@@ -162,6 +176,13 @@ fn write_down(context: &WhisperContext, mut samples: Vec<f32>, language: &str) -
     params.set_print_timestamps(false);
     params.set_suppress_nst(true);
     params.set_no_context(true);
+    if let Some(turn) = live {
+        // Safe: `turn` outlives the run below.
+        unsafe {
+            params.set_abort_callback(Some(no_longer_needed));
+            params.set_abort_callback_user_data(turn as *const Turn as *mut std::ffi::c_void);
+        }
+    }
     // It normally listens to 30 seconds, however short the sound is. Less is faster, but with under
     // 8 seconds to spare it starts to repeat itself.
     let seconds = samples.len() as f32 / RATE as f32 + 8.0;
@@ -228,7 +249,7 @@ mod tests {
     fn a_missing_model_is_reported() {
         let v = Arc::new(Voice::new(std::env::temp_dir().join("pv-no-voice")));
         assert!(!v.installed());
-        assert!(v.transcribe(&[0; 64_000], "auto").unwrap().0.is_empty());
+        assert!(v.transcribe(&[0; 64_000], "auto", false).unwrap().0.is_empty());
         assert!(v.prepare().is_err());
         assert!(v.delete().is_ok());
     }
@@ -243,7 +264,7 @@ mod tests {
             let start = std::time::Instant::now();
             voice.prepare().unwrap();
             let loaded = start.elapsed();
-            let (text, language) = voice.transcribe(&sound[44..], &std::env::var("PV_VOICE_LANG").unwrap_or("auto".into())).unwrap();
+            let (text, language) = voice.transcribe(&sound[44..], &std::env::var("PV_VOICE_LANG").unwrap_or("auto".into()), false).unwrap();
             println!("{file}: loaded in {loaded:?}, done in {:?}: ({language}) {text}", start.elapsed());
         }
     }

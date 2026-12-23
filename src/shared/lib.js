@@ -38,6 +38,8 @@
     categories: { name: 'Categories' }
   };
   const HOME_SIZES = { small: 3, medium: 6, large: 12 };
+  const DOCK_LEAVES = ['bubble', 'slide', 'fade'];
+  const BUBBLES = ['round', 'drop', 'star'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
   const DEFAULT_SETTINGS = Object.freeze({
     theme: 'system', // light, dark, or what Windows uses
@@ -73,6 +75,13 @@
     dockSize: 100, // in percent
     dockLabels: true, // names under the icons
     dockRest: 5, // when it goes away, one of DOCK_RESTS
+    dockLeave: 'bubble', // how it goes, one of DOCK_LEAVES
+    bubble: 'round', // the bubble's shape, one of BUBBLES
+    dockPop: false, // a soft pop when it turns into a bubble
+    vivid: true, // the glass takes on the colors behind it
+    shine: true, // a light on the glass follows the mouse
+    glow: true, // slow moving color on the home screen
+    liveWords: true, // see your words while you speak
     goal: 4, // days a week to use the app; 0 is no goal
     restDays: [], // weekdays (0 is Sunday) that don't end a row of days
     remind: 3, // days away before a gentle reminder; 0 is never
@@ -539,6 +548,13 @@
       dockSize: Math.max(75, percent(src.dockSize, 130, DEFAULT_SETTINGS.dockSize)),
       dockLabels: src.dockLabels !== false,
       dockRest: DOCK_RESTS.includes(src.dockRest) ? src.dockRest : DEFAULT_SETTINGS.dockRest,
+      dockLeave: DOCK_LEAVES.includes(src.dockLeave) ? src.dockLeave : DEFAULT_SETTINGS.dockLeave,
+      bubble: BUBBLES.includes(src.bubble) ? src.bubble : DEFAULT_SETTINGS.bubble,
+      dockPop: typeof src.dockPop === 'boolean' ? src.dockPop : src.clickSounds === true, // who has click sounds gets this one too
+      vivid: src.vivid !== false,
+      shine: src.shine !== false,
+      glow: src.glow !== false,
+      liveWords: src.liveWords !== false,
       black: src.black === true,
       schedule: Theme.normalizeSchedule(src.schedule),
       goal: percent(src.goal, 7, DEFAULT_SETTINGS.goal),

@@ -14,7 +14,10 @@
   };
   const NEWS = {
     '2.1': [
-      { art: '<div class="art-name"><s>Prompt Vault</s><b>Ambren</b></div>', title: 'A new name', text: 'Prompt Vault is now called Ambren, after Dominican amber, which keeps what’s inside it safe for millions of years. Everything you saved is still here.' }
+      { art: '<div class="art-name"><s>Prompt Vault</s><b>Ambren</b></div>', title: 'A new name', text: 'Prompt Vault is now called Ambren, after Dominican amber, which keeps what’s inside it safe for millions of years. Everything you saved is still here.' },
+      { art: `<div class="art-icons">${I.sparkle}${I.star}${I.sliders}</div>`, title: 'More color, more life', text: 'Soft colors drift behind the home screen, the dock takes on the colors behind it, and a light follows your mouse. Cards grow into the page you open.' },
+      { art: `<div class="art-icons">${I.home}${I.forward}${I.star}</div>`, title: 'The dock leaves your way', text: 'It can turn into a round bubble, a drop or a star, slide away like a drawer, or fade. You find it in Settings, under Dock. Its soft pop is under Sounds.' },
+      { art: `<div class="art-bar"><div>${I.mic}<b>New prompt. Write a…</b></div><p class="on"><i></i>Copy that.</p></div>`, title: 'See your words as you speak', text: 'Voice typing shows what it hears before you’re done. Start with “new prompt” to write a new one, and end with “copy that” to copy it.' }
     ],
     '2.0': [
       { art: squares(), title: 'A new calendar', text: 'Every square is a day, darker when you did more. Click it, or scroll over it, for the whole year. You can set a goal for the week and add a note to a day.' },

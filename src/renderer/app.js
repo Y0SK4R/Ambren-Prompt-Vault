@@ -27,7 +27,7 @@
     overlay: $('#overlay-root')
   };
 
-  const dock = window.PVDock.create({ wrap: $('#dock-wrap'), layer: els.overlay, onPlace: (view) => goTo(view), busy: () => !!(state.menu || state.sheet) });
+  const dock = window.PVDock.create({ wrap: $('#dock-wrap'), layer: els.overlay, onPlace: (view) => goTo(view), onBubble: () => soft('pop'), busy: () => !!(state.menu || state.sheet) });
 
   const state = {
     lib: null,
@@ -1153,12 +1153,40 @@
   }
 
   /** Goes from the home screen to an item in its list. */
-  function openItem(p) {
+  function openItem(p, card) {
     if (!p) return;
+    const grow = card && !calm.matches && growFrom(card);
     state.view = PV.isLink(p) ? 'links' : 'all';
     changeSelection(p.id);
     renderAll();
     showSelected();
+    if (grow) grow();
+  }
+
+  /** A card that becomes the page you open. Call it before the page is there, and what it gives after. */
+  function growFrom(card) {
+    const from = card.getBoundingClientRect();
+    const title = $('.t, strong', card);
+    const at = title && title.getBoundingClientRect();
+    const sheet = document.createElement('div');
+    sheet.className = 'growing';
+    if (title) {
+      const name = document.createElement('span');
+      name.textContent = title.textContent;
+      name.style.cssText = `left: ${at.left - from.left}px; top: ${at.top - from.top}px; max-width: ${at.width}px`;
+      sheet.append(name);
+    }
+    const box = (r, round) => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: round });
+    return () => {
+      const to = els.detail.getBoundingClientRect();
+      const how = { duration: 300, easing: 'cubic-bezier(0.22, 0.9, 0.26, 1)', fill: 'both' };
+      els.overlay.append(sheet);
+      sheet.animate([box(from, '14px'), box(to, '0px')], how);
+      if (title) sheet.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'both' });
+      sheet.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { ...how, easing: 'linear' }).finished.finally(() => sheet.remove());
+      els.detail.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], how.duration); // under the card, until it's there
+      $('#list-pane').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    };
   }
 
   function useFromHome(p) {
@@ -1820,6 +1848,10 @@
     }
     markUsed(p);
     hud('Copied', 'copy');
+    $$('.home-card .use', els.home).filter((b) => b.dataset.id === p.id && !PV.isLink(p)).forEach((b) => {
+      b.innerHTML = I.tick;
+      setTimeout(() => (b.innerHTML = I.copy), 1400);
+    });
   }
 
   function markUsed(p) {
@@ -2267,8 +2299,15 @@
     dock,
     hud,
     openSheet,
-    options: () => ({ language: settings().voiceLanguage, commands: settings().voiceCommands, microphone: settings().microphone && settings().microphone.id }),
+    options: () => ({ language: settings().voiceLanguage, commands: settings().voiceCommands, live: settings().liveWords, microphone: settings().microphone && settings().microphone.id }),
     target: voiceTarget,
+    orders: {
+      new() {
+        createPrompt();
+        return $('#content-input');
+      },
+      copy: () => copyPrompt(selected())
+    },
     onFile(file) {
       const b = $('[data-action=dock-new]');
       if (file && !soundFile) hud(`Writing down “${short(file.name)}”`, 'mic');
@@ -2385,7 +2424,7 @@
     if (state.fill) {
       const field = $('#fill-value');
       if (field.tagName !== 'TEXTAREA') return null; // numbers, dates and yes/no are quicker to click
-      return { from: field.selectionStart, to: field.selectionEnd, field: () => (field.isConnected ? field : null) };
+      return { blank: true, from: field.selectionStart, to: field.selectionEnd, field: () => (field.isConnected ? field : null) };
     }
     if (!selected() || selected().deletedAt) createPrompt();
     const { id } = selected();
@@ -2911,16 +2950,21 @@
     const now = new Date();
     shownPalette = Theme.activePalette(settings(), now);
     themeSheet.replaceSync(Theme.css(settings(), now, true));
+    glow.update();
   }
 
   /** Themes that change by themselves. */
   function followClock() {
     seasons.update();
+    glow.update();
     renderHome(); // the greeting, and the day
     if (shownPalette !== Theme.activePalette(settings(), new Date())) applyTheme(true);
   }
 
   const seasons = window.PVSeasons.create(() => (state.lib && settings().seasonal && !document.documentElement.classList.contains('saver') ? Theme.season(new Date()) : null));
+
+  // Pure black is for screens that turn black pixels off, so that stays black.
+  const glow = window.PVGlow.create((dark) => !!state.lib && settings().glow && !(dark && settings().black) && !document.documentElement.classList.contains('saver'));
 
   /* ---------- on battery ---------- */
 
@@ -2931,6 +2975,7 @@
     const save = !!power && !power.charging && settings().battery;
     document.documentElement.classList.toggle('saver', save);
     seasons.update();
+    glow.update();
   }
 
   async function watchPower() {
@@ -2947,7 +2992,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords'];
   const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
   const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
 
@@ -2956,6 +3001,9 @@
     dock.size = s.dockSize;
     dock.labels = s.dockLabels;
     dock.magnify = s.magnify;
+    dock.shine = s.shine;
+    dock.leaves(s.dockLeave, s.bubble);
+    document.documentElement.classList.toggle('vivid', s.vivid);
     dock.waits = s.dockRest;
   }
 
@@ -2991,7 +3039,11 @@
     'USB stick': 'portable travel',
     'New versions': 'update upgrade internet',
     'First steps': 'onboarding welcome tutorial setup',
-    Position: 'left right bottom'
+    Position: 'left right bottom',
+    'Moving colors': 'background animation gradient',
+    'Words while': 'live dictation voice',
+    'How it goes': 'hide animation bubble slide fade',
+    'Shape of the bubble': 'round drop star'
   };
 
   /** `at` is the id of the part to go to. */
@@ -3042,6 +3094,7 @@
             ${scheduleRow('night', 'Night')}
           </div></div>
           ${slider('round', 150, 'Corners', ['Square', 'Round'])}
+          ${toggle('glow', 'Moving colors', 'Soft colors of your theme drift slowly behind the home screen.')}
           ${toggle('seasonal', 'Seasonal looks', 'Blossom in April, fireflies in July, leaves in October and snow in December. They rest while you type.')}
         </div></div>
         <div class="settings-group" id="dock-group"><h3>Dock</h3><div class="settings-card">
@@ -3049,10 +3102,16 @@
             <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
           ${slider('dockSize', 130, 'Size', ['Small', 'Large'], 75)}
           ${slider('glass', 100, 'Glass', ['Solid', 'Clear'])}
+          ${toggle('vivid', 'Glass takes on color', 'The dock picks up the colors of what’s behind it.')}
+          ${toggle('shine', 'Light on the glass', 'A soft light follows your mouse over the dock.')}
           ${toggle('dockLabels', 'Names under the icons', 'When off, you see a name when your mouse rests on an icon.')}
           ${toggle('magnify', 'Grows under the mouse', 'The icons near your mouse get bigger, like on a Mac.')}
-          <div class="settings-row"><div class="lbl">Goes away after<small>It shrinks into a bubble and drops out of sight. It’s back as soon as you move the mouse or stop typing.</small></div>
+          <div class="settings-row"><div class="lbl">Goes away after<small>It’s back as soon as you move the mouse or stop typing.</small></div>
             <button class="select-btn" data-set="dockRest"></button></div>
+          <div class="settings-row"><div class="lbl">How it goes<small>Into a bubble that drops, down like a drawer, or softly fading.</small></div>
+            ${choice('dockLeave', [['bubble', 'Bubble'], ['slide', 'Slide'], ['fade', 'Fade']], 'How the dock goes')}</div>
+          <div class="unfold" id="bubble"><div><div class="settings-row"><div class="lbl">Shape of the bubble</div>
+            ${choice('bubble', [['round', 'Round'], ['drop', 'Drop'], ['star', 'Star']], 'Shape of the bubble')}</div></div></div>
         </div></div>
         <div class="settings-group" id="home-group"><h3>Home</h3><div class="settings-card">
           ${toggle('startHome', 'Start on the home screen', 'Your calendar, what you used last and your favorites.')}
@@ -3093,6 +3152,7 @@
         <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
           ${toggle('clickSounds', 'Click sounds', 'A soft click for everything you click, copy, move and delete.')}
+          ${toggle('dockPop', 'Dock pop', 'A soft pop when the dock turns into a bubble.')}
           ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
           ${feels('clickFeel', 'Sound of the clicks', PV.CLICK_FEELS)}
           <div class="settings-row"><div class="lbl">Your own click<small id="own-hint"></small></div><button class="btn" data-set="ownClick">Choose…</button></div>
@@ -3107,7 +3167,8 @@
           <div class="settings-row"><div class="lbl">Language you speak<small>Choosing one makes it faster.</small></div>
             <button class="select-btn" data-set="voiceLanguage"></button></div>
           <div class="settings-row"><div class="lbl">Microphone</div><button class="select-btn" data-set="microphone"></button></div>
-          ${toggle('voiceCommands', 'Spoken commands', 'Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Works in English, Dutch, German, French and Spanish.')}
+          ${toggle('liveWords', 'Words while you speak', 'Shows what it hears before you’re done. A slow computer skips this by itself.')}
+          ${toggle('voiceCommands', 'Spoken commands', 'Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Start with “new prompt” to write a new one, and end with “copy that” to copy it. Works in English, Dutch, German, French and Spanish.')}
         </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
@@ -3162,6 +3223,9 @@
       $('[data-set=remind]', body).innerHTML = AWAY[s.remind] + I.chevronDown;
       $('[data-feel=own]', body).disabled = !s.ownClick;
       $('#own-hint', body).textContent = s.ownClick ? s.ownClick.name : 'Any short sound file. The first half second is used.';
+      const bubble = $('#bubble', body);
+      bubble.classList.toggle('open', s.dockLeave === 'bubble');
+      bubble.inert = s.dockLeave !== 'bubble';
       mark($('[data-set=quiet]', body), s.quiet.on);
       const hours = $('#quiet', body);
       hours.classList.toggle('open', s.quiet.on);
@@ -3495,6 +3559,7 @@
           const chosen = e.target.closest('[data-choose]');
           if (chosen) {
             settings()[chosen.dataset.choose] = chosen.dataset.value;
+            if (['dockLeave', 'bubble'].includes(chosen.dataset.choose)) setUpDock();
             await apply();
             return;
           }
@@ -3602,7 +3667,9 @@
           else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
           else if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
-            if (key === 'magnify' || key === 'dockLabels') setUpDock();
+            if (['magnify', 'dockLabels', 'vivid', 'shine'].includes(key)) setUpDock();
+            if (key === 'glow') glow.update();
+            if (key === 'dockPop') soft('pop');
             if (key === 'black') applyTheme(true);
             if (key === 'battery') savePower();
             if (key === 'seasonal') seasons.update();
@@ -3899,6 +3966,11 @@
     if (state.lib && settings().clickSounds && !quiet()) window.PVSound.click(kind, settings().clickFeel);
   }
 
+  /** Small sounds with a switch of their own. */
+  function soft(kind) {
+    if (state.lib && settings().dockPop && !quiet() && document.hasFocus()) window.PVSound.click(kind);
+  }
+
   function typeSound(e) {
     if (!state.lib || !settings().typeSounds || quiet() || e.ctrlKey || e.metaKey || !isEditable(e.target) || e.target.readOnly || voice.active) return;
     if (e.repeat) return; // a key that's held down only goes down once
@@ -3912,7 +3984,7 @@
    * `undo` adds a button that takes back the last thing.
    */
   function hud(text, kind, undo) {
-    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, party: I.party, archive: I.archive, folder: I.folder }[kind];
+    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, party: I.party, archive: I.archive, folder: I.folder, copy: I.tick }[kind];
     click({ warn: 'warn', trash: 'trash', archive: 'trash', undo: 'undo', party: 'party', copy: 'copy' }[kind] || 'move');
     if (!state.sheet && !state.peek && !state.welcome) {
       dock.note(text, { icon, warn: kind === 'warn', undo, long: kind !== 'undo' });
@@ -4040,7 +4112,7 @@
       const same = $(`#rate [data-stars="${el.dataset.stars}"]`);
       if (same) same.focus();
     },
-    'home-open': (el) => openItem(findPrompt(el.dataset.id)),
+    'home-open': (el) => openItem(findPrompt(el.dataset.id), el.closest('.home-card')),
     'home-use': (el) => useFromHome(findPrompt(el.dataset.id)),
     'home-view': (el) => goTo(el.dataset.view),
     'home-continue': () => continueWriting(),
@@ -4490,7 +4562,7 @@
         cancelDownload: async () => {},
         delete: async () => {},
         prepare: async () => {},
-        transcribe: async (sound, language) => ({ text: window.__voice ? await window.__voice(sound, language) : '', language: language === 'auto' ? 'en' : language })
+        transcribe: async (sound, language, live) => ({ text: window.__voice ? await window.__voice(sound, language, live) : '', language: language === 'auto' ? 'en' : language })
       },
       showWindow: async () => true,
       showMain() {},

@@ -84,6 +84,31 @@
       .replace(/\n- +/g, '\n- ');
   }
 
+  /* ---------- things to do ---------- */
+
+  const ORDERS = {
+    en: { copy: 'copy that', new: 'new prompt' },
+    nl: { copy: 'kopieer (?:dat|dit)', new: 'nieuwe prompt' },
+    de: { copy: 'kopiere? das', new: 'neuer prompt' },
+    fr: { copy: 'copie[rz]? (?:ça|cela)', new: 'nouveau prompt' },
+    es: { copy: 'copia (?:eso|esto)', new: 'nuev[oa] prompt' }
+  };
+
+  /**
+   * "New prompt. Write a poem. Copy that." asks for a new prompt with "Write a poem." in it, and to copy
+   * it. Only counts at the very start and the very end, with a pause. Gives { new, copy, text }.
+   */
+  function orders(said, language) {
+    const known = ORDERS[language];
+    let text = said.trim();
+    if (!known) return { new: false, copy: false, text };
+    const start = text.replace(new RegExp(`^${known.new}(?:[.,;:!?…]+\\s*|$)`, 'iu'), '');
+    const asked = start !== text;
+    text = start;
+    const end = text.replace(new RegExp(`(^|[.,;:!?…])\\s*${known.copy}[.,!?…]*$`, 'iu'), (_, mark) => (/[,;:]/.test(mark) ? '' : mark));
+    return { new: asked, copy: end !== text, text: end };
+  }
+
   /* ---------- finding by name ---------- */
 
   const letters = (s) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}#]+/gu, ' ').trim();
@@ -129,22 +154,28 @@
 
   /* ---------- long recordings ---------- */
 
+  /** The quietest moment between `from` and `to` seconds, as a position in the samples. */
+  function quietest(samples, rate, from, to) {
+    const step = Math.round(rate / 10);
+    let cut = rate * to;
+    let quiet = Infinity;
+    for (let at = rate * from; at + step <= rate * to; at += step) {
+      let sum = 0;
+      for (let i = at; i < at + step; i++) sum += Math.abs(samples[i]);
+      if (sum < quiet) {
+        quiet = sum;
+        cut = at + (step >> 1);
+      }
+    }
+    return cut;
+  }
+
   /** Cuts samples into parts of at most 28 seconds, each time at the quietest moment nearby. */
   function split(samples, rate) {
     const parts = [];
-    const step = Math.round(rate / 10);
     let from = 0;
     while (samples.length - from > rate * 28) {
-      let cut = from + rate * 28;
-      let quiet = Infinity;
-      for (let at = from + rate * 18; at + step <= from + rate * 28; at += step) {
-        let sum = 0;
-        for (let i = at; i < at + step; i++) sum += Math.abs(samples[i]);
-        if (sum < quiet) {
-          quiet = sum;
-          cut = at + (step >> 1);
-        }
-      }
+      const cut = from + quietest(samples.subarray(from), rate, 18, 28);
       parts.push(samples.subarray(from, cut));
       from = cut;
     }
@@ -152,5 +183,5 @@
     return parts;
   }
 
-  return { applyCommands, searchWords, closestTitle, split };
+  return { applyCommands, orders, quietest, searchWords, closestTitle, split };
 })());

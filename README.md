@@ -13,14 +13,14 @@ I created this app to save, organize and copy my AI prompts. It's a Windows 11 d
 - **Saves prompts** and sorts them with categories, tags and favorites. One click copies them.
 - **Fills in blanks.** Write `{{topic}}` in a prompt and the app asks for it when you copy.
 - **Saves links** to websites, tools and repositories, and sorts them by itself.
-- **Types what you say**, on your own computer.
+- **Types what you say**, on your own computer, and shows the words while you speak.
 - **Helps with long prompts:** highlights, checklists, and sections that fold away.
 - **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something, with a goal for the week.
 - **Works from anywhere.** `Ctrl+Shift+Space` opens a small bar on top of what you're doing: type a few letters, press Enter, and the prompt is copied.
 - **Reads your text files.** Drop `.txt` or `.md` files on it and it finds the prompts in them and sorts them.
 - **Updates itself.**
 
-There's more in the app itself, like themes, keyboard sounds and a little snow in December.
+There's more in the app itself, like themes, colors that move slowly, a dock that leaves as a star, keyboard sounds and a little snow in December.
 
 ![A prompt in dark mode](docs/screenshot-dark.png)
 
