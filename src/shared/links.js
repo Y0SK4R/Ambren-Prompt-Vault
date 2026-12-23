@@ -1,5 +1,5 @@
 /*
- * Prompt Vault — link addresses and automatic sorting. Pure logic, no network.
+ * Ambren — link addresses and automatic sorting. Pure logic, no network.
  * Loaded as a plain <script> in the renderer (exposes window.PVLinks)
  * and via require() in Node.
  */

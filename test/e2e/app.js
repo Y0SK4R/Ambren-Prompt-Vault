@@ -35,7 +35,7 @@ async function until(what, check, ms = 15000) {
 
 const powershell = (script) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
 /** Is one of the app's windows on the screen? (Hidden windows still exist, so this looks it up by its title.) */
-const windowVisible = (title = 'Prompt Vault') =>
+const windowVisible = (title = 'Ambren') =>
   powershell(
     `Add-Type -Name V -Namespace W -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, '${title}'))`
   ) === 'True';
@@ -276,6 +276,8 @@ async function main() {
       await page.waitForSelector('.voice-bars');
       await wait(11500);
       await page.screenshot({ path: path.join(shots, 'voice.png') });
+      const along = await page.textContent('.voice-words');
+      console.log(along ? `While speaking: ${along}` : '::warning::No words were shown while speaking. This computer may be too slow for it.');
       const began = Date.now();
       await page.click('[data-action=voice-done]');
       const text = await until('the spoken words', () => page.inputValue('#content-input'), 90000);
@@ -332,13 +334,13 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   await page.click('.tl-close');
-  await until('the dock on the desktop', () => windowVisible('Prompt Vault: dock'));
+  await until('the dock on the desktop', () => windowVisible('Ambren: dock'));
   await wait(1200);
   photographScreen('desktop-dock.png');
 
   /* the global shortcut opens the quick bar, which copies a prompt */
   hotkey();
-  await until('the quick bar', () => windowVisible('Prompt Vault: find'));
+  await until('the quick bar', () => windowVisible('Ambren: find'));
   const bar = await until('its page', () => page.context().pages().find((x) => x.url().includes('bar.html')), 5000).catch(() => null);
   if (bar) {
     await bar.waitForSelector('.bar-row');
@@ -351,10 +353,10 @@ async function main() {
     console.log('::warning::The quick bar opened, but its page could not be looked at.');
     hotkey();
   }
-  await until('the quick bar to go away', () => !windowVisible('Prompt Vault: find'));
+  await until('the quick bar to go away', () => !windowVisible('Ambren: find'));
   await page.evaluate(() => window.PVApi.showMain());
   await until('the window to return', () => windowVisible());
-  await until('the dock on the desktop to go away', () => !windowVisible('Prompt Vault: dock'));
+  await until('the dock on the desktop to go away', () => !windowVisible('Ambren: dock'));
   await page.keyboard.press('Control+,');
   await page.click('[data-choose=hotkeyOpens][data-value=app]');
   await page.click('[data-choose=desktopDock][data-value=off]');

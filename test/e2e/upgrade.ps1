@@ -4,16 +4,31 @@
 param([Parameter(Mandatory)] [string] $Setup)
 $ErrorActionPreference = 'Stop'
 
-function Check($ok, $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
+$failed = [Collections.Generic.List[string]]::new() # goes on after a failure, so that one run shows them all
+function Check($ok, $what) { if ($ok) { Write-Host "ok: $what" } else { Write-Host "::error::FAILED: $what"; $failed.Add($what) } }
 # The first start on a new computer can take a while, so this looks again until it's true.
 function Await([scriptblock] $test, $what, $seconds = 45) {
   $end = (Get-Date).AddSeconds($seconds)
   while (-not (& $test) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 300 }
   Check (& $test) $what
 }
-function Running { @(Get-Process 'Prompt Vault' -ErrorAction SilentlyContinue) }
+# Up to 2.0 the app was called Prompt Vault.
+function Running { @(Get-Process 'Ambren', 'Prompt Vault' -ErrorAction SilentlyContinue) }
 function AtLogin { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'com.promptvault.app' }
-function Installed { @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'Prompt Vault*' }) }
+# Looks for the app's own window: it also has helper windows that nobody sees but Windows calls visible.
+Add-Type -Namespace W -Name V -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr c, string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
+function Shown { @('Ambren', 'Prompt Vault' | Where-Object { [W.V]::IsWindowVisible([W.V]::FindWindow([IntPtr]::Zero, $_)) }).Count -gt 0 }
+function Installed { @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'Prompt Vault*' -or $_.DisplayName -like 'Ambren*' }) }
+$sh = New-Object -ComObject WScript.Shell
+function Shortcuts { @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", ([Environment]::GetFolderPath('Desktop')) -Recurse -Include 'Prompt Vault*.lnk', 'Ambren*.lnk') }
+function CheckShortcuts {
+  $links = @(Shortcuts)
+  Check ($links.Count -eq 2) "two shortcuts ($($links.Name -join ', '))"
+  foreach ($l in $links) {
+    $to = $sh.CreateShortcut($l.FullName)
+    Check ($l.Name -eq 'Ambren.lnk' -and $to.TargetPath -eq $new -and $to.WorkingDirectory -eq (Split-Path $new)) "$($l.FullName) opens this version"
+  }
+}
 
 $old = "$env:RUNNER_TEMP\old-setup.exe"
 Invoke-WebRequest 'https://github.com/Y0SK4R/prompt-vault/releases/download/v1.2.0/Prompt-Vault-Setup-1.2.0.exe' -OutFile $old
@@ -35,17 +50,14 @@ Await { Test-Path "$data\Code Cache" } '1.2.0 made its caches'
 Start-Sleep 4
 
 Start-Process $Setup '/S' -Wait
-$new = "$env:LOCALAPPDATA\Prompt Vault\Prompt Vault.exe"
+$new = "$env:LOCALAPPDATA\Ambren\Ambren.exe"
 Check (Test-Path $new) 'this version is installed'
 Check (-not (Test-Path $oldExe)) '1.2.0 is gone'
 $entries = @(Installed)
 Check ($entries.Count -eq 1) "one entry in Installed Apps ($($entries.DisplayName -join ', '))"
 Check ((Get-Content "$data\library.json" -Raw) -match 'Keep me') 'the library is still there'
 
-$sh = New-Object -ComObject WScript.Shell
-$links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", ([Environment]::GetFolderPath('Desktop')) -Recurse -Filter 'Prompt Vault*.lnk'
-Check ($links.Count -gt 0) 'there are shortcuts'
-foreach ($l in $links) { Check ($sh.CreateShortcut($l.FullName).TargetPath -eq $new) "$($l.FullName) opens this version" }
+CheckShortcuts
 
 Start-Process $new
 Await { (AtLogin) -eq "`"$new`" --hidden" } 'open at login points to this version'
@@ -55,15 +67,29 @@ Check (($lib.prompts | Where-Object id -eq 'keep').content -eq 'Important') 'the
 Check (($lib.prompts | Where-Object id -eq 'l').url -eq 'https://uiverse.io/') 'the link survived'
 Check (-not (Test-Path "$data\Code Cache")) 'the old caches are cleared'
 
+function Uninstall {
+  Start-Process (Join-Path (Split-Path $new) 'uninstall.exe') '/S' -Wait
+  Await { -not (Test-Path $new) } 'it uninstalls'
+  Check (Test-Path "$data\library.json") 'uninstalling keeps the library'
+  Check (@(Shortcuts).Count -eq 0) 'and takes its shortcuts away'
+  Check (-not (AtLogin)) 'and no longer opens at login'
+}
+Uninstall
+
 # From the latest release, the way the app updates itself while nobody is using it.
 $page = Invoke-WebRequest 'https://github.com/Y0SK4R/prompt-vault/releases/latest'
 $latest = $page.BaseResponse.RequestMessage.RequestUri.Segments[-1].TrimStart('v')
 $last = "$env:RUNNER_TEMP\last-setup.exe"
-Invoke-WebRequest "https://github.com/Y0SK4R/prompt-vault/releases/download/v$latest/Prompt-Vault-Setup-$latest.exe" -OutFile $last
+$oldName = [version] $latest -lt [version] '2.1.0'
+$file = if ($oldName) { "Prompt-Vault-Setup-$latest.exe" } else { "Ambren-Setup-$latest.exe" }
+$lastExe = if ($oldName) { "$env:LOCALAPPDATA\Prompt Vault\Prompt Vault.exe" } else { $new }
+Invoke-WebRequest "https://github.com/Y0SK4R/prompt-vault/releases/download/v$latest/$file" -OutFile $last
 Start-Process $last '/S' -Wait
-Check ((Get-Item $new).VersionInfo.ProductVersion -like "$latest*") "the latest release, $latest, is installed"
-Start-Process $new
+Check ((Get-Item $lastExe).VersionInfo.ProductVersion -like "$latest*") "the latest release, $latest, is installed"
+Start-Process $lastExe
 Await { @(Running).Count -eq 1 } "$latest is running"
+Await { Shown } 'with its window'
+Await { (AtLogin) -eq "`"$lastExe`" --hidden" } 'and opens at login'
 Start-Sleep 5
 # Not -Wait: that also waits for the app it opens.
 $before = Get-Date
@@ -73,8 +99,10 @@ $version = (Get-Item $Setup).VersionInfo.ProductVersion
 Check ((Get-Item $new).VersionInfo.ProductVersion -eq $version) "it is now $version"
 Await { $r = @(Running); $r.Count -eq 1 -and $r[0].StartTime -gt $before } 'the app is back after a silent update'
 Start-Sleep 8
-Check (@(Running)[0].MainWindowHandle -eq 0) 'without showing its window'
+Check (-not (Shown)) 'without showing its window'
 Check (@(Installed).Count -eq 1) 'still one entry in Installed Apps'
+Check (-not $oldName -or -not (Test-Path $lastExe)) 'nothing is left of the old name'
+CheckShortcuts
 Check ((Get-Content "$data\library.json" -Raw) -match 'Keep me') 'the library is still there after the update'
 Check ((AtLogin) -eq "`"$new`" --hidden") 'it still opens at login'
 
@@ -82,6 +110,5 @@ $size = (Get-ChildItem (Split-Path $new) -Recurse | Measure-Object Length -Sum).
 Write-Host ('Installed size: {0:N1} MB' -f $size)
 Check ($size -lt 25) 'it is small'
 
-Start-Process "$env:LOCALAPPDATA\Prompt Vault\uninstall.exe" '/S' -Wait
-Await { -not (Test-Path $new) } 'it uninstalls'
-Check (Test-Path "$data\library.json") 'uninstalling keeps the library'
+Uninstall
+if ($failed.Count) { throw "FAILED: $($failed -join '; ')" }

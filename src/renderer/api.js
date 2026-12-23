@@ -49,7 +49,8 @@
       cancelDownload: () => invoke('voice_cancel_download'),
       delete: () => invoke('voice_delete'),
       prepare: () => invoke('voice_prepare'),
-      transcribe: (sound, language) => invoke('voice_transcribe', sound, { headers: { 'x-language': language } })
+      /** `live`: only for a look while someone still speaks. It gives up as soon as another sound comes. */
+      transcribe: (sound, language, live) => invoke('voice_transcribe', sound, { headers: { 'x-language': language, 'x-live': live ? '1' : '0' } })
     },
     // Prompts in windows of their own. Messages have a `to`: 'main' or the prompt's id.
     own: {

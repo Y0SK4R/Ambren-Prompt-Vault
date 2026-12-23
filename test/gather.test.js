@@ -70,7 +70,7 @@ test('ready-made categories take the place of the first ones, and are added once
   const added = S.apply(PV, l, ['school', 'images'], { instead: first });
   assert.equal(added.length, 4);
   assert.deepEqual(l.categories.map((c) => c.name), ['School', 'Images']);
-  assert.equal(l.prompts[0].title, 'Welcome to Prompt Vault');
+  assert.equal(l.prompts[0].title, 'Welcome to Ambren');
   assert.equal(l.prompts.length, 5);
   assert.equal(S.apply(PV, l, ['school', 'nope']).length, 0);
   l.prompts.find((p) => p.title === 'Quiz me').useCount = 1;

@@ -1,26 +1,26 @@
 <p align="center">
-  <img src="assets/icon.png" width="112" height="112" alt="Prompt Vault icon">
+  <img src="assets/icon.png" width="112" height="112" alt="Ambren icon">
 </p>
 
-<h1 align="center">Prompt Vault</h1>
+<h1 align="center">Ambren</h1>
 
 I created this app to save, organize and copy my AI prompts. It's a Windows 11 desktop app with a design based on Apple's style: a glass dock, soft animations, and light and dark mode.
 
-![The home screen of Prompt Vault](docs/screenshot-light.png)
+![The home screen of Ambren](docs/screenshot-light.png)
 
 ## What it does
 
 - **Saves prompts** and sorts them with categories, tags and favorites. One click copies them.
 - **Fills in blanks.** Write `{{topic}}` in a prompt and the app asks for it when you copy.
 - **Saves links** to websites, tools and repositories, and sorts them by itself.
-- **Types what you say**, on your own computer.
+- **Types what you say**, on your own computer, and shows the words while you speak.
 - **Helps with long prompts:** highlights, checklists, and sections that fold away.
 - **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something, with a goal for the week.
 - **Works from anywhere.** `Ctrl+Shift+Space` opens a small bar on top of what you're doing: type a few letters, press Enter, and the prompt is copied.
 - **Reads your text files.** Drop `.txt` or `.md` files on it and it finds the prompts in them and sorts them.
 - **Updates itself.**
 
-There's more in the app itself, like themes, keyboard sounds and a little snow in December.
+There's more in the app itself, like themes, colors that move slowly, a dock that leaves as a star, keyboard sounds and a little snow in December.
 
 ![A prompt in dark mode](docs/screenshot-dark.png)
 
@@ -32,7 +32,7 @@ Windows may say it "protected your PC", because the app isn't signed. Click **Mo
 
 ## Your data
 
-Everything stays on your computer, in `%APPDATA%\Prompt Vault\library.json`. There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
+Everything stays on your computer, in `%APPDATA%\Prompt Vault\library.json`. (The app used to be called Prompt Vault.) There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
 
 ## Building it yourself
 

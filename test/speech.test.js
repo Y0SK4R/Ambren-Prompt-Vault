@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCommands, searchWords, closestTitle, split } = require('../src/shared/speech');
+const { applyCommands, orders, quietest, searchWords, closestTitle, split } = require('../src/shared/speech');
 
 const check = (language, all) => all.forEach(([said, want]) => assert.equal(applyCommands(said, language), want, said));
 
@@ -67,4 +67,22 @@ test('long recordings are cut at quiet moments, without losing any', () => {
   assert.ok(parts.every((p) => p.length > 0 && p.length <= rate * 28));
   assert.equal(parts.reduce((n, p) => n + p.length, 0), sound.length);
   assert.equal(split(new Int16Array(10), rate).length, 1);
+});
+
+test('"new prompt" and "copy that" are things to do', () => {
+  const is = (said, language, want) => assert.deepEqual(orders(said, language), { new: false, copy: false, ...want }, said);
+  is('New prompt. Write a poem. Copy that.', 'en', { new: true, copy: true, text: 'Write a poem.' });
+  is('Write a poem, copy that', 'en', { copy: true, text: 'Write a poem' });
+  is('Copy that.', 'en', { copy: true, text: '' });
+  is('New prompt', 'en', { new: true, text: '' });
+  is('Nieuwe prompt. Schrijf iets. Kopieer dat.', 'nl', { new: true, copy: true, text: 'Schrijf iets.' });
+  ['New prompt ideas for a blog.', 'Please copy that', 'Copy that text and shorten it.', 'Write a new prompt.'].forEach((s) => is(s, 'en', { text: s }));
+  is('Copy that.', 'ja', { text: 'Copy that.' });
+});
+
+test('the quietest moment is found', () => {
+  const samples = new Int16Array(14000).fill(900);
+  samples.fill(0, 9500, 9800);
+  const at = quietest(samples, 1000, 8, 12);
+  assert.ok(at >= 9500 && at <= 9800, String(at));
 });

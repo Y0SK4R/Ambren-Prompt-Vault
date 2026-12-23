@@ -292,6 +292,21 @@
   let idle = null;
   const shapes = {};
 
+  /** A bubble that pops, softly: one short tone that slips up. */
+  function pop() {
+    const at = clicks.currentTime;
+    const o = clicks.createOscillator();
+    const gain = clicks.createGain();
+    o.frequency.setValueAtTime(310, at);
+    o.frequency.exponentialRampToValueAtTime(760, at + 0.07);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.13, at + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
+    o.connect(gain).connect(clicks.destination);
+    o.start(at);
+    o.stop(at + 0.14);
+  }
+
   function ring(bells) {
     bells.forEach(([hz, long, delay, loud]) => {
       const at = clicks.currentTime + delay;
@@ -337,13 +352,17 @@
     shapes.own = [buffer];
   }
 
-  /** kind: one of CLICKS or 'party'. feel: one of FEELS, or of KEYS for typing. */
+  /** kind: one of CLICKS, 'party' or 'pop'. feel: one of FEELS, or of KEYS for typing. */
   async function click(kind, feel = 'soft') {
     try {
       clicks = clicks || new AudioContext({ latencyHint: 'interactive' });
       clearTimeout(idle);
       idle = setTimeout(() => clicks.suspend(), 20000);
       if (clicks.state !== 'running') await clicks.resume();
+      if (kind === 'pop') {
+        pop();
+        return;
+      }
       if (kind === 'party') {
         ring(PARTY);
         return;

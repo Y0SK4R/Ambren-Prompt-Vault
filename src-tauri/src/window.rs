@@ -238,7 +238,7 @@ pub fn toggle_bar(app: &AppHandle, prompt: Option<String>, theme: Option<Theme>)
     tauri::async_runtime::spawn(async move {
         let first = format!("window.PV_BAR = {};", serde_json::json!({ "prompt": prompt }));
         let made = window(&app, BAR, "renderer/bar.html")
-            .title("Prompt Vault: find")
+            .title("Ambren: find")
             .theme(theme)
             .inner_size(640.0, 520.0)
             .resizable(false)
@@ -298,7 +298,7 @@ pub fn sync_desk(app: &AppHandle, how: &str, theme: Option<Theme>) {
             let (app, top) = (app.clone(), how == "top");
             tauri::async_runtime::spawn(async move {
                 let desk = window(&app, DESK, "renderer/desk.html")
-                    .title("Prompt Vault: dock")
+                    .title("Ambren: dock")
                     .theme(theme)
                     .inner_size(420.0, 64.0)
                     .resizable(false)
@@ -369,7 +369,7 @@ pub fn create(app: &AppHandle, state_file: &Path) -> tauri::Result<WebviewWindow
     app.manage(WindowState { bounds: Mutex::new(saved), shown: AtomicBool::new(false) });
 
     let mut builder = window(app, MAIN, "renderer/index.html")
-        .title("Prompt Vault")
+        .title("Ambren")
         .min_inner_size(MIN.0, MIN.1)
         .disable_drag_drop_handler() // the page does its own dragging
         // Voice typing. Windows' own privacy setting for microphones still applies.

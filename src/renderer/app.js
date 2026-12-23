@@ -1,4 +1,4 @@
-/* Prompt Vault — renderer */
+/* Ambren — renderer */
 (function () {
   'use strict';
 
@@ -27,7 +27,7 @@
     overlay: $('#overlay-root')
   };
 
-  const dock = window.PVDock.create({ wrap: $('#dock-wrap'), layer: els.overlay, onPlace: (view) => goTo(view), busy: () => !!(state.menu || state.sheet) });
+  const dock = window.PVDock.create({ wrap: $('#dock-wrap'), layer: els.overlay, onPlace: (view) => goTo(view), onBubble: () => soft('pop'), busy: () => !!(state.menu || state.sheet) });
 
   const state = {
     lib: null,
@@ -1041,7 +1041,7 @@
       r.longest > 1 && ['Longest row', plural(r.longest, 'day'), '']
     ].filter(Boolean);
     openSheet({
-      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Prompt Vault on ${plural(r.active, 'day')}.` : 'Nothing was kept from this month.'}</p>
+      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Ambren on ${plural(r.active, 'day')}.` : 'Nothing was kept from this month.'}</p>
         <div class="recap-numbers">${[[copied, 'copied'], [written, 'written'], [saved, 'saved'], [tidied, 'organized']].map(([n, w]) => `<div><b>${n.toLocaleString()}</b><span>${w}</span></div>`).join('')}</div>
         ${facts.map(([a, b, c]) => `<div class="recap-fact"><span>${a}</span><strong>${esc(b)}</strong><small>${esc(c)}</small></div>`).join('')}</div>`,
       actions: [{ label: 'Done', value: 'ok', primary: true }]
@@ -1153,12 +1153,40 @@
   }
 
   /** Goes from the home screen to an item in its list. */
-  function openItem(p) {
+  function openItem(p, card) {
     if (!p) return;
+    const grow = card && !calm.matches && growFrom(card);
     state.view = PV.isLink(p) ? 'links' : 'all';
     changeSelection(p.id);
     renderAll();
     showSelected();
+    if (grow) grow();
+  }
+
+  /** A card that becomes the page you open. Call it before the page is there, and what it gives after. */
+  function growFrom(card) {
+    const from = card.getBoundingClientRect();
+    const title = $('.t, strong', card);
+    const at = title && title.getBoundingClientRect();
+    const sheet = document.createElement('div');
+    sheet.className = 'growing';
+    if (title) {
+      const name = document.createElement('span');
+      name.textContent = title.textContent;
+      name.style.cssText = `left: ${at.left - from.left}px; top: ${at.top - from.top}px; max-width: ${at.width}px`;
+      sheet.append(name);
+    }
+    const box = (r, round) => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: round });
+    return () => {
+      const to = els.detail.getBoundingClientRect();
+      const how = { duration: 300, easing: 'cubic-bezier(0.22, 0.9, 0.26, 1)', fill: 'both' };
+      els.overlay.append(sheet);
+      sheet.animate([box(from, '14px'), box(to, '0px')], how);
+      if (title) sheet.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'both' });
+      sheet.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { ...how, easing: 'linear' }).finished.finally(() => sheet.remove());
+      els.detail.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], how.duration); // under the card, until it's there
+      $('#list-pane').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    };
   }
 
   function useFromHome(p) {
@@ -1820,6 +1848,10 @@
     }
     markUsed(p);
     hud('Copied', 'copy');
+    $$('.home-card .use', els.home).filter((b) => b.dataset.id === p.id && !PV.isLink(p)).forEach((b) => {
+      b.innerHTML = I.tick;
+      setTimeout(() => (b.innerHTML = I.copy), 1400);
+    });
   }
 
   function markUsed(p) {
@@ -2267,8 +2299,15 @@
     dock,
     hud,
     openSheet,
-    options: () => ({ language: settings().voiceLanguage, commands: settings().voiceCommands, microphone: settings().microphone && settings().microphone.id }),
+    options: () => ({ language: settings().voiceLanguage, commands: settings().voiceCommands, live: settings().liveWords, microphone: settings().microphone && settings().microphone.id }),
     target: voiceTarget,
+    orders: {
+      new() {
+        createPrompt();
+        return $('#content-input');
+      },
+      copy: () => copyPrompt(selected())
+    },
     onFile(file) {
       const b = $('[data-action=dock-new]');
       if (file && !soundFile) hud(`Writing down “${short(file.name)}”`, 'mic');
@@ -2385,7 +2424,7 @@
     if (state.fill) {
       const field = $('#fill-value');
       if (field.tagName !== 'TEXTAREA') return null; // numbers, dates and yes/no are quicker to click
-      return { from: field.selectionStart, to: field.selectionEnd, field: () => (field.isConnected ? field : null) };
+      return { blank: true, from: field.selectionStart, to: field.selectionEnd, field: () => (field.isConnected ? field : null) };
     }
     if (!selected() || selected().deletedAt) createPrompt();
     const { id } = selected();
@@ -2911,16 +2950,21 @@
     const now = new Date();
     shownPalette = Theme.activePalette(settings(), now);
     themeSheet.replaceSync(Theme.css(settings(), now, true));
+    glow.update();
   }
 
   /** Themes that change by themselves. */
   function followClock() {
     seasons.update();
+    glow.update();
     renderHome(); // the greeting, and the day
     if (shownPalette !== Theme.activePalette(settings(), new Date())) applyTheme(true);
   }
 
   const seasons = window.PVSeasons.create(() => (state.lib && settings().seasonal && !document.documentElement.classList.contains('saver') ? Theme.season(new Date()) : null));
+
+  // Pure black is for screens that turn black pixels off, so that stays black.
+  const glow = window.PVGlow.create((dark) => !!state.lib && settings().glow && !(dark && settings().black) && !document.documentElement.classList.contains('saver'));
 
   /* ---------- on battery ---------- */
 
@@ -2931,6 +2975,7 @@
     const save = !!power && !power.charging && settings().battery;
     document.documentElement.classList.toggle('saver', save);
     seasons.update();
+    glow.update();
   }
 
   async function watchPower() {
@@ -2947,7 +2992,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords'];
   const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
   const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
 
@@ -2956,6 +3001,9 @@
     dock.size = s.dockSize;
     dock.labels = s.dockLabels;
     dock.magnify = s.magnify;
+    dock.shine = s.shine;
+    dock.leaves(s.dockLeave, s.bubble);
+    document.documentElement.classList.toggle('vivid', s.vivid);
     dock.waits = s.dockRest;
   }
 
@@ -2971,7 +3019,7 @@
   }
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
-  const openTour = () => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.0', { openSheet, shortcut: settings().hotkey && hotkeyLabel() });
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.1', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
   // Other words people may look for in Settings, by a part of what's there.
@@ -2991,7 +3039,11 @@
     'USB stick': 'portable travel',
     'New versions': 'update upgrade internet',
     'First steps': 'onboarding welcome tutorial setup',
-    Position: 'left right bottom'
+    Position: 'left right bottom',
+    'Moving colors': 'background animation gradient',
+    'Words while': 'live dictation voice',
+    'How it goes': 'hide animation bubble slide fade',
+    'Shape of the bubble': 'round drop star'
   };
 
   /** `at` is the id of the part to go to. */
@@ -3042,6 +3094,7 @@
             ${scheduleRow('night', 'Night')}
           </div></div>
           ${slider('round', 150, 'Corners', ['Square', 'Round'])}
+          ${toggle('glow', 'Moving colors', 'Soft colors of your theme drift slowly behind the home screen.')}
           ${toggle('seasonal', 'Seasonal looks', 'Blossom in April, fireflies in July, leaves in October and snow in December. They rest while you type.')}
         </div></div>
         <div class="settings-group" id="dock-group"><h3>Dock</h3><div class="settings-card">
@@ -3049,10 +3102,16 @@
             <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
           ${slider('dockSize', 130, 'Size', ['Small', 'Large'], 75)}
           ${slider('glass', 100, 'Glass', ['Solid', 'Clear'])}
+          ${toggle('vivid', 'Glass takes on color', 'The dock picks up the colors of what’s behind it.')}
+          ${toggle('shine', 'Light on the glass', 'A soft light follows your mouse over the dock.')}
           ${toggle('dockLabels', 'Names under the icons', 'When off, you see a name when your mouse rests on an icon.')}
           ${toggle('magnify', 'Grows under the mouse', 'The icons near your mouse get bigger, like on a Mac.')}
-          <div class="settings-row"><div class="lbl">Goes away after<small>It shrinks into a bubble and drops out of sight. It’s back as soon as you move the mouse or stop typing.</small></div>
+          <div class="settings-row"><div class="lbl">Goes away after<small>It’s back as soon as you move the mouse or stop typing.</small></div>
             <button class="select-btn" data-set="dockRest"></button></div>
+          <div class="settings-row"><div class="lbl">How it goes<small>Into a bubble that drops, down like a drawer, or softly fading.</small></div>
+            ${choice('dockLeave', [['bubble', 'Bubble'], ['slide', 'Slide'], ['fade', 'Fade']], 'How the dock goes')}</div>
+          <div class="unfold" id="bubble"><div><div class="settings-row"><div class="lbl">Shape of the bubble</div>
+            ${choice('bubble', [['round', 'Round'], ['drop', 'Drop'], ['star', 'Star']], 'Shape of the bubble')}</div></div></div>
         </div></div>
         <div class="settings-group" id="home-group"><h3>Home</h3><div class="settings-card">
           ${toggle('startHome', 'Start on the home screen', 'Your calendar, what you used last and your favorites.')}
@@ -3062,11 +3121,11 @@
           <div id="home-list"></div>
         </div></div>
         <div class="settings-group" id="calendar-group"><h3>Calendar</h3><div class="settings-card">
-          <div class="settings-row"><div class="lbl">Weekly goal<small>How many days a week you want to use Prompt Vault. The ring fills up.</small></div>
+          <div class="settings-row"><div class="lbl">Weekly goal<small>How many days a week you want to use Ambren. The ring fills up.</small></div>
             <button class="select-btn" data-set="goal"></button></div>
           <div class="settings-row"><div class="lbl">Days off<small>They don’t end your row of days.</small></div>
             <div class="weekdays" role="group" aria-label="Days off">${weekdays().map(({ d, name }) => `<button data-rest="${d}" aria-label="${name}">${name.slice(0, 2)}</button>`).join('')}</div></div>
-          <div class="settings-row"><div class="lbl">Remind me<small>One quiet Windows notification when you’ve been away. Only while Prompt Vault is in the tray.</small></div>
+          <div class="settings-row"><div class="lbl">Remind me<small>One quiet Windows notification when you’ve been away. Only while Ambren is in the tray.</small></div>
             <button class="select-btn" data-set="remind"></button></div>
         </div></div>
         <div class="settings-group"><h3>General</h3><div class="settings-card">
@@ -3077,7 +3136,7 @@
           <div class="settings-row"><div class="lbl">Dock on the desktop<small>A small one with your favorite prompts, while the window is closed. Drag it where you like.</small></div>
             ${choice('desktopDock', [['off', 'Off'], ['desktop', 'Behind windows'], ['top', 'On top']], 'Dock on the desktop')}</div>
           ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
-          ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Prompt Vault ready in the system tray.')}
+          ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Ambren ready in the system tray.')}
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
         </div></div>
         <div class="settings-group" id="rules"><h3>Sorting Rules</h3><div class="settings-card">
@@ -3087,12 +3146,13 @@
           <div class="settings-row" id="sort-now"><div class="lbl">Use them on what you already have</div><button class="btn" data-set="sortNow">Sort Now</button></div>
         </div></div>
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
-          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault only goes online for new versions and the speech model.')}
-          ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
+          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Ambren only goes online for new versions and the speech model.')}
+          ${toggle('intro', 'Opening animation', 'Plays when Ambren starts. Click or press any key to skip it.')}
         </div></div>
         <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
           ${toggle('clickSounds', 'Click sounds', 'A soft click for everything you click, copy, move and delete.')}
+          ${toggle('dockPop', 'Dock pop', 'A soft pop when the dock turns into a bubble.')}
           ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
           ${feels('clickFeel', 'Sound of the clicks', PV.CLICK_FEELS)}
           <div class="settings-row"><div class="lbl">Your own click<small id="own-hint"></small></div><button class="btn" data-set="ownClick">Choose…</button></div>
@@ -3107,12 +3167,13 @@
           <div class="settings-row"><div class="lbl">Language you speak<small>Choosing one makes it faster.</small></div>
             <button class="select-btn" data-set="voiceLanguage"></button></div>
           <div class="settings-row"><div class="lbl">Microphone</div><button class="select-btn" data-set="microphone"></button></div>
-          ${toggle('voiceCommands', 'Spoken commands', 'Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Works in English, Dutch, German, French and Spanish.')}
+          ${toggle('liveWords', 'Words while you speak', 'Shows what it hears before you’re done. A slow computer skips this by itself.')}
+          ${toggle('voiceCommands', 'Spoken commands', 'Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Start with “new prompt” to write a new one, and end with “copy that” to copy it. Works in English, Dutch, German, French and Spanish.')}
         </div></div>
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
             <button class="btn" data-set="export">Export…</button></div>
-          <div class="settings-row"><div class="lbl">Import prompts<small>Adds prompts from a Prompt Vault export. Nothing is overwritten unless the import is newer.</small></div>
+          <div class="settings-row"><div class="lbl">Import prompts<small>Adds prompts from an Ambren export. Nothing is overwritten unless the import is newer.</small></div>
             <button class="btn" data-set="import">Import…</button></div>
           <div class="settings-row"><div class="lbl">Text files<small>Finds the prompts and links in .txt and .md files, and puts them in the right category.</small></div>
             <button class="btn" data-set="texts">Choose…</button></div>
@@ -3130,7 +3191,7 @@
           <div class="settings-row"><div class="lbl">What’s new</div><button class="btn" data-set="tour">Show</button></div>
           <div class="settings-row"><div class="lbl">Keyboard shortcuts</div><button class="btn" data-set="shortcuts">Show</button></div>
         </div></div>
-        <div class="about">Prompt Vault ${esc(state.info.version || '')}</div>`;
+        <div class="about">Ambren ${esc(state.info.version || '')}</div>`;
       sync();
     };
 
@@ -3162,6 +3223,9 @@
       $('[data-set=remind]', body).innerHTML = AWAY[s.remind] + I.chevronDown;
       $('[data-feel=own]', body).disabled = !s.ownClick;
       $('#own-hint', body).textContent = s.ownClick ? s.ownClick.name : 'Any short sound file. The first half second is used.';
+      const bubble = $('#bubble', body);
+      bubble.classList.toggle('open', s.dockLeave === 'bubble');
+      bubble.inert = s.dockLeave !== 'bubble';
       mark($('[data-set=quiet]', body), s.quiet.on);
       const hours = $('#quiet', body);
       hours.classList.toggle('open', s.quiet.on);
@@ -3495,6 +3559,7 @@
           const chosen = e.target.closest('[data-choose]');
           if (chosen) {
             settings()[chosen.dataset.choose] = chosen.dataset.value;
+            if (['dockLeave', 'bubble'].includes(chosen.dataset.choose)) setUpDock();
             await apply();
             return;
           }
@@ -3602,7 +3667,9 @@
           else if (key === 'schedule') setSchedule({ on: !settings().schedule.on });
           else if (SWITCHES.includes(key)) {
             settings()[key] = !settings()[key];
-            if (key === 'magnify' || key === 'dockLabels') setUpDock();
+            if (['magnify', 'dockLabels', 'vivid', 'shine'].includes(key)) setUpDock();
+            if (key === 'glow') glow.update();
+            if (key === 'dockPop') soft('pop');
             if (key === 'black') applyTheme(true);
             if (key === 'battery') savePower();
             if (key === 'seasonal') seasons.update();
@@ -3616,7 +3683,7 @@
           else if (key === 'update') pressUpdate();
           else if (['welcome', 'tour', 'shortcuts'].includes(key)) {
             state.sheet.finish(null);
-            ({ welcome: () => startWelcome(true), tour: openTour, shortcuts: showShortcuts })[key]();
+            ({ welcome: () => startWelcome(true), tour: () => openTour(), shortcuts: showShortcuts })[key]();
           } else if (key === 'export') {
             await flush();
             const ok = await api.exportFile(state.lib);
@@ -3673,8 +3740,8 @@
     if (state.sheet) state.sheet.finish(null);
     openSheet({
       html: `<div class="alert-icon">${I.usb}</div><h2>${made.new ? 'Your stick is ready' : 'The app on your stick is up to date'}</h2>
-        <p>Open <b>Prompt Vault</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? 'It has a copy of your library.' : 'The library that was already on it is still there.'}</p>
-        <p>What you change on the stick stays on the stick. To bring it home, use Import in Settings and choose <b>library.json</b> in the folder “Prompt Vault Data”. The newest version of each prompt is kept.</p>`,
+        <p>Open <b>Ambren</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? 'It has a copy of your library.' : 'The library that was already on it is still there.'}</p>
+        <p>What you change on the stick stays on the stick. To bring it home, use Import in Settings and choose <b>library.json</b> in the folder that ends in “Data”. The newest version of each prompt is kept.</p>`,
       actions: [{ label: 'Done', value: 'ok', primary: true }]
     });
   }
@@ -3852,9 +3919,10 @@
   function tourOnce() {
     const { version } = state.info;
     if (state.welcome || state.sheet || $('#intro') || document.hidden || settings().tour === version) return;
+    const seen = settings().tour;
     settings().tour = version;
     scheduleSave();
-    if (Tour.newsFor(version)) openTour();
+    if (Tour.newsFor(version)) openTour(seen);
   }
 
   async function importFlow() {
@@ -3869,7 +3937,7 @@
     const looksValid = Array.isArray(raw) || (raw && typeof raw === 'object' && Array.isArray(raw.prompts));
     if (!looksValid) {
       state.sheet && state.sheet.finish(null);
-      await alertSheet('Couldn’t import that file', 'It doesn’t look like a Prompt Vault library.');
+      await alertSheet('Couldn’t import that file', 'It doesn’t look like an Ambren library.');
       return;
     }
     const { lib, added, updated, categoriesAdded } = PV.mergeLibraries(state.lib, raw);
@@ -3898,6 +3966,11 @@
     if (state.lib && settings().clickSounds && !quiet()) window.PVSound.click(kind, settings().clickFeel);
   }
 
+  /** Small sounds with a switch of their own. */
+  function soft(kind) {
+    if (state.lib && settings().dockPop && !quiet() && document.hasFocus()) window.PVSound.click(kind);
+  }
+
   function typeSound(e) {
     if (!state.lib || !settings().typeSounds || quiet() || e.ctrlKey || e.metaKey || !isEditable(e.target) || e.target.readOnly || voice.active) return;
     if (e.repeat) return; // a key that's held down only goes down once
@@ -3911,7 +3984,7 @@
    * `undo` adds a button that takes back the last thing.
    */
   function hud(text, kind, undo) {
-    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, party: I.party, archive: I.archive, folder: I.folder }[kind];
+    const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, party: I.party, archive: I.archive, folder: I.folder, copy: I.tick }[kind];
     click({ warn: 'warn', trash: 'trash', archive: 'trash', undo: 'undo', party: 'party', copy: 'copy' }[kind] || 'move');
     if (!state.sheet && !state.peek && !state.welcome) {
       dock.note(text, { icon, warn: kind === 'warn', undo, long: kind !== 'undo' });
@@ -4039,7 +4112,7 @@
       const same = $(`#rate [data-stars="${el.dataset.stars}"]`);
       if (same) same.focus();
     },
-    'home-open': (el) => openItem(findPrompt(el.dataset.id)),
+    'home-open': (el) => openItem(findPrompt(el.dataset.id), el.closest('.home-card')),
     'home-use': (el) => useFromHome(findPrompt(el.dataset.id)),
     'home-view': (el) => goTo(el.dataset.view),
     'home-continue': () => continueWriting(),
@@ -4489,7 +4562,7 @@
         cancelDownload: async () => {},
         delete: async () => {},
         prepare: async () => {},
-        transcribe: async (sound, language) => ({ text: window.__voice ? await window.__voice(sound, language) : '', language: language === 'auto' ? 'en' : language })
+        transcribe: async (sound, language, live) => ({ text: window.__voice ? await window.__voice(sound, language, live) : '', language: language === 'auto' ? 'en' : language })
       },
       showWindow: async () => true,
       showMain() {},
@@ -4561,7 +4634,7 @@
     } catch (err) {
       console.error(err);
       Intro.dismiss();
-      document.body.innerHTML = `<div class="detail-empty" style="height:100vh"><strong>Prompt Vault couldn’t start</strong><span>${esc(
+      document.body.innerHTML = `<div class="detail-empty" style="height:100vh"><strong>Ambren couldn’t start</strong><span>${esc(
         err && err.message
       )}</span></div>`;
       api.showWindow();

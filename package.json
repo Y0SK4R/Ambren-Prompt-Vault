@@ -1,9 +1,9 @@
 {
   "name": "prompt-vault",
-  "productName": "Prompt Vault",
-  "version": "2.0.0",
+  "productName": "Ambren",
+  "version": "2.1.0",
   "description": "A clean, Apple-style desktop app for Windows to save, organize and quickly copy your AI chatbot prompts and useful links.",
-  "author": "Prompt Vault",
+  "author": "Ambren",
   "license": "MIT",
   "private": true,
   "scripts": {
