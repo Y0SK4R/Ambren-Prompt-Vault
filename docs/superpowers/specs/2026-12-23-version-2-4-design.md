@@ -29,7 +29,7 @@ Writing a good prompt should be easier, and one prompt should be able to do more
 
 6. **Font and size** for writing: four fonts that are already on the device or in the app, and a slider. For all prompts at once.
 7. **Dragging paragraphs** by a handle in the margin. Alt with the arrow keys does the same. On a phone, hold the handle.
-8. **A color per role:** lines that start with `System:`, `User:` or `Assistant:` get a soft color in the margin.
+8. **A color per role:** instructions, context and examples each get a soft color in the margin. A part starts at a heading or a line such as `Context:` or `# Example`, and Insert can add one.
 9. **Tables:** choose a size and get a Markdown table. Tab goes to the next cell, and the columns line up by themselves.
 10. **Quick symbols:** a small choice of arrows, bullets, dashes and check marks under Insert, with the ones used last in front.
 11. **Highlighter colors:** four of them. In the text they stay signs around the words, and they're left out when copying, like now.
