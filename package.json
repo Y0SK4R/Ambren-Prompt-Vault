@@ -4,7 +4,7 @@
   "version": "2.3.0",
   "description": "A clean, Apple-style desktop app for Windows to save, organize and quickly copy your AI chatbot prompts and useful links.",
   "author": "Ambren",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "GPL-3.0-only",
   "private": true,
   "scripts": {
     "start": "tauri dev",

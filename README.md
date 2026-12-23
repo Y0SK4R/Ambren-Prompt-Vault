@@ -55,6 +55,12 @@ The Android app also needs the [Android tools](https://tauri.app/start/prerequis
 
 ## License
 
-All rights reserved. You're welcome to look at the code and to use the app for free, but please don't copy or reuse the code without asking me. The details are in the [license](LICENSE). Versions up to 2.3.0 were published under the MIT License.
+Copyright (c) 2026 Y0SK4R (Ambren)
+
+Ambren is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 only. It comes without any warranty. The full text is in [LICENSE](LICENSE) (`GPL-3.0-only`).
+
+- **Earlier versions:** everything that was published under the MIT License, up to and including version 2.3.0, stays available [under that license](LICENSES/MIT-up-to-2.3.0.txt) too.
+- **Work of others** keeps its own license. [THIRD-PARTY.md](THIRD-PARTY.md) lists it.
+- **The name and logo:** [TRADEMARKS.md](TRADEMARKS.md) explains how to use them without suggesting that something is official when it isn't.
 
 This is a personal project and isn't affiliated with Apple.

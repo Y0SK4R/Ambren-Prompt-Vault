@@ -20,7 +20,7 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "Ambren",
-    "copyright": "Copyright © 2026 Ambren",
+    "copyright": "Copyright (c) 2026 Y0SK4R (Ambren)",
     "shortDescription": "Your prompts and links in one place",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "windows": {
