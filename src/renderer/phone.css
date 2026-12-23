@@ -361,7 +361,7 @@
 }
 
 /* The keyboard leaves little room, so the dock is only there when it's what you type in. */
-.android.keyboard #dock:is([data-mode='places'], [data-mode='drop']) {
+.android.keyboard #dock:not(:is([data-mode='search'], [data-mode='fill'], [data-mode='note'])) {
   opacity: 0;
   pointer-events: none;
 }

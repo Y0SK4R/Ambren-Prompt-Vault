@@ -520,7 +520,7 @@
 
   function emptyListHtml() {
     let title = 'No Prompts';
-    let text = 'Press <kbd>Ctrl</kbd> <kbd>N</kbd> to write one.';
+    let text = Mobile.on ? 'Tap New to write one.' : 'Press <kbd>Ctrl</kbd> <kbd>N</kbd> to write one.';
     if (state.query.trim()) {
       title = 'No Results';
       text = `Nothing matches “${esc(state.query.trim())}”.`;
@@ -540,7 +540,7 @@
       title = 'Nothing Here';
       text = 'Nothing has this tag any more.';
     } else if (isLinkView(state.view)) {
-      return `<div class="list-empty"><strong>No Links Yet</strong><span>Keep useful sites, tools and repositories here. Copy a web address and press <kbd>Ctrl</kbd> <kbd>V</kbd>, or add one with <kbd>Ctrl</kbd> <kbd>L</kbd>.</span><button class="btn" data-action="add-link">${I.plus}Add Link</button></div>`;
+      return `<div class="list-empty"><strong>No Links Yet</strong><span>Keep useful sites, tools and repositories here. ${Mobile.on ? 'In your browser, tap Share and choose Ambren.' : 'Copy a web address and press <kbd>Ctrl</kbd> <kbd>V</kbd>, or add one with <kbd>Ctrl</kbd> <kbd>L</kbd>.'}</span><button class="btn" data-action="add-link">${I.plus}Add Link</button></div>`;
     }
     return `<div class="list-empty"><strong>${title}</strong><span>${text}</span></div>`;
   }
