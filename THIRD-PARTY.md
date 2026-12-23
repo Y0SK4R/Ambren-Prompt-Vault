@@ -15,14 +15,11 @@ Ambren's own code is under the [GNU GPL, version 3 only](LICENSE). The parts bel
 
 ## Built into the apps
 
-These aren't in the repository, but are fetched when the apps are built:
+The apps show all of these with their full license texts: Settings, Updates & Help, Licenses (on a phone: Settings, Updates). `npm run licenses` collects them in `src/renderer/licenses.js`.
 
-- **Rust libraries**, such as [Tauri](https://github.com/tauri-apps/tauri) (Apache-2.0 or MIT), [whisper-rs](https://codeberg.org/tazz4843/whisper-rs) (Unlicense) with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT), [rten](https://github.com/robertknight/rten) (MIT or Apache-2.0) and [snow](https://github.com/mcginty/snow) (Apache-2.0 or MIT). `src-tauri/Cargo.lock` has the exact list. This shows all of them with their licenses:
+The libraries aren't in the repository, but are fetched when the apps are built:
 
-  ```
-  cd src-tauri
-  cargo tree --locked -e normal --target all --prefix none -f "{p} {l}"
-  ```
+- **Rust libraries**, such as [Tauri](https://github.com/tauri-apps/tauri) (Apache-2.0 or MIT), [whisper-rs](https://codeberg.org/tazz4843/whisper-rs) (Unlicense) with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT), [rten](https://github.com/robertknight/rten) (MIT or Apache-2.0) and [snow](https://github.com/mcginty/snow) (Apache-2.0 or MIT). `src-tauri/Cargo.lock` has the exact list.
 
 - **Android libraries** from AndroidX, Material Components and Jackson (Apache-2.0).
 - **Microsoft's WebView2 loader**, in the Windows app (Microsoft's own BSD-style license).

@@ -12,6 +12,7 @@
     "test:native": "cargo test --manifest-path src-tauri/Cargo.toml",
     "dist": "tauri build",
     "dist:android": "tauri android build --apk --target aarch64",
+    "licenses": "node scripts/licenses.js",
     "tauri": "tauri"
   },
   "devDependencies": {

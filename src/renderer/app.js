@@ -3561,6 +3561,45 @@
   const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.2', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
+  /** Ambren's own license, and those of everything in it. The texts are only loaded for this. */
+  async function showLicenses() {
+    if (!window.PVLicenses) {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'licenses.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.append(s);
+      });
+    }
+    const { own, parts, texts } = window.PVLicenses;
+    const mine = [{ name: 'Ambren', license: 'GPL-3.0-only', texts: [own] }, ...parts.filter((p) => !p.on || p.on === (Mobile.on ? 'phone' : 'pc'))];
+    const row = (p, i) => `<details data-part="${i}"><summary><span>${esc(p.name)}</span><small>${esc(p.license)}</small></summary></details>`;
+    const result = await openSheet({
+      wide: true,
+      html: `<h2>Licenses</h2>
+        <p>Copyright (c) 2026 Y0SK4R (Ambren). Ambren is free software: you can share and change it under the GNU General Public License, version 3 only. It comes without any warranty.</p>
+        <div class="licenses">${row(mine[0], 0)}<h3>The work of others</h3>${mine.slice(1).map((p, i) => row(p, i + 1)).join('')}</div>`,
+      actions: [{ label: 'Source Code', value: 'source', left: true }, { label: 'Done', value: 'ok', primary: true }],
+      onMount(sheet) {
+        // A text is only added when it's opened: together they're long.
+        $$('details', sheet).forEach((d) =>
+          d.addEventListener('toggle', () => {
+            if (!d.open || $('pre', d)) return;
+            const p = mine[Number(d.dataset.part)];
+            if (p.crate) d.insertAdjacentHTML('beforeend', `<p>Source code: crates.io/crates/${esc(p.crate)}</p>`);
+            p.texts.forEach((t) => {
+              const pre = document.createElement('pre');
+              pre.textContent = texts[t];
+              d.append(pre);
+            });
+          })
+        );
+      }
+    });
+    if (result && result.value === 'source') api.openLink('https://github.com/Y0SK4R/prompt-vault');
+  }
+
   // Other words people may look for in Settings, by a part of what's there.
   const ALSO = {
     Appearance: 'dark light mode night',
@@ -3585,6 +3624,7 @@
     'Text files': 'txt md import bring',
     'USB stick': 'portable travel',
     'New versions': 'update upgrade internet',
+    Licenses: 'open source gpl copyright credits legal about',
     'First steps': 'onboarding welcome tutorial setup',
     Position: 'left right bottom',
     'Moving colors': 'background animation gradient',
@@ -3831,6 +3871,7 @@
           <div class="settings-row"><div class="lbl">First steps<small>The introduction, once more. Nothing you have is changed unless you choose something.</small></div><button class="btn" data-set="welcome">Show</button></div>
           <div class="settings-row"><div class="lbl">What’s new</div><button class="btn" data-set="tour">Show</button></div>
           <div class="settings-row"><div class="lbl">Keyboard shortcuts</div><button class="btn" data-set="shortcuts">Show</button></div>
+          <div class="settings-row"><div class="lbl">Licenses<small>Ambren is free software, made with the work of many others.</small></div><button class="btn" data-set="licenses">Show</button></div>
         </div></div>
         ${aboutHtml}`)}`;
       if (Mobile.on) trimSettings(body);
@@ -4632,6 +4673,7 @@
       else if (key === 'texts') await bringTexts();
       else if (key === 'travel') await packForTravel();
       else if (key === 'update') pressUpdate();
+      else if (key === 'licenses') await showLicenses();
       else if (['welcome', 'tour', 'shortcuts'].includes(key)) {
         closeSheets();
         ({ welcome: () => startWelcome(true), tour: () => openTour(), shortcuts: showShortcuts })[key]();
