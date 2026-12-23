@@ -5618,7 +5618,7 @@
       dockRest: -1,
       startHome: true,
       tour: state.info.version,
-      ...Object.fromEntries(['glow', 'vivid', 'seasonal', 'shine', 'magnify', 'typeSounds', 'clickSounds', 'introSound', 'dockPop'].map((k) => [k, false]))
+      ...Object.fromEntries(['glow', 'vivid', 'seasonal', 'shine', 'magnify', 'typeSounds', 'clickSounds', 'dockPop'].map((k) => [k, false]))
     });
   }
 
@@ -5889,6 +5889,11 @@
       if (!settings().welcomed && !Mobile.on) startWelcome();
       const restored = sessionStorage.getItem('restored');
       sessionStorage.removeItem('restored');
+      // The first tests on a phone had the opening sound off.
+      if (Mobile.on && ['2.2.9', '2.2.10'].includes(settings().tour)) {
+        Object.assign(settings(), { introSound: true, tour: state.info.version });
+        scheduleSave();
+      }
       const intro = settings().intro && !state.info.startHidden && !restored;
       if (!intro) Intro.dismiss();
       if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
