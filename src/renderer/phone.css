@@ -1,0 +1,838 @@
+/* ============================================================
+   Ambren on Android. .android is every Android device, .slim one
+   that's too narrow for the list and a prompt next to each other.
+   --room-* is what Android's own bars and the camera take.
+   ============================================================ */
+
+:root {
+  --room-top: 0px;
+  --room-right: 0px;
+  --room-bottom: 0px;
+  --room-left: 0px;
+}
+
+.android {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.android :is(.traffic, .ways, kbd, .menu-item .hint, [data-action='speak'], [data-action='export-md']) {
+  display: none;
+}
+
+/* only for Windows */
+.android .pc {
+  display: none !important;
+}
+
+.android body {
+  font-size: 14px;
+}
+
+.android .scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* wide: the window as on a computer, clear of the camera and the bars */
+.android:not(.slim) #app {
+  padding: var(--room-top) var(--room-right) 0 var(--room-left);
+  background: var(--list);
+}
+
+.android:not(.slim) #list-pane > .titlebar,
+.android:not(.slim) #home > .titlebar {
+  height: 14px;
+}
+
+.android #dock-wrap {
+  bottom: calc(12px + var(--room-bottom));
+}
+
+.android .icon-btn {
+  min-width: 38px;
+  height: 38px;
+}
+
+/* fingers have no hover */
+@media (hover: none) {
+  .android :is(.chip-btn:not([aria-pressed='true']), .home-search, .home-card, .home-wide):hover {
+    background: var(--field);
+  }
+
+  .android :is(.row:not(.selected), .icon-btn:not(.active), .set-nav button, .dock-btn:not([aria-current])):hover {
+    background: none;
+  }
+}
+
+/* ---------- one thing at a time ---------- */
+
+.slim #app {
+  position: fixed;
+  inset: 0;
+  display: block;
+  height: auto;
+  overflow: hidden;
+}
+
+.slim :is(#list-pane, #detail, #home) {
+  position: absolute;
+  inset: 0;
+  padding: var(--room-top) var(--room-right) 0 var(--room-left);
+}
+
+.slim #list-pane {
+  border: 0;
+  transition: translate 0.34s cubic-bezier(0.22, 0.9, 0.26, 1);
+}
+
+.slim #detail {
+  z-index: 5;
+  display: flex;
+  background: var(--window);
+  translate: 100% 0;
+  visibility: hidden;
+  transition: translate 0.34s cubic-bezier(0.22, 0.9, 0.26, 1), visibility 0s 0.34s;
+}
+
+.slim #app.open #detail {
+  translate: 0 0;
+  visibility: visible;
+  transition-delay: 0s;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.2);
+}
+
+.slim #app.open #list-pane {
+  translate: -24% 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slim :is(#detail, #list-pane) {
+    transition: none !important;
+  }
+}
+
+.slim :is(#list-pane, #home) > .titlebar {
+  display: none;
+}
+
+/* the list */
+.slim #list-header {
+  gap: 0;
+  padding: 14px 10px 8px 20px;
+}
+
+.slim #list-header h1 {
+  font-size: 29px;
+}
+
+.slim #list-header .sub {
+  font-size: 13px;
+  padding-top: 9px;
+}
+
+.slim #highlight {
+  display: none;
+}
+
+.slim #chips {
+  gap: 8px;
+  padding: 4px 34px 8px 16px;
+}
+
+.slim .chip-btn {
+  height: 35px;
+  padding: 0 15px;
+  border-radius: calc(18px * var(--round));
+  font-size: 13.5px;
+}
+
+.slim #list {
+  padding-bottom: calc(110px + var(--room-bottom));
+  overscroll-behavior: contain;
+}
+
+.slim .row {
+  padding-top: 11px;
+  padding-bottom: 11px;
+  touch-action: pan-y;
+}
+
+.slim .row:active:not(.swiping) {
+  background: var(--hover);
+}
+
+.slim .row-title {
+  font-size: 15.5px;
+}
+
+.slim :is(.row-sub, .row-meta) {
+  font-size: 13.5px;
+}
+
+.slim .list-empty {
+  font-size: 14.5px;
+}
+
+.only-slim {
+  display: none;
+}
+
+.slim .only-slim {
+  display: grid;
+}
+
+/* swiping a row */
+.row.swiping {
+  z-index: 2;
+  background: var(--list) !important;
+}
+
+.swipe {
+  position: absolute;
+  z-index: 1;
+  left: 10px;
+  right: 10px;
+  border-radius: calc(11px * var(--round));
+  overflow: hidden;
+  color: #fff;
+  font-size: 12px;
+}
+
+.swipe > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.swipe[data-side='right'] .swipe-left,
+.swipe[data-side='left'] .swipe-right {
+  display: none;
+}
+
+.swipe b {
+  font-weight: 600;
+}
+
+.swipe .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.swipe-right {
+  align-items: center !important;
+  gap: 9px;
+  padding-left: 22px;
+  background: var(--field-strong);
+  color: var(--text-2);
+  font-size: 14px;
+  transition: background-color 0.16s, color 0.16s;
+}
+
+.armed .swipe-right {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.swipe-left {
+  justify-content: flex-end;
+}
+
+.swipe-left button {
+  width: 72px;
+  margin-left: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: var(--c-orange);
+  border-radius: calc(11px * var(--round));
+}
+
+.swipe-left button.danger {
+  background: var(--danger);
+}
+
+/* pulling down to search */
+.pull {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: calc(var(--room-top) + 6px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 17px 0 14px;
+  border-radius: calc(19px * var(--round));
+  background: var(--field-strong);
+  color: var(--text-2);
+  font-weight: 600;
+  opacity: var(--pull);
+  transform: translateX(-50%) scale(calc(0.7 + 0.3 * var(--pull)));
+  transition: background-color 0.14s, color 0.14s;
+  pointer-events: none;
+}
+
+.slim #list-pane .pull {
+  top: calc(var(--room-top) + 96px);
+}
+
+.pull.armed {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---------- a prompt ---------- */
+
+.slim .detail-toolbar {
+  gap: 0;
+  height: 56px;
+  padding: 0 8px 0 4px;
+}
+
+.slim .detail-toolbar .icon-btn .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.slim .cat-picker {
+  height: 38px;
+  min-width: 0;
+  font-size: 14.5px;
+}
+
+.slim .detail-body {
+  padding: 6px 20px calc(130px + var(--room-bottom));
+}
+
+.slim .meta {
+  font-size: 12.5px;
+}
+
+.slim .title-input {
+  font-size: 25px;
+}
+
+.slim :is(.content-input, .mirror) {
+  font-size: 16.5px;
+}
+
+.slim .chip {
+  height: 30px;
+  padding: 0 7px 0 12px;
+  font-size: 14px;
+}
+
+.slim .chip button {
+  width: 22px;
+  height: 22px;
+}
+
+.slim .tag-input {
+  height: 30px;
+  font-size: 14.5px;
+}
+
+.slim .rate button {
+  min-width: 40px;
+  height: 40px;
+}
+
+/* ---------- the dock ---------- */
+
+.slim:not(.page-open) [data-pane='places'] .dock-main {
+  display: none;
+}
+
+/* Inside a prompt there's one button: the one you came for. */
+.slim.page-open [data-pane='places'] > :not(.dock-main) {
+  display: none;
+}
+
+.slim [data-pane='places'] .dock-main {
+  min-width: 190px;
+  font-size: 16px;
+}
+
+.slim [data-pane='places'] > .dock-sep {
+  display: none;
+}
+
+/* The keyboard leaves little room, so the dock is only there when it's what you type in. */
+.android.keyboard #dock:is([data-mode='places'], [data-mode='drop']) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.slim .pane {
+  max-width: calc(100vw - 24px);
+}
+
+.slim [data-pane='places'] {
+  max-width: none;
+}
+
+.slim :is([data-pane='search'], [data-pane='fill']) {
+  width: calc(100vw - 24px);
+}
+
+.slim [data-pane='search'] .dock-main {
+  display: none;
+}
+
+.slim .dock-field {
+  font-size: 16px;
+}
+
+.slim .dock-field :is(input, textarea) {
+  width: 0;
+}
+
+.slim .dock-field em {
+  max-width: 34%;
+}
+
+.slim [data-pane='fill'] .dock-main {
+  min-width: 0;
+  padding: 0 17px;
+}
+
+.slim .yesno {
+  min-width: 0;
+}
+
+/* ---------- home ---------- */
+
+.slim .home-scroll {
+  overscroll-behavior: contain;
+}
+
+.slim .home-body {
+  padding: 18px 18px calc(120px + var(--room-bottom));
+}
+
+.slim .home-body header {
+  gap: 13px;
+}
+
+.slim .home-body header h1 {
+  font-size: 25px;
+}
+
+.slim .cal-bar {
+  flex-wrap: wrap;
+}
+
+.slim .cal-words {
+  flex: 1;
+}
+
+.slim .cal-strip {
+  width: 100%;
+  justify-content: center;
+}
+
+.slim .home-search {
+  height: 46px;
+  font-size: 15.5px;
+}
+
+.slim .home-body h2 {
+  font-size: 18px;
+}
+
+.slim .home-body h2 button {
+  font-size: 14px;
+  padding: 4px 0 4px 12px;
+}
+
+.slim .home-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.slim .home-card .open {
+  height: 118px;
+}
+
+.slim .home-card.link .open {
+  height: 84px;
+}
+
+.slim .home-card .t {
+  font-size: 15px;
+}
+
+.slim .home-card .s {
+  font-size: 13.5px;
+}
+
+/* ---------- menus and sheets ---------- */
+
+.android .menu {
+  min-width: 236px;
+  padding: 7px;
+  border-radius: calc(18px * var(--round));
+}
+
+.android .menu-item {
+  height: 43px;
+  gap: 12px;
+  padding: 0 14px 0 11px;
+  border-radius: calc(12px * var(--round));
+  font-size: 15px;
+}
+
+.android .menu-item .check {
+  width: 20px;
+}
+
+.android .menu-item .check .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.slim .scrim {
+  padding: calc(16px + var(--room-top)) 14px calc(16px + var(--room-bottom));
+}
+
+.slim .sheet,
+.slim .sheet.wide {
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  border-radius: calc(26px * var(--round));
+}
+
+.slim .sheet h2 {
+  font-size: 18px;
+}
+
+.slim .sheet-actions {
+  flex-wrap: wrap;
+  padding: 16px 20px 20px;
+}
+
+.slim .sheet-actions .btn {
+  flex: 1;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: calc(22px * var(--round));
+  font-size: 15px;
+}
+
+.slim .sheet-actions .left {
+  margin: 0;
+}
+
+.slim .text-field {
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: calc(12px * var(--round));
+  font-size: 16px;
+}
+
+.android .hud {
+  bottom: calc(28px + var(--room-bottom));
+  max-width: calc(100vw - 32px);
+  width: max-content;
+}
+
+/* ---------- settings: first the categories, then the one you choose ---------- */
+
+.android .settings-view {
+  padding: var(--room-top) var(--room-right) 0 var(--room-left);
+}
+
+.slim .settings-view > .titlebar {
+  height: 58px;
+  gap: 4px;
+  padding: 0 14px 0 6px;
+}
+
+.slim .set-back {
+  height: 42px;
+  font-size: 0;
+  gap: 0;
+}
+
+.slim .set-back .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.slim .settings-view h1 {
+  font-size: 20px;
+}
+
+.slim .settings-view .settings-find {
+  width: 150px;
+  height: 38px;
+}
+
+.slim .set-main {
+  position: relative;
+}
+
+.slim :is(.set-nav, .set-scroll) {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  transition: translate 0.3s cubic-bezier(0.22, 0.9, 0.26, 1), visibility 0s;
+}
+
+.slim .set-nav {
+  padding: 6px 14px calc(24px + var(--room-bottom));
+  border: 0;
+}
+
+.slim .set-nav button {
+  justify-content: flex-start;
+  height: 54px;
+  gap: 16px;
+  padding: 0 14px;
+  font-size: 16px;
+}
+
+.slim .set-nav button[aria-selected='true'] {
+  background: none;
+  color: inherit;
+}
+
+.slim .set-nav button[aria-selected='true'] .icon {
+  color: var(--accent-text);
+}
+
+.slim .set-nav span {
+  display: block;
+  flex: 1;
+}
+
+.slim .set-nav .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.slim .set-scroll {
+  translate: 100% 0;
+  visibility: hidden;
+  transition-delay: 0s, 0.3s;
+  background: var(--window);
+}
+
+.slim .in .set-scroll {
+  translate: 0 0;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.slim .in .set-nav {
+  translate: -24% 0;
+}
+
+.slim #settings-body {
+  padding: 4px 14px calc(50px + var(--room-bottom));
+}
+
+.slim #settings-body .settings-row {
+  flex-wrap: wrap;
+  min-height: 56px;
+  padding: 11px 15px;
+}
+
+.slim #settings-body .settings-row > .lbl {
+  flex: 1 1 170px;
+  font-size: 15px;
+}
+
+.slim #settings-body .settings-row .lbl small {
+  font-size: 13px;
+}
+
+.slim #settings-body .settings-row > .segmented {
+  max-width: 100%;
+}
+
+.android #settings-body :is(.btn, .select-btn) {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+.android .home-row .grip {
+  touch-action: none;
+}
+
+/* It shows a window. */
+.android .mini {
+  display: none;
+}
+
+.android .dock-strip b {
+  opacity: 1;
+}
+
+/* ---------- connecting ---------- */
+
+.phone-code {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 18px;
+}
+
+.phone-code > .code {
+  flex: none;
+  width: 208px;
+  padding: 13px;
+  border-radius: calc(16px * var(--round));
+  background: #fff; /* cameras want black on white */
+  box-shadow: 0 0 0 1px var(--separator);
+}
+
+.phone-code svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.phone-code ol {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+
+.phone-code p {
+  margin: 12px 0 0;
+  color: var(--text-2);
+}
+
+.link-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--c-gray);
+}
+
+.link-dot.on {
+  background: var(--c-green);
+}
+
+.link-dot.warn {
+  background: var(--c-orange);
+}
+
+.scan {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: #000;
+  color: #fff;
+  animation: fade-in 0.2s;
+}
+
+.scan video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan .frame {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: min(68vw, 300px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 34px;
+  box-shadow: 0 0 0 4px #fff, 0 0 0 200vmax rgba(0, 0, 0, 0.55);
+}
+
+.scan .say {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: calc(var(--room-top) + 30px);
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.scan .say strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 21px;
+}
+
+.scan .btn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--room-bottom) + 34px);
+  translate: -50% 0;
+  height: 48px;
+  min-width: 140px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 16px;
+}
+
+/* the first time on a phone */
+.phone-hello {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: calc(24px + var(--room-top)) 30px calc(28px + var(--room-bottom));
+  background: var(--window);
+  text-align: center;
+  transition: opacity 0.25s;
+}
+
+.phone-hello.closing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.phone-hello > .icon {
+  width: 76px;
+  height: 76px;
+  margin-bottom: 10px;
+  padding: 18px;
+  border-radius: calc(22px * var(--round));
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.phone-hello h1 {
+  margin: 0;
+  font-size: 29px;
+  letter-spacing: -0.024em;
+}
+
+.phone-hello p {
+  max-width: 330px;
+  margin: 0 0 20px;
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.phone-hello .btn {
+  width: min(100%, 330px);
+  height: 52px;
+  border-radius: calc(26px * var(--round));
+  font-size: 16.5px;
+}
+
+.slim .cal-strip span {
+  display: grid;
+}

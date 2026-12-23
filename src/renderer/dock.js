@@ -193,7 +193,7 @@
     }
 
     function setMode(m) {
-      mode = m;
+      mode = root.dataset.mode = m;
       panes[m].el.style.visibility = 'visible'; // so that it can take the focus right away
       MODES.forEach((k) => {
         panes[k].el.inert = k !== m;
@@ -587,6 +587,7 @@
       pane: (m) => panes[m].el,
       /** 'bottom', 'left' or 'right'; the styles follow data-dock. */
       set side(s) {
+        if (window.PVMobile.slim()) s = 'bottom';
         if (s === side && document.documentElement.dataset.dock) return;
         side = s;
         document.documentElement.dataset.dock = s;

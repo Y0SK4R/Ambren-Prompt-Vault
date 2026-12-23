@@ -2,7 +2,7 @@ node_modules/
 dist/
 screenshots/
 src-tauri/target/
-src-tauri/gen/
+src-tauri/gen/schemas/
 *.log
 .DS_Store
 Thumbs.db

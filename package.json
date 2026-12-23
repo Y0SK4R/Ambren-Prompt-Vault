@@ -10,7 +10,9 @@
     "start": "tauri dev",
     "test": "node --test test/*.test.js",
     "test:native": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "dist": "tauri build"
+    "dist": "tauri build",
+    "dist:android": "tauri android build --apk --target aarch64",
+    "tauri": "tauri"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

@@ -5,7 +5,7 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./lib'), require('./links'), require('./days'), require('./history'));
-  else root.PVSync = factory(root.PVLib, root.PVLinks, root.PVDays, root.PVHistory);
+  else root.PVSync = factory(root.PV, root.PVLinks, root.PVDays, root.PVHistory);
 })(typeof self !== 'undefined' ? self : this, function (Lib, Links, Days, History) {
   'use strict';
 

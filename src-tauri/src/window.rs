@@ -409,7 +409,7 @@ pub fn in_front(win: &WebviewWindow) -> bool {
 
 /// False only while the app starts and is going to open its window.
 fn was_shown_or_hidden(app: &AppHandle) -> bool {
-    was_shown(app) || app.state::<crate::Vault>().start_hidden
+    was_shown(app) || app.state::<crate::desktop::Vault>().start_hidden
 }
 
 pub fn was_shown(app: &AppHandle) -> bool {

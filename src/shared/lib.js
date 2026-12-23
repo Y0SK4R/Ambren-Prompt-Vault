@@ -56,7 +56,7 @@
   };
   const DOCK_FIRST = ['home', 'all', 'links', 'favorites', 'recent', 'new', 'search', 'settings'];
   // The categories of Settings.
-  const SETTINGS_PAGES = ['you', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'help'];
+  const SETTINGS_PAGES = ['you', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'phone', 'help'];
   const DOCK_LEAVES = ['bubble', 'slide', 'fade'];
   const BUBBLES = ['round', 'drop', 'star'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
@@ -83,6 +83,8 @@
     settingsPage: 'you', // the category of Settings that was open last
     lastWrite: null, // where you stopped writing: { id, at, when, words }
     battery: true, // fewer effects on battery power
+    buzz: true, // a phone taps back when you copy, pin or hold something
+    exchanged: {}, // what this library had in common with each connected device, see exchange.js
     rules: [], // the user's own sorting rules, see normalizeRules
     introSound: true, // and its sound
     clickSounds: false,
@@ -533,6 +535,11 @@
     return items.includes('settings') ? items : items.concat('settings');
   }
 
+  function normalizeExchanged(marks) {
+    const all = marks && typeof marks === 'object' && !Array.isArray(marks) ? Object.entries(marks) : [];
+    return Object.fromEntries(all.filter(([id, mark]) => /^[\w-]{1,60}$/.test(id) && typeof mark === 'string' && mark && mark.length < 200));
+  }
+
   function normalizeHome(list) {
     const parts = new Map();
     (Array.isArray(list) ? list : []).concat(Object.keys(HOME_PARTS).map((id) => ({ id }))).forEach((h) => {
@@ -577,6 +584,8 @@
       settingsPage: SETTINGS_PAGES.includes(src.settingsPage) ? src.settingsPage : DEFAULT_SETTINGS.settingsPage,
       lastWrite: normalizeLastWrite(src.lastWrite),
       battery: src.battery !== false,
+      buzz: src.buzz !== false,
+      exchanged: normalizeExchanged(src.exchanged),
       rules: normalizeRules(src.rules),
       intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
       introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound,

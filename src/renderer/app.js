@@ -8,6 +8,8 @@
   const Intro = window.PVIntro;
   const Theme = window.PVTheme;
   const { spring, calm } = window.PVMotion;
+  const Mobile = window.PVMobile;
+  const { slim } = Mobile; // only one thing at a time fits on the screen
   const api = window.PVApi || createBrowserMock();
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -36,6 +38,8 @@
     searching: false, // the dock is the search box
     fill: null, // blanks being filled in the dock
     selectedId: null,
+    openId: null, // the item that covers the list, when it's slim
+    from: '', // the view it was opened from
     info: {},
     hotkeyOk: true,
     varValues: new Map(),
@@ -165,6 +169,8 @@
     dirty = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, 350);
+    ownMark = '';
+    if (devices) devices.changed();
     tellOwns();
   }
 
@@ -199,9 +205,10 @@
     });
   }
 
+  /** False when it couldn't be saved. */
   async function flush() {
     clearTimeout(saveTimer);
-    if (!dirty) return;
+    if (!dirty) return true;
     dirty = false;
     changedAt = Date.now();
     keepHistory();
@@ -213,8 +220,10 @@
       dirty = true;
       console.error(err);
       hud('Couldn’t save your changes', 'warn');
+      return false;
     }
     celebrate();
+    return true;
   }
 
   function flushSync() {
@@ -260,6 +269,13 @@
 
   function ensureSelection() {
     const list = visible();
+    if (slim()) {
+      // Nothing is selected in a list that covers everything.
+      if (state.openId && list.some((p) => p.id === state.openId)) return false;
+      const had = state.selectedId;
+      changeSelection(null);
+      return had !== null;
+    }
     if (!list.some((p) => p.id === state.selectedId)) {
       changeSelection(list.length ? list[0].id : null);
       return true;
@@ -273,6 +289,50 @@
     if (changeSelection(id)) renderList();
     else moveHighlight();
     renderDetail();
+  }
+
+  /** Remembers that this item is to cover the list, and where Back goes. The next drawing does it. */
+  function toPage(p, from) {
+    if (!state.openId) state.from = from;
+    state.openId = p.id;
+  }
+
+  /** Opens an item of the list. */
+  function openPage(p) {
+    toPage(p, state.view);
+    if (state.searching) {
+      // What was typed stays, for when you come back.
+      state.searching = false;
+      els.search.blur();
+      dock.rest = 'places';
+      dock.settle();
+    }
+    if (state.selectedId === p.id) renderDetail();
+    else select(p.id);
+  }
+
+  /** Back to the list, or to the home screen. */
+  function closePage() {
+    if (!state.openId) return false;
+    if (els.detail.contains(document.activeElement)) document.activeElement.blur();
+    changeSelection(null);
+    state.openId = null;
+    if (state.from === 'home') state.view = 'home';
+    renderAll();
+    if (state.query) {
+      state.searching = true;
+      dock.rest = 'search';
+      dock.setMode('search');
+    }
+    return true;
+  }
+
+  /** Whether an item covers the list. */
+  function syncPage() {
+    if (state.openId !== state.selectedId) state.openId = null;
+    const open = !!state.openId;
+    $('#app').classList.toggle('open', open);
+    document.documentElement.classList.toggle('page-open', open);
   }
 
   function moveSelection(delta) {
@@ -298,6 +358,7 @@
 
   function setView(view) {
     closeMenu();
+    state.openId = null;
     state.view = view;
     ensureSelection();
     renderAll();
@@ -351,7 +412,7 @@
     if (state.searching) endSearch(false);
     spot += step;
     state.view = trail[spot].view;
-    if (findPrompt(trail[spot].id)) changeSelection(trail[spot].id);
+    if (findPrompt(trail[spot].id) && !slim()) changeSelection(trail[spot].id);
     setView(state.view);
     showSelected();
   }
@@ -515,7 +576,7 @@
 
   function moveHighlight(jump) {
     rows.forEach((r, id) => {
-      const on = id === state.selectedId;
+      const on = id === state.selectedId && !slim();
       r.el.classList.toggle('selected', on);
       r.el.setAttribute('aria-selected', String(on));
     });
@@ -613,7 +674,7 @@
       r.el.setAttribute('aria-posinset', from + i + 1);
       r.el.setAttribute('aria-setsize', shown.length);
       if (!known) {
-        const on = p.id === state.selectedId;
+        const on = p.id === state.selectedId && !slim();
         r.el.classList.toggle('selected', on);
         r.el.setAttribute('aria-selected', String(on));
       }
@@ -713,6 +774,13 @@
 
   function renderDetail() {
     const p = selected();
+    syncPage();
+    if (slim() && !state.openId) {
+      // It's on its way out, and stays as it was until the next one comes.
+      lastDetail = null;
+      renderMain();
+      return;
+    }
     const same = lastDetail === state.selectedId;
     const scroller = $('.detail-scroll');
     const scrolled = same && scroller ? scroller.scrollTop : 0;
@@ -727,6 +795,7 @@
     lastDetail = state.selectedId;
   }
 
+  const BACK = `<button class="icon-btn only-slim" data-action="close-page" title="Back" aria-label="Back">${I.back}</button>`;
   const SPEAK = `<button class="speak" data-action="speak" title="Speak instead of typing (Ctrl+M)">${I.mic}<span>Speak</span></button>`;
 
   const TOOLS = `<button class="icon-btn" data-action="mark" title="Highlight the chosen words (Ctrl+Shift+H)" aria-label="Highlight">${I.marker}</button>
@@ -744,14 +813,14 @@
       return;
     }
     if (!p && isLinkView(state.view)) {
-      els.detail.innerHTML = `<div class="toolbar drag detail-toolbar"></div>
+      els.detail.innerHTML = `<div class="toolbar drag detail-toolbar">${BACK}</div>
         <div class="detail-empty"><strong>No Link Selected</strong><span>Pick a link on the left, or add a new one.</span>
         <button class="btn btn-primary btn-pill" data-action="add-link">${I.plus}Add Link</button></div>`;
       return;
     }
     if (!p) {
       const none = state.view === 'trash';
-      els.detail.innerHTML = `<div class="toolbar drag detail-toolbar"></div>
+      els.detail.innerHTML = `<div class="toolbar drag detail-toolbar">${BACK}</div>
         <div class="detail-empty"><strong>No Prompt Selected</strong>
         <span>${none ? 'Pick a deleted prompt to restore it.' : 'Pick a prompt on the left, or write a new one.'}</span>
         ${none ? '' : `<button class="btn btn-primary btn-pill" data-action="new">${I.compose}New Prompt</button>`}</div>`;
@@ -768,7 +837,7 @@
 
     const days = PV.daysLeftInTrash(p);
     els.detail.innerHTML = `
-      <div class="toolbar drag detail-toolbar">
+      <div class="toolbar drag detail-toolbar">${BACK}
         ${trash ? '' : catPickerHtml(p)}
         <div class="spacer"></div>
         ${toolbarRight}
@@ -848,7 +917,7 @@
   function renderLinkDetail(p) {
     const trash = !!p.deletedAt;
     els.detail.innerHTML = `
-      <div class="toolbar drag detail-toolbar">
+      <div class="toolbar drag detail-toolbar">${BACK}
         ${trash ? '' : `<button class="cat-picker" id="link-type" data-action="pick-link-type" title="Type">${typePickerHtml(p)}</button>`}
         <div class="spacer"></div>
         ${
@@ -1281,6 +1350,12 @@
   function openItem(p, card) {
     if (!p) return;
     const grow = card && !calm.matches && growFrom(card);
+    toPage(p, state.view);
+    if (grow && slim()) {
+      // The card itself is the movement.
+      els.detail.style.transition = 'none';
+      setTimeout(() => (els.detail.style.transition = ''), 60);
+    }
     state.view = PV.isLink(p) ? 'links' : 'all';
     changeSelection(p.id);
     renderAll();
@@ -1328,7 +1403,7 @@
     return [
       { label: link ? 'Open in Browser' : 'Copy Prompt', icon: link ? I.openOut : I.copy, action: () => useFromHome(p) },
       link ? { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) } : null,
-      link ? { label: 'Copy Link', icon: I.copy, action: () => copyPrompt(p) } : { label: 'Open in Its Own Window', icon: I.window, action: () => openOwn(p) },
+      link ? { label: 'Copy Link', icon: I.copy, action: () => copyPrompt(p) } : { label: 'Open in Its Own Window', icon: I.window, pc: true, action: () => openOwn(p) },
       { label: 'Show in the List', icon: I.list, action: () => openItem(p) },
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
@@ -1343,8 +1418,10 @@
   function createPrompt() {
     closeMenu();
     if (state.sheet) return;
+    const was = state.view;
     if (['home', 'trash', 'recent', 'archive'].includes(state.view) || isLinkView(state.view)) state.view = 'all';
     const fields = {};
+    const from = was;
     if (state.view.startsWith('cat:')) fields.categoryId = state.view.slice(4);
     if (state.view.startsWith('tag:')) fields.tags = [state.view.slice(4)];
     if (state.view === 'favorites') fields.favorite = true;
@@ -1352,11 +1429,12 @@
     const p = PV.newPrompt(fields);
     state.lib.prompts.unshift(p);
     changeSelection(p.id);
+    toPage(p, from);
     scheduleSave();
     renderAll();
     els.list.scrollTop = 0;
     const t = $('#title-input');
-    if (t) t.focus();
+    if (t) t.focus({ preventScroll: true });
   }
 
   /**
@@ -1596,6 +1674,7 @@
     state.lib.prompts.splice(i + 1, 0, copy);
     log('saved');
     changeSelection(copy.id);
+    if (state.openId) toPage(copy, state.from);
     scheduleSave();
     ensureSelection();
     renderAll();
@@ -2017,6 +2096,7 @@
   /** Saves a link right away and fills in its details afterwards. `url` must be normalized. */
   function addLink(url) {
     closeMenu();
+    const from = state.view;
     endSearch(false);
     let p = PV.findLink(state.lib, url);
     const isNew = !p;
@@ -2029,6 +2109,7 @@
     p.deletedAt = p.archivedAt = null;
     if (!state.view.startsWith('tag:') || !isNew) state.view = 'links';
     changeSelection(p.id);
+    toPage(p, from);
     scheduleSave();
     if (isNew) readLink(p); // marks the link as being read before it's drawn
     renderAll();
@@ -2244,7 +2325,7 @@
       { label: 'Open in Browser', icon: I.openOut, hint: 'Ctrl+O', action: () => openLink(p) },
       { label: 'Copy Link', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
       { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) },
-      { label: 'Quick Look', icon: I.eye, hint: 'Space', action: togglePeek },
+      { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       { label: 'Change Type…', icon: I.folder, action: (pos) => openMenu(linkTypeMenuItems(p), pickerAnchor || pos) },
@@ -2313,7 +2394,7 @@
     }[blank.kind];
     box.innerHTML =
       (blank.kind === 'text'
-        ? '<textarea id="fill-value" rows="1" placeholder="Leave empty to keep the blank" spellcheck="true"></textarea>'
+        ? `<textarea id="fill-value" rows="1" placeholder="${slim() ? 'Type here' : 'Leave empty to keep the blank'}" spellcheck="true"></textarea>`
         : `<input id="fill-value" type="${blank.kind}"${blank.kind === 'number' ? ' step="any" placeholder="0"' : ''} aria-label="${esc(blank.name)}" />`) + extra;
     const field = box.firstElementChild;
     field.value = value;
@@ -2339,7 +2420,9 @@
    */
   function fillBlanks(p, blanks, verb = 'copy') {
     if (state.fill) state.fill.finish(null);
-    if (state.selectedId !== p.id) select(p.id);
+    if (slim()) {
+      if (state.openId !== p.id) openItem(p);
+    } else if (state.selectedId !== p.id) select(p.id);
     return new Promise((resolve) => {
       const pane = dock.pane('fill');
       const saved = state.varValues.get(p.id) || {};
@@ -2622,7 +2705,7 @@
     openSheet({
       html: `<h2>Go back to a backup</h2><p>Everything becomes as it was then: prompts, links, calendar and settings. What you have now is backed up first, so you can always return.</p>
         <div class="backups scroll">${files.map((f, i) => `<button data-backup="${i}">${I.clock}<span><b>${esc(backupDay(f.name).replace(/^./, (c) => c.toUpperCase()))}</b>${f.name.includes('before restoring') ? '<small>Before you went back</small>' : ''}</span><small>${sizeText(f.size)}</small></button>`).join('') || '<p class="muted">There are no backups yet.</p>'}</div>`,
-      actions: [{ label: 'Another File…', value: 'file', left: true }, { label: 'Cancel', value: null }],
+      actions: [Mobile.on ? null : { label: 'Another File…', value: 'file', left: true }, { label: 'Cancel', value: null }].filter(Boolean),
       onMount(sheet, submit) {
         let chosen = null;
         sheet.addEventListener('click', (e) => {
@@ -2657,9 +2740,9 @@
   async function restore(data) {
     const time = new Date().toTimeString().slice(0, 5).replace(':', '.');
     if (state.lib.prompts.length && !(await backUp(backupName(` ${time} before restoring`)))) return;
-    const { backup, backupFolder } = settings(); // these are about this computer
+    const { backup, backupFolder, exchanged } = settings(); // these are about this computer
     state.lib = PV.normalizeLibrary(data.library);
-    Object.assign(settings(), { backup, backupFolder, welcomed: true });
+    Object.assign(settings(), { backup, backupFolder, exchanged, welcomed: true });
     history = History.normalize(data.history);
     known.clear();
     try {
@@ -3050,9 +3133,9 @@
         tag ? { label: 'Remove Tag…', icon: I.trash, danger: true, action: () => deleteTagFlow(tag) } : null,
         { label: 'New Category…', icon: I.folder, action: () => newCategory(null) },
         { label: 'Sorting Rules…', icon: I.sort, action: () => openSettings('rules') },
-        { label: 'Add Text Files…', icon: I.file, action: bringTexts },
+        { label: 'Add Text Files…', icon: I.file, pc: true, action: bringTexts },
         { label: 'Surprise Me', icon: I.dice, action: surprise },
-        { label: 'Keyboard Shortcuts', icon: I.keyboard, hint: '?', action: showShortcuts },
+        { label: 'Keyboard Shortcuts', icon: I.keyboard, hint: '?', pc: true, action: showShortcuts },
         state.past.length ? { label: 'Undo History…', icon: I.undo, action: (pos) => openMenu(historyMenuItems(), pos) } : null
       ],
       anchor
@@ -3071,10 +3154,10 @@
     return [
       { label: 'Copy Prompt', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
       PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', action: () => copyPrompt(p, true) } : null,
-      { label: 'Quick Look', icon: I.eye, hint: 'Space', action: togglePeek },
-      { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', action: () => openOwn(p) },
-      { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', action: () => exportMarkdown(p) },
-      PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', action: () => exportMarkdown(p, true) } : null,
+      { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
+      { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
+      { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', pc: true, action: () => exportMarkdown(p) },
+      PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', pc: true, action: () => exportMarkdown(p, true) } : null,
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
@@ -3113,7 +3196,8 @@
     let pos = { x: 0, y: 0 };
     const actions = [];
 
-    items.filter(Boolean).forEach((it) => {
+    // `pc` is for what a phone doesn't have.
+    items.filter((it) => it && !(it.pc && Mobile.on)).forEach((it) => {
       if (it.sep) {
         if (m.lastElementChild && !m.lastElementChild.classList.contains('menu-sep')) {
           const s = document.createElement('div');
@@ -3355,6 +3439,10 @@
     const now = new Date();
     shownPalette = Theme.activePalette(settings(), now);
     themeSheet.replaceSync(Theme.css(settings(), now, true));
+    if (Mobile.on) {
+      const dark = Mobile.dress(settings().theme);
+      if (api.phone) api.phone.bars(dark).catch(console.error);
+    }
     glow.update();
   }
 
@@ -3397,7 +3485,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'buzz'];
   const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
   const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
 
@@ -3471,8 +3559,26 @@
     ['sounds', 'Sounds', 'speaker'],
     ['voice', 'Voice Typing', 'mic'],
     ['library', 'Library', 'tray'],
+    ['phone', 'Phone', 'phone'],
     ['help', 'Updates & Help', 'refresh']
   ];
+  if (Mobile.on) PAGES.unshift(['phone', 'Computer', 'window'], ...PAGES.splice(0).filter(([id]) => id !== 'phone'));
+
+  /** What's only for Windows. A phone keeps it out of sight. */
+  const PC_PAGES = ['voice', 'help'];
+  const PC_ROWS = '[data-set=hotkey], [data-set=closeToTray], [data-set=launchAtLogin], [data-set=remind], [data-set=backupFolder], [data-set=magnify], [data-set=shine], [data-set=dockRest], [data-set=battery], [data-set=typeSounds], [data-set=dockPop], [data-set=keyFeel], [data-choose=hotkeyOpens], [data-choose=desktopDock], [data-choose=dockLeave], [data-choose=bubble], [data-set-dock]';
+  function trimSettings(body) {
+    $$(PC_ROWS, body).forEach((b) => b.closest('.settings-row').classList.add('pc'));
+    $('[data-set=export]', body).closest('.settings-group').classList.add('pc');
+    PC_PAGES.forEach((id) => $(`.set-page[data-page=${id}]`, body).classList.add('pc'));
+    const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) walk.currentNode.data = walk.currentNode.data
+        .replace('this computer', 'this phone')
+        .replace(' for new versions and the speech model', ' to get what you share from the web')
+        .replace('Click one', 'Tap one')
+        .replace('click its cross', 'tap its cross')
+        .replace('Click or press any key', 'Tap');
+  }
 
   /** A small window that shows what the settings do. */
   const miniature = () => `<div class="mini" aria-hidden="true"><div class="mini-back"></div><div class="mini-list"><b></b>${'<p><u></u><u></u></p>'.repeat(7)}</div><div class="mini-page"><b></b><u></u><u></u><u></u><u></u></div><div class="mini-dock"></div></div>`;
@@ -3502,6 +3608,7 @@
       <button class="select-btn" data-part="${part}" aria-label="${label} theme"></button><span>from</span>
       <input type="time" class="time" data-time="${part}At" aria-label="${label} starts at" /></div></div>`;
 
+    const aboutHtml = `<div class="about">Ambren ${esc(state.info.version || '')}</div>`;
     const render = () => {
       body.innerHTML = `
         <p class="settings-none" hidden>Nothing in Settings is called that.</p>
@@ -3667,6 +3774,9 @@
             <button class="btn" data-set="folder">Show</button></div>
         </div></div>
 `)}
+        ${page('phone', '<div id="devices"></div>' + (Mobile.on ? `<div class="settings-group"><div class="settings-card">
+          ${toggle('buzz', 'Vibration', 'A light tap when you copy, swipe or hold something.')}
+        </div></div>${aboutHtml}` : ''))}
         ${page('help', `
         <div class="settings-group" id="updates-group"><h3>Updates</h3><div class="settings-card">
           ${toggle('updates', 'Update by itself', state.info.portable ? 'Looks on GitHub for new versions a few times a day, and tells you when there is one. Needs internet.' : 'Looks on GitHub for new versions a few times a day, and installs them while you’re not using the app. Needs internet; nothing about you is sent.')}
@@ -3677,7 +3787,8 @@
           <div class="settings-row"><div class="lbl">What’s new</div><button class="btn" data-set="tour">Show</button></div>
           <div class="settings-row"><div class="lbl">Keyboard shortcuts</div><button class="btn" data-set="shortcuts">Show</button></div>
         </div></div>
-        <div class="about">Ambren ${esc(state.info.version || '')}</div>`)}`;
+        ${aboutHtml}`)}`;
+      if (Mobile.on) trimSettings(body);
       sync();
     };
 
@@ -3850,10 +3961,10 @@
     const drawDock = () => {
       const { dockItems } = settings();
       $('.dock-strip', body).innerHTML = dockItems.map((id) => itemHtml(id, true)).join('');
-      const rest = Object.keys(PV.DOCK_ITEMS).filter((id) => !dockItems.includes(id));
+      const rest = Object.keys(PV.DOCK_ITEMS).filter((id) => !dockItems.includes(id) && !(Mobile.on && id === 'speak'));
       $('.dock-tray', body).innerHTML = rest.map((id) => itemHtml(id)).join('');
       $('.dock-more', body).hidden = !rest.length;
-      $('[data-set=dockReset]', body).hidden = dockItems.join() === PV.DOCK_FIRST.join();
+      $('[data-set=dockReset]', body).hidden = dockItems.join() === (Mobile.on ? PHONE_DOCK : PV.DOCK_FIRST).join();
     };
     const setDock = (list, draw = true) => {
       settings().dockItems = list;
@@ -3998,13 +4109,13 @@
         show(current, { top: true });
         return;
       }
-      $$('.set-page', body).forEach((page) => {
+      $$('.set-page:not(.pc)', body).forEach((page) => {
         const whole = has($('h2', page).textContent);
         let here = false;
-        $$('.settings-group', page).forEach((group) => {
+        $$('.settings-group:not(.pc)', page).forEach((group) => {
           const title = $('h3', group);
           const all = whole || (title && has(title.textContent));
-          const rows = $$('.settings-row', group);
+          const rows = $$('.settings-row:not(.pc)', group);
           rows.forEach((row) => {
             const text = $('.lbl', row) ? $('.lbl', row).textContent : '';
             const also = Object.keys(ALSO).filter((k) => text.startsWith(k)).map((k) => ALSO[k]).join(' ');
@@ -4117,7 +4228,7 @@
     view.innerHTML = `<header class="titlebar drag"><div class="traffic no-drag">${['close', 'minimize', 'maximize'].map((w) => `<button class="tl tl-${{ close: 'close', minimize: 'min', maximize: 'max' }[w]}" data-win="${w}" title="${w[0].toUpperCase() + w.slice(1)}" aria-label="${w[0].toUpperCase() + w.slice(1)}"></button>`).join('')}</div>
         <button class="set-back no-drag" data-settings-back title="Back (Esc)">${I.back}Back</button><h1>Settings</h1>
         <label class="settings-find no-drag">${I.search}<input type="text" data-find placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search settings" /></label></header>
-      <div class="set-main"><nav class="set-nav" role="tablist" aria-orientation="vertical" aria-label="Categories">${PAGES.map(([id, name, icon]) => `<button role="tab" data-page="${id}" title="${name.replace('&', '&amp;')}">${I[icon]}<span>${name.replace('&', '&amp;')}</span></button>`).join('')}</nav>
+      <div class="set-main"><nav class="set-nav" role="tablist" aria-orientation="vertical" aria-label="Categories">${PAGES.filter(([id]) => !(Mobile.on && PC_PAGES.includes(id))).map(([id, name, icon]) => `<button role="tab" data-page="${id}" title="${name.replace('&', '&amp;')}">${I[icon]}<span>${name.replace('&', '&amp;')}</span></button>`).join('')}</nav>
         <div class="set-scroll scroll"><div id="settings-body"></div></div></div>`;
     els.overlay.append(view);
     body = $('#settings-body', view);
@@ -4128,6 +4239,8 @@
         me.done = true;
         if (state.sheet === me) state.sheet = null;
         closeMenu();
+        $$('.hud', els.overlay).forEach((h) => h.remove()); // it would lie on the dock
+        devices.unmount();
         view.inert = true;
         view.classList.add('closing');
         setTimeout(() => view.remove(), 200);
@@ -4139,6 +4252,7 @@
     state.sheet = me;
     bindWindowButtons(view);
     render();
+    devices.mount($('#devices', body));
     drawRules();
     drawHome();
     drawDock();
@@ -4149,6 +4263,16 @@
     show(part ? part.closest('.set-page').dataset.page : PV.SETTINGS_PAGES.includes(at) ? at : settings().settingsPage);
     if (part && part.previousElementSibling && part.previousElementSibling.matches('.settings-group')) part.scrollIntoView();
     view.focus({ preventScroll: true });
+    // When it's slim, the categories come first and then the one you choose.
+    if (at) view.classList.add('in');
+    me.back = () => {
+      if (find().value) {
+        find().value = '';
+        look('');
+        view.classList.remove('in');
+      } else if (slim() && view.classList.contains('in') && !at) view.classList.remove('in');
+      else me.finish();
+    };
 
     view.addEventListener('keydown', (e) => {
       // Keys pressed here never reach the app's global shortcuts.
@@ -4176,13 +4300,19 @@
       e.preventDefault();
     });
     view.addEventListener('click', (e) => {
-      if (e.target.closest('[data-settings-back]')) me.finish();
+      if (e.target.closest('[data-settings-back]')) slim() ? me.back() : me.finish();
       const tab = e.target.closest('.set-nav button');
-      if (tab) goFrom(tab.dataset.page);
+      if (tab) {
+        goFrom(tab.dataset.page);
+        view.classList.add('in');
+      }
       const title = body.classList.contains('finding') && e.target.closest('.set-page > h2');
       if (title) goFrom(title.parentNode.dataset.page);
     });
-    find().addEventListener('input', () => look(find().value));
+    find().addEventListener('input', () => {
+      look(find().value);
+      view.classList.toggle('in', !!find().value);
+    });
 
     body.addEventListener('pointerdown', (e) => {
       if (e.button) return;
@@ -4328,6 +4458,11 @@
         if (state.menu) state.menu.el.style.zIndex = 70;
         return;
       }
+      const d = e.target.closest('[data-device]');
+      if (d) {
+        await devices.press(d);
+        return;
+      }
       const b = e.target.closest('[data-set]');
       if (!b) return;
       const key = b.dataset.set;
@@ -4435,7 +4570,7 @@
         sync();
       } else if (key === 'year') recapSheet(String(new Date().getFullYear()));
       else if (key === 'month') recapSheet(Days.key(Date.now()).slice(0, 7));
-      else if (key === 'dockReset') setDock([...PV.DOCK_FIRST]);
+      else if (key === 'dockReset') setDock([...(Mobile.on ? PHONE_DOCK : PV.DOCK_FIRST)]);
       else if (key === 'backupFolder') {
         const folder = await api.backup.chooseFolder();
         if (!folder) return;
@@ -4764,6 +4899,7 @@
   function hud(text, kind, undo) {
     const icon = { warn: I.warning, trash: I.trash, star: I.star, open: I.openOut, link: I.link, undo: I.undo, mic: I.mic, dice: I.dice, pin: I.pin, check: I.tick, party: I.party, archive: I.archive, folder: I.folder, copy: I.tick }[kind];
     click({ warn: 'warn', trash: 'trash', archive: 'trash', undo: 'undo', party: 'party', copy: 'copy' }[kind] || 'move');
+    buzz(kind === 'copy' ? 'done' : 'tap');
     if (!state.sheet && !state.peek && !state.welcome) {
       dock.note(text, { icon, warn: kind === 'warn', undo, long: kind !== 'undo' });
       return;
@@ -4873,6 +5009,7 @@
     library: (el) => libraryMenu(el),
     search: () => focusSearch(),
     'close-search': () => endSearch(),
+    'close-page': () => closePage(),
     undo: () => undoLast(),
     settings: () => openSettings(),
     back: () => travel(-1),
@@ -4923,10 +5060,10 @@
         [
           { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
           { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
-          { label: 'From Text Files…', icon: I.file, action: bringTexts },
+          { label: 'From Text Files…', icon: I.file, pc: true, action: bringTexts },
           soundFile
             ? { label: `Stop Writing Down “${short(soundFile)}”`, icon: I.close, action: () => voice.stopFile() }
-            : { label: 'Text from Sound File…', icon: I.mic, action: soundToPrompt }
+            : { label: 'Text from Sound File…', icon: I.mic, pc: true, action: soundToPrompt }
         ],
         el
       ),
@@ -4962,12 +5099,12 @@
       openMenu(
         [
           { label: 'Insert…', icon: I.braces, action: (pos) => openMenu(insertMenuItems(), pos) },
-          { label: 'Quick Look', icon: I.eye, hint: 'Space', action: togglePeek },
-          { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', action: () => openOwn(p) },
+          { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
+          { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
           { sep: true },
           PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', icon: I.copy, action: () => copyPrompt(p, true) } : null,
-          { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', action: () => exportMarkdown(p) },
-          PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', action: () => exportMarkdown(p, true) } : null,
+          { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', pc: true, action: () => exportMarkdown(p) },
+          PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', pc: true, action: () => exportMarkdown(p, true) } : null,
           { sep: true },
           { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
           { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) },
@@ -5013,6 +5150,7 @@
     label('[data-pane=search] [data-action=speak]', I.mic);
     els.sortBtn.innerHTML = I.sort;
     els.libraryBtn.innerHTML = I.ellipsis;
+    label('#find-btn', I.search);
 
     els.search.addEventListener('input', onSearchInput);
     els.sortBtn.addEventListener('click', () => sortMenu(els.sortBtn));
@@ -5045,15 +5183,20 @@
     els.list.addEventListener('pointerdown', (e) => {
       const row = e.target.closest('.row');
       if (!row || e.button !== 0) return;
+      if (e.pointerType === 'touch' || slim()) return; // that scrolls, and a tap is a click
       const p = findPrompt(row.dataset.id);
       select(p.id);
-      if (e.pointerType === 'touch') return; // touch scrolls
       dock.grab(e, row, {
         targets: () => dropTargetsHtml(p),
         ...(settings().sort === 'own' && !els.sortBtn.disabled && !state.query.trim() ? { over: (at) => aimRow(p, at), place: () => placeRow(p) } : {}),
         accepts: (target) => canDrop(target, p),
         onDrop: (target) => applyDrop(target, p)
       });
+    });
+    els.list.addEventListener('click', (e) => {
+      const row = e.target.closest('.row');
+      const p = row && (e.pointerType !== 'mouse' || slim()) && findPrompt(row.dataset.id);
+      if (p) openPage(p);
     });
     els.list.addEventListener('scroll', () => {
       drawRows();
@@ -5093,7 +5236,7 @@
       }
       const row = e.target.closest('.row');
       if (row) {
-        select(row.dataset.id);
+        if (!slim()) select(row.dataset.id);
         const p = findPrompt(row.dataset.id);
         if (p) openMenu(promptMenuItems(p), pos);
         return;
@@ -5120,7 +5263,10 @@
     document.addEventListener(
       'mousedown',
       (e) => {
-        if (state.menu && !state.menu.el.contains(e.target)) closeMenu();
+        if (!state.menu || state.menu.el.contains(e.target)) return;
+        closeMenu();
+        // On a phone, a tap next to a menu only closes it.
+        if (Mobile.on) window.addEventListener('click', (c) => (c.stopPropagation(), c.preventDefault()), { capture: true, once: true });
       },
       true
     );
@@ -5181,6 +5327,8 @@
       Object.keys(heights).forEach((k) => delete heights[k]);
       if (state.lib) renderList();
     });
+
+    if (Mobile.on) bindPhone();
 
     // events from the main process
     // The app is about to quit and waits for this page to save.
@@ -5291,6 +5439,201 @@
   }
 
   /* ============================================================
+     Other devices
+     ============================================================ */
+
+  let devices = null; // the connection, see devices.js
+  let ownMark = ''; // the mark of what's shared of this library, until something changes
+
+  /** Takes over what came from another device. `now` is when. */
+  function takeIn(taken, lost, now) {
+    keepHistory(); // what was written here since the last save
+    const { changed, any } = window.PVSync.apply(state.lib, taken, history, now, lost);
+    if (lost.length) historyDirty = true;
+    changed.forEach((id) => {
+      const p = findPrompt(id);
+      historyDirty = true;
+      if (!p) known.delete(id);
+      else if (!PV.isLink(p)) known.set(id, { text: p.content, title: p.title, at: p.updatedAt });
+    });
+    ownMark = '';
+    dirty = true;
+    if (!any) return;
+    settings().milestones = PV.reachedMilestones(state.lib); // they were celebrated where they were reached
+    tellOwns();
+    const p = selected();
+    ensureSelection();
+    const writing = p && p === selected() && state.editor && els.detail.contains(document.activeElement) && !p.deletedAt;
+    if (!writing) renderAll();
+    else {
+      renderHome();
+      renderNav();
+      renderList();
+      if (!changed.has(p.id)) return;
+      const title = $('#title-input');
+      if (title.value !== p.title) title.value = p.title;
+      const { field } = state.editor;
+      const at = [field.selectionStart, field.selectionEnd];
+      state.editor.load();
+      field.setSelectionRange(...at);
+      renderText(p);
+      updateMeta(p);
+    }
+  }
+
+  function connectDevices() {
+    devices = window.PVDevices.create({
+      api,
+      esc,
+      hud,
+      buzz,
+      info: state.info,
+      ask: confirmSheet,
+      alert: alertSheet,
+      lib: () => state.lib,
+      mark: () => ownMark || (ownMark = window.PVSync.mark(window.PVSync.share(state.lib))),
+      takeIn,
+      save() {
+        dirty = true;
+        return flush();
+      },
+      backUp: async () => {
+        const time = new Date().toTimeString().slice(0, 5).replace(':', '.');
+        if (state.lib.prompts.length) await backUp(backupName(` ${time} before restoring`));
+      },
+      /** This phone was reported lost. */
+      async erase() {
+        clearTimeout(saveTimer);
+        dirty = historyDirty = false;
+        state.lib = PV.createDefaultLibrary(Date.now());
+        setUpPhone();
+        await Promise.all([api.save(state.lib), api.kept.save('history', null), api.kept.save('backdrop', null)]);
+        location.reload();
+      }
+    });
+  }
+
+  /** A light tap in the hand: 'tap', 'done' or 'hold'. */
+  function buzz(kind) {
+    if (api.phone && state.lib && settings().buzz) api.phone.buzz(kind).catch(console.error);
+  }
+
+  const PHONE_DOCK = ['home', 'all', 'links', 'new', 'settings'];
+
+  /** How a new phone begins: empty, and with what suits a small screen and a battery. */
+  function setUpPhone() {
+    state.lib.prompts = [];
+    Object.assign(settings(), {
+      dock: 'bottom',
+      dockItems: [...PHONE_DOCK],
+      dockRest: -1,
+      startHome: true,
+      tour: state.info.version,
+      ...Object.fromEntries(['glow', 'vivid', 'seasonal', 'shine', 'magnify', 'typeSounds', 'clickSounds', 'introSound', 'dockPop'].map((k) => [k, false]))
+    });
+  }
+
+  function bindPhone() {
+    Mobile.hold(buzz);
+    const { close } = Mobile.swipe(els.list, {
+      buzz,
+      row(el) {
+        const p = findPrompt(el.dataset.id);
+        if (!p || state.sheet || state.menu) return null;
+        if (p.deletedAt) return { right: { icon: I.restore, label: 'Restore' }, act: () => restorePrompt(p), left: [{ icon: I.trash, label: 'Delete', danger: true, action: () => deleteForever(p) }] };
+        return {
+          right: { icon: I.copy, label: PV.isLink(p) ? 'Copy Link' : 'Copy' },
+          act: () => copyPrompt(p),
+          left: [
+            { icon: p.favorite ? I.starFill : I.star, label: p.favorite ? 'Remove' : 'Favorite', action: () => toggleFavorite(p) },
+            { icon: I.trash, label: 'Delete', danger: true, action: () => trashPrompt(p) }
+          ]
+        };
+      }
+    });
+    const search = { icon: I.search, label: 'Search', buzz, act: focusSearch };
+    Mobile.pull(els.list, search);
+    Mobile.pull($('.home-scroll'), search);
+    els.search.addEventListener('keydown', (e) => e.key === 'Enter' && els.search.blur());
+    Mobile.listen('shape', () => {
+      close(true);
+      Object.keys(heights).forEach((k) => delete heights[k]);
+      dock.side = settings().dock;
+      renderAll();
+      dock.fit();
+    });
+    Mobile.listen('shared', takeShared);
+    Mobile.night.addEventListener('change', () => applyTheme(true));
+    document.addEventListener('visibilitychange', () => document.hidden || followClock());
+
+    /** Android's Back. Closes what's on top; false when there's nothing left. */
+    window.PVBack = () => {
+      if (state.menu) closeMenu();
+      else if (devices.scanning) devices.scanning();
+      else if (state.sheet) (state.sheet.back || (() => state.sheet.finish(null)))();
+      else if (state.fill) state.fill.finish(null);
+      else if (state.searching || (state.query && !state.openId)) endSearch();
+      else if (closePage()) return true;
+      else if (state.view !== 'home' && !$('.phone-hello')) goTo('home');
+      else return false;
+      return true;
+    };
+  }
+
+  async function startPhone() {
+    try {
+      if (api.phone) {
+        const { name, room } = await api.phone.ready();
+        Mobile.setRoom(room);
+        devices.called(name);
+        applyTheme();
+      }
+      if (!settings().welcomed) {
+        if (devices.hello) await devices.hello();
+        settings().welcomed = true;
+        scheduleSave();
+        setView('home');
+      } else if (devices.exchange) devices.exchange();
+      await takeShared();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  /** What another app gave to Ambren: a link, a list of links, or a text. */
+  async function takeShared() {
+    if (!settings().welcomed || !api.phone) return; // it's asked for again after the first steps
+    const { text, title } = (await api.phone.shared()) || {};
+    if (!text || !text.trim()) return;
+    Intro.dismiss();
+    closeMenu();
+    closeSheets();
+    if (state.fill) state.fill.finish(null);
+    if (state.searching) endSearch(false);
+    closePage();
+    // Many apps put a few words next to the address they share.
+    const found = Links.findUrls(text);
+    const rest = found.length === 1 ? text.replace(/(?:https?:\/\/|www\.)\S+/gi, '').trim() : '';
+    const list = Links.pastedList(text);
+    if (list.length) {
+      addLinks(list);
+      return;
+    }
+    if (found.length === 1 && rest.length < 300 && !/\n\s*\n/.test(rest)) {
+      addLink(found[0]);
+      return;
+    }
+    const p = PV.newPrompt({ title: title || '', content: text.replace(/\r\n/g, '\n') });
+    state.lib.prompts.unshift(p);
+    log('saved');
+    const to = PV.sortedPlace(state.lib, p);
+    if (to) putIn(p, to);
+    if (state.lib.prompts.indexOf(p) >= 0) openItem(p);
+    scheduleSave();
+    hud(to ? `Saved in ${short(placeName(to))}` : 'Saved as a Prompt', 'check');
+  }
+
+  /* ============================================================
      Browser fallback (lets the UI run in a normal browser for testing)
      ============================================================ */
 
@@ -5373,7 +5716,8 @@
         leftOpen: async () => window.__leftOpen || []
       },
       window: { minimize() {}, toggleMaximize() {}, close() {} },
-      on: (event, f) => event === 'own' && channel.addEventListener('message', (e) => f(e.data))
+      on: (event, f) => (event === 'own' ? channel.addEventListener('message', (e) => f(e.data)) : ((window.__events ||= {})[event] = f)),
+      ...window.__api // what a test adds, such as another device
     };
   }
 
@@ -5386,6 +5730,7 @@
       state.info = (await api.info()) || {};
       const raw = await api.load();
       state.lib = raw ? PV.normalizeLibrary(raw) : PV.createDefaultLibrary(Date.now());
+      if (!raw && Mobile.on) setUpPhone();
       // Tidy up: old deleted prompts and blank prompts left over from a previous session.
       const before = state.lib.prompts.length;
       PV.purgeTrash(state.lib, Date.now());
@@ -5415,11 +5760,12 @@
       watchPower();
       window.PVSound.setOwn(settings().ownClick && settings().ownClick.sound);
       bindEvents();
+      connectDevices();
       if (settings().startHome) state.view = 'home';
       ensureSelection();
       renderAll();
 
-      if (!settings().welcomed) startWelcome();
+      if (!settings().welcomed && !Mobile.on) startWelcome();
       const restored = sessionStorage.getItem('restored');
       sessionStorage.removeItem('restored');
       const intro = settings().intro && !state.info.startHidden && !restored;
@@ -5433,7 +5779,8 @@
       reopenOwns();
       tellTaskbar();
       if (state.info.asked) onAsked(state.info.asked);
-      else setTimeout(tourOnce, intro ? 3400 : 700);
+      else if (!Mobile.on) setTimeout(tourOnce, intro ? 3400 : 700);
+      if (Mobile.on) startPhone();
     } catch (err) {
       console.error(err);
       Intro.dismiss();
