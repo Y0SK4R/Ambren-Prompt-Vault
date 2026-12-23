@@ -214,11 +214,27 @@ jobs:
       - shell: pwsh
         run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/Ambren-Setup-*.exe).FullName
 
+  scan:
+    name: Scan with Windows Security
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: Ambren-Windows
+          path: dist
+      - shell: pwsh
+        run: ./test/e2e/scan.ps1 -Folder dist
+
   # Only on main, once everything above has passed, and only for a version that isn't out yet.
   release:
     name: Publish the release
     if: github.ref == 'refs/heads/main'
-    needs: [build, test, android, use, upgrade]
+    needs: [build, test, android, use, upgrade, scan]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
