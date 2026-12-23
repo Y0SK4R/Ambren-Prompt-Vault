@@ -39,11 +39,12 @@
   };
 
   const short = (version) => String(version || '').split('.').slice(0, 2).join('.');
-  /** The news of a version, and what came before it if that hasn't been seen. */
+  /** The news of a version, and what came after the version you had: `seen`, '' if that was before there was news. */
   const newsFor = (version, seen) => {
     const all = Object.keys(NEWS); // newest first
     const from = all.indexOf(short(version));
     if (from < 0) return null;
+    if (seen === undefined) return NEWS[all[from]];
     const until = all.indexOf(short(seen));
     return all.slice(from, until < 0 ? undefined : Math.max(until, from + 1)).flatMap((v) => NEWS[v]);
   };
