@@ -72,6 +72,18 @@
     if (!entry.steps.length) delete history[id];
   }
 
+  /** Keeps a text that had to give way to `now` as a version of its own, just before it. */
+  function aside(history, id, now, lost, t) {
+    const entry = history[id] || (history[id] = { at: Math.min(now.at, t), title: now.title, text: now.text, steps: [] });
+    const all = versions(entry);
+    const last = all[all.length - 1];
+    if (all.some((v) => v.text === lost.text && v.title === lost.title)) {
+      if (!entry.steps.length) delete history[id];
+      return;
+    }
+    entry.steps.push([t, ...change(last.text, lost.text), lost.title], [t, ...change(lost.text, now.text), now.title]);
+  }
+
   /** Forgets the prompts that aren't there any more. Says whether there were any. */
   function tidy(history, ids) {
     const there = new Set(ids);
@@ -80,5 +92,5 @@
     return gone.length > 0;
   }
 
-  return { TOGETHER, change, normalize, versions, note, tidy };
+  return { TOGETHER, change, normalize, versions, note, aside, tidy };
 })());
