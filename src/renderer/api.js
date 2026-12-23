@@ -8,7 +8,9 @@
   const T = window.__TAURI__;
   if (!T) return;
   const invoke = T.core.invoke;
-  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar'];
+  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar', 'phones', 'reading'];
+  const phone = !!window.PVMobile && window.PVMobile.on; // the small windows are without it
+  const nothing = async () => null;
 
   const win = {
     minimize: () => invoke('win_minimize'),
@@ -18,6 +20,9 @@
     keepOnTop: (on) => invoke('win_keep_on_top', { on }),
     snap: (side) => invoke('win_snap', { side })
   };
+
+  /** What the page keeps about each connected device, see exchange.js. */
+  const peers = { load: (id) => invoke('peer_load', { id }), save: (id, value) => invoke('peer_save', { id, value }) };
 
   window.PVApi = {
     info: () => invoke('app_info'),
@@ -41,6 +46,17 @@
       read: (folder, name) => invoke('backup_read', { folder, name }),
       pick: () => invoke('backup_pick'),
       chooseFolder: () => invoke('backup_folder')
+    },
+    peers,
+    // On the computer. Phones ask with the event 'phones': { what: 'ask', n } or { what: 'devices', new }.
+    phones: {
+      list: () => invoke('phones_list'),
+      /** A new code to scan: { code, seconds }, or null when there's no room for another device. */
+      offer: () => invoke('phones_offer'),
+      endOffer: () => invoke('phones_end_offer'),
+      drop: (id, lost) => invoke('phones_drop', { id, lost: !!lost }),
+      take: (n) => invoke('phones_take', { n }),
+      answer: (n, answer) => invoke('phones_answer', { n, answer })
     },
     flushed: () => invoke('app_flushed'),
     copy: (text) => invoke('clipboard_write', { text }),
@@ -94,6 +110,42 @@
       if (EVENTS.includes(event)) T.event.listen(event, (e) => callback(e.payload));
     }
   };
+
+  if (phone) {
+    // What a phone doesn't have, or has in another way.
+    Object.assign(window.PVApi, {
+      showWindow: nothing,
+      flushed: nothing,
+      showMain: nothing,
+      taskbar: nothing,
+      notify: nothing, // Ambren only speaks while it's open there
+      voice: { status: async () => ({ supported: false, installed: false, size: 0 }), cancelDownload: nothing },
+      own: { open: nothing, post() {}, leftOpen: async () => [] },
+      bar: null,
+      desk: null,
+      phones: null,
+      phone: {
+        ready: () => invoke('phone_ready'),
+        shared: () => invoke('phone_shared'),
+        buzz: (kind) => invoke('phone_buzz', { kind }),
+        bars: (dark) => invoke('phone_bars', { dark }),
+        /** Changes the fingerprint lock. Resolves to how it is after that: { on, after, able }. */
+        lock: (on, after) => invoke('phone_lock', { on, after }),
+        /** The prompts for the widget as text, or null to show none. */
+        widget: (list) => invoke('phone_widget', { list }),
+        used: () => invoke('phone_used'),
+        /** The text in a picture from the 'camera', the 'gallery' or another app ('shared'). Null without one. */
+        picture: (from) => invoke('picture_text', { from }),
+        erase: () => invoke('phone_erase')
+      },
+      computer: {
+        join: (code, name) => invoke('computer_join', { code, name }),
+        ask: (message) => invoke('computer_ask', { message }),
+        leave: () => invoke('computer_leave')
+      }
+    });
+    return;
+  }
 
   // The window has no system title bar: toolbars move it, and double-clicking one maximizes it.
   document.addEventListener('mousedown', (e) => {

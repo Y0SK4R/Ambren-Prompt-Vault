@@ -56,7 +56,7 @@
   };
   const DOCK_FIRST = ['home', 'all', 'links', 'favorites', 'recent', 'new', 'search', 'settings'];
   // The categories of Settings.
-  const SETTINGS_PAGES = ['you', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'help'];
+  const SETTINGS_PAGES = ['you', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'phone', 'help'];
   const DOCK_LEAVES = ['bubble', 'slide', 'fade'];
   const BUBBLES = ['round', 'drop', 'star'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
@@ -83,6 +83,11 @@
     settingsPage: 'you', // the category of Settings that was open last
     lastWrite: null, // where you stopped writing: { id, at, when, words }
     battery: true, // fewer effects on battery power
+    buzz: true, // a phone taps back when you copy, pin or hold something
+    exchanged: {}, // what this library had in common with each connected device, see exchange.js
+    outbox: {}, // what's on its way to each of them
+    arrived: [], // what the computer sent to this phone, until it's been looked at
+    got: [], // what came from them lately, so that nothing arrives twice
     rules: [], // the user's own sorting rules, see normalizeRules
     introSound: true, // and its sound
     clickSounds: false,
@@ -533,6 +538,24 @@
     return items.includes('settings') ? items : items.concat('settings');
   }
 
+  function normalizeExchanged(marks) {
+    const all = marks && typeof marks === 'object' && !Array.isArray(marks) ? Object.entries(marks) : [];
+    return Object.fromEntries(all.filter(([id, mark]) => /^[\w-]{1,60}$/.test(id) && typeof mark === 'string' && mark && mark.length < 200));
+  }
+
+  /** Something sent from one device to another, or null: { id, title, text, link, at }. */
+  function normalizeParcel(raw) {
+    if (!raw || typeof raw !== 'object' || !str(raw.id) || !str(raw.text).trim()) return null;
+    return { id: str(raw.id).slice(0, 59), title: str(raw.title).slice(0, 300), text: str(raw.text).slice(0, 500000), link: raw.link === true, at: Number.isFinite(raw.at) ? raw.at : 0 };
+  }
+
+  const MOST_PARCELS = 20;
+  function normalizeOutbox(raw) {
+    const all = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.entries(raw) : [];
+    const lists = all.filter(([id, list]) => /^[\w-]{1,60}$/.test(id) && Array.isArray(list)).map(([id, list]) => [id, list.map(normalizeParcel).filter(Boolean).slice(-MOST_PARCELS)]);
+    return Object.fromEntries(lists.filter(([, list]) => list.length));
+  }
+
   function normalizeHome(list) {
     const parts = new Map();
     (Array.isArray(list) ? list : []).concat(Object.keys(HOME_PARTS).map((id) => ({ id }))).forEach((h) => {
@@ -550,7 +573,7 @@
   function normalizeLastWrite(w) {
     if (!w || typeof w !== 'object' || !w.id) return null;
     const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
-    return { id: str(w.id), at: n(w.at), when: n(w.when), words: str(w.words).slice(-160) };
+    return { id: str(w.id), at: n(w.at), when: n(w.when), words: str(w.words).slice(-160), on: w.on === 'phone' ? 'phone' : 'computer' };
   }
 
   function normalizeSettings(s) {
@@ -577,6 +600,11 @@
       settingsPage: SETTINGS_PAGES.includes(src.settingsPage) ? src.settingsPage : DEFAULT_SETTINGS.settingsPage,
       lastWrite: normalizeLastWrite(src.lastWrite),
       battery: src.battery !== false,
+      buzz: src.buzz !== false,
+      exchanged: normalizeExchanged(src.exchanged),
+      outbox: normalizeOutbox(src.outbox),
+      arrived: (Array.isArray(src.arrived) ? src.arrived : []).map(normalizeParcel).filter(Boolean).slice(-MOST_PARCELS),
+      got: (Array.isArray(src.got) ? src.got : []).filter((id) => typeof id === 'string' && id && id.length < 60).slice(-40),
       rules: normalizeRules(src.rules),
       intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,
       introSound: typeof src.introSound === 'boolean' ? src.introSound : DEFAULT_SETTINGS.introSound,
@@ -1156,6 +1184,8 @@
     DOCK_ITEMS,
     DOCK_FIRST,
     SETTINGS_PAGES,
+    MOST_PARCELS,
+    normalizeParcel,
     isPicture,
     startOwnOrder,
     moveInOrder,

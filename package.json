@@ -1,7 +1,7 @@
 {
   "name": "prompt-vault",
   "productName": "Ambren",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "A clean, Apple-style desktop app for Windows to save, organize and quickly copy your AI chatbot prompts and useful links.",
   "author": "Ambren",
   "license": "MIT",
@@ -10,7 +10,9 @@
     "start": "tauri dev",
     "test": "node --test test/*.test.js",
     "test:native": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "dist": "tauri build"
+    "dist": "tauri build",
+    "dist:android": "tauri android build --apk --target aarch64",
+    "tauri": "tauri"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

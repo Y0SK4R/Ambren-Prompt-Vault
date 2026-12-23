@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.prompt_vault" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- What's there until the page is drawn. -->
+        <item name="android:windowBackground">@color/behind</item>
+    </style>
+</resources>

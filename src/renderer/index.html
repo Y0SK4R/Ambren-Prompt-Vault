@@ -2,10 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
     <title>Ambren</title>
     <link rel="stylesheet" href="fonts/inter.css" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="phone.css" />
   </head>
   <body>
     <div id="app">
@@ -21,6 +22,7 @@
         <div id="list-header">
           <h1></h1>
           <span class="sub"></span>
+          <button id="find-btn" class="icon-btn only-slim" data-action="search" title="Search" aria-label="Search"></button>
           <button id="sort-btn" class="icon-btn" title="Sort" aria-label="Sort"></button>
           <button id="library-btn" class="icon-btn" data-action="library" title="More" aria-label="Tags, Recently Deleted and more"></button>
         </div>
@@ -90,14 +92,17 @@
     <script src="../shared/days.js"></script>
     <script src="../shared/history.js"></script>
     <script src="../shared/lib.js"></script>
+    <script src="../shared/sync.js"></script>
+    <script src="../shared/exchange.js"></script>
     <script src="../shared/page.js"></script>
     <script src="../shared/gather.js"></script>
     <script src="../shared/starters.js"></script>
     <script src="../shared/qr.js"></script>
     <script src="../shared/speech.js"></script>
-    <script src="api.js"></script>
     <script src="icons.js"></script>
     <script src="motion.js"></script>
+    <script src="phone.js"></script>
+    <script src="api.js"></script>
     <script src="dock.js"></script>
     <script src="sound.js"></script>
     <script src="voice.js"></script>
@@ -109,6 +114,8 @@
     <script src="tour.js"></script>
     <script src="bring.js"></script>
     <script src="welcome.js"></script>
+    <script src="devices.js"></script>
+    <script src="pocket.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

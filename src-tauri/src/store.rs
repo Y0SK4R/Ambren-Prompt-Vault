@@ -2,6 +2,7 @@
 //! Writes are atomic (temp file + rename) and the previous good copy is kept as a .bak.
 //! A file that can't be read is set aside (never overwritten) so nothing is lost.
 
+use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde_json::Value;
 use std::{
     fs, io,
@@ -109,6 +110,45 @@ impl Store {
         let tmp = file.with_extension("tmp");
         fs::write(&tmp, serde_json::to_vec(value)?)?;
         fs::rename(tmp, file)
+    }
+
+    fn peer(&self, id: &str) -> Option<PathBuf> {
+        let fine = (1..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        fine.then(|| self.dir.join("devices").join(format!("{id}.gz")))
+    }
+
+    /// What was the same here and on another device after they last spoke. It's as large as the library, so it's zipped.
+    pub fn load_peer(&self, id: &str) -> Value {
+        let read = |file| serde_json::from_reader(io::BufReader::new(GzDecoder::new(fs::File::open(file).ok()?))).ok();
+        self.peer(id).and_then(read).unwrap_or(Value::Null)
+    }
+
+    /// Null takes it away.
+    pub fn save_peer(&self, id: &str, value: &Value) -> io::Result<()> {
+        let file = self.peer(id).ok_or(io::ErrorKind::InvalidInput)?;
+        if value.is_null() {
+            return fs::remove_file(file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+        }
+        fs::create_dir_all(self.dir.join("devices"))?;
+        let tmp = file.with_extension("tmp");
+        let mut zip = GzEncoder::new(Vec::new(), Compression::default());
+        serde_json::to_writer(&mut zip, value)?;
+        fs::write(&tmp, zip.finish()?)?;
+        fs::rename(tmp, file)
+    }
+
+    /// Everything this app wrote here: the library, versions, backups and what it knows of other devices.
+    #[cfg(any(target_os = "android", test))]
+    pub fn erase(&self) {
+        for name in ["backups", "devices"] {
+            let _ = fs::remove_dir_all(self.dir.join(name));
+        }
+        for file in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            if ["library.", "history.", "backdrop."].iter().any(|n| name.starts_with(n)) {
+                let _ = fs::remove_file(file.path());
+            }
+        }
     }
 
     fn write(&self, json: &[u8]) -> io::Result<()> {
@@ -231,5 +271,19 @@ mod tests {
         s.remove_old_caches();
         assert!(!s.dir.join("Code Cache").exists());
         assert!(s.load().is_some());
+    }
+
+    #[test]
+    fn erasing_leaves_nothing_of_the_library() {
+        let dir = std::env::temp_dir().join(format!("ambren-erase-{}", std::process::id()));
+        for name in ["library.json", "library.json.bak", "history.json", "backdrop.json", "other.txt", "backups/a.ambren", "devices/x.json"] {
+            let file = dir.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "secret").unwrap();
+        }
+        Store::new(dir.clone()).erase();
+        let left: Vec<_> = fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name()).collect();
+        assert_eq!(left, ["other.txt"]);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

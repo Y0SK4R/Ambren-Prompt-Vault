@@ -1,6 +1,6 @@
 [package]
 name = "prompt-vault"
-version = "2.2.0"
+version = "2.3.0"
 description = "Save, organize and quickly copy your AI chatbot prompts and useful links."
 edition = "2021"
 license = "MIT"
@@ -8,28 +8,43 @@ publish = false
 
 [lib]
 name = "prompt_vault_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
-tauri-plugin-single-instance = "2"
-tauri-plugin-global-shortcut = "2"
+tauri = { version = "2", features = ["image-png"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-clipboard-manager = "2"
-tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-reqwest = { version = "0.12", default-features = false, features = ["native-tls", "gzip"] }
+reqwest = { version = "0.12", default-features = false, features = ["gzip"] }
 encoding_rs = "0.8"
 base64 = "0.22"
 url = "2"
-tokio = { version = "1", features = ["net", "time"] }
-whisper-rs = { version = "0.16", features = ["raw-api"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 sha2 = "0.10"
 flate2 = "1"
+# The encrypted connection with a phone.
+snow = "0.10"
+getrandom = "0.3"
+if-addrs = "0.13"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
+whisper-rs = { version = "0.16", features = ["raw-api"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Reads the text in a picture.
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
@@ -40,6 +55,9 @@ windows-core = "0.62"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 
 [dev-dependencies]
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
+image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 # Small matters more than fast here: the work is reading and writing one file.
@@ -52,4 +70,22 @@ strip = true
 
 # Turning speech into text is the one thing that has to be fast.
 [profile.release.package.whisper-rs-sys]
+opt-level = 3
+
+# And reading a picture on a phone.
+[profile.release.package.rten]
+opt-level = 3
+[profile.release.package.rten-simd]
+opt-level = 3
+[profile.release.package.rten-vecmath]
+opt-level = 3
+[profile.release.package.rten-gemm]
+opt-level = 3
+[profile.test.package.rten]
+opt-level = 3
+[profile.test.package.rten-simd]
+opt-level = 3
+[profile.test.package.rten-vecmath]
+opt-level = 3
+[profile.test.package.rten-gemm]
 opt-level = 3

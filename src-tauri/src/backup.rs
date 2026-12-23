@@ -29,7 +29,7 @@ pub fn is_name(name: &str) -> bool {
 }
 
 /// Those that can go: all but the last seven, the first of each month, and the last few from before restoring.
-fn extra(names: &[String]) -> Vec<&String> {
+pub fn extra(names: &[String]) -> Vec<&String> {
     let (mut before, mut daily): (Vec<_>, Vec<_>) = names.iter().filter(|n| is_name(n)).partition(|n| n.contains(BEFORE));
     before.sort();
     daily.sort();
