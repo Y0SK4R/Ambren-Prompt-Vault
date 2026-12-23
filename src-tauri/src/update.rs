@@ -5,7 +5,7 @@
 use crate::fetch;
 use serde::Serialize;
 use serde_json::Value;
-use std::{fs, path::Path, path::PathBuf, sync::atomic::AtomicBool};
+use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
 
 const LATEST: &str = "https://api.github.com/repos/Y0SK4R/prompt-vault/releases/latest";
 /// The second one is for when the project gets the app's name on GitHub too.
@@ -72,7 +72,7 @@ pub async fn download(release: &Release, dir: PathBuf, progress: impl Fn(f64)) -
 /// Starts the installer, which waits for the app to end and opens it again. `hidden` shows nothing,
 /// and the app comes back in the tray.
 #[cfg(not(target_os = "android"))]
-pub fn install(file: &Path, hidden: bool) -> std::io::Result<()> {
+pub fn install(file: &std::path::Path, hidden: bool) -> std::io::Result<()> {
     let mut setup = std::process::Command::new(file);
     setup.args([if hidden { "/S" } else { "/P" }, "/UPDATE", "/R"]);
     if hidden {

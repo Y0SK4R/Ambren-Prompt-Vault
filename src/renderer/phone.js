@@ -277,11 +277,11 @@
     );
     document.addEventListener('touchmove', (e) => from && Math.hypot(at(e).x - from.x, at(e).y - from.y) > 9 && clearTimeout(timer), { passive: true, capture: true });
     ['touchend', 'touchcancel'].forEach((t) => document.addEventListener(t, () => clearTimeout(timer), true));
-    // Android sends one of its own, a bit later.
+    // Android sends one of its own, a bit later. A right click with a mouse is just that.
     window.addEventListener(
       'contextmenu',
       (e) => {
-        if (!e.isTrusted || e.target.closest('input, textarea')) return;
+        if (!e.isTrusted || e.pointerType === 'mouse' || e.target.closest('input, textarea')) return;
         e.preventDefault();
         e.stopImmediatePropagation();
       },

@@ -2,6 +2,9 @@
 //! The page (src/renderer) can only use the commands in common.rs and in desktop.rs or mobile.rs;
 //! src/renderer/api.js lists them.
 
+// Each side uses only its part of what they share.
+#![cfg_attr(target_os = "android", allow(dead_code))]
+
 mod backup;
 mod common;
 mod fetch;
