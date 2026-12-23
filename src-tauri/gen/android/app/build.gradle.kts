@@ -20,7 +20,7 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.promptvault.app"
-        minSdk = 28
+        minSdk = 34 // Android 14
         // 37 asks for a permission of its own to talk to a computer at home.
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

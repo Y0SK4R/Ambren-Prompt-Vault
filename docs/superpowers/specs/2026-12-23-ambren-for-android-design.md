@@ -8,6 +8,7 @@
 - The library on the phone and on the computer stay the same.
 - The phone has its own full copy, so everything works anywhere.
 - One project: the phone and Windows app share their code and version number.
+- It runs on Android 14 and newer.
 
 **Not in the first version:** voice typing, the Play Store, iPhone, more than one computer, syncing away from home.
 

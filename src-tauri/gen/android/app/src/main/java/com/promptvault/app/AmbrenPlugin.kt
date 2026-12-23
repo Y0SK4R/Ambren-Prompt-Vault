@@ -111,7 +111,7 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
   fun buzz(invoke: Invoke) {
     val kind = when (invoke.parseArgs(BuzzArgs::class.java).kind) {
       "hold" -> HapticFeedbackConstants.LONG_PRESS
-      "done" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+      "done" -> HapticFeedbackConstants.CONFIRM
       else -> HapticFeedbackConstants.CLOCK_TICK
     }
     activity.runOnUiThread { page?.performHapticFeedback(kind) }
@@ -125,7 +125,7 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
       val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
       bars.isAppearanceLightStatusBars = !dark
       bars.isAppearanceLightNavigationBars = !dark
-      if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+      activity.window.isNavigationBarContrastEnforced = false
     }
     invoke.resolve()
   }
