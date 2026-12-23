@@ -86,6 +86,7 @@
     buzz: true, // a phone taps back when you copy, pin or hold something
     exchanged: {}, // what this library had in common with each connected device, see exchange.js
     outbox: {}, // what's on its way to each of them
+    arrived: [], // what the computer sent to this phone, until it's been looked at
     got: [], // what came from them lately, so that nothing arrives twice
     rules: [], // the user's own sorting rules, see normalizeRules
     introSound: true, // and its sound
@@ -602,6 +603,7 @@
       buzz: src.buzz !== false,
       exchanged: normalizeExchanged(src.exchanged),
       outbox: normalizeOutbox(src.outbox),
+      arrived: (Array.isArray(src.arrived) ? src.arrived : []).map(normalizeParcel).filter(Boolean).slice(-MOST_PARCELS),
       got: (Array.isArray(src.got) ? src.got : []).filter((id) => typeof id === 'string' && id && id.length < 60).slice(-40),
       rules: normalizeRules(src.rules),
       intro: typeof src.intro === 'boolean' ? src.intro : DEFAULT_SETTINGS.intro,

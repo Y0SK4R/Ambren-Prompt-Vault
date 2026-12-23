@@ -787,7 +787,11 @@ mod tests {
     }
 
     fn many(host: &Host) -> usize {
-        host.devices().as_array().unwrap().len()
+        host.devices().as_array().unwrap().iter().filter(|d| d["lost"] == false).count()
+    }
+
+    fn lost(host: &Host) -> usize {
+        host.devices().as_array().unwrap().len() - many(host)
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -873,7 +877,19 @@ mod tests {
         let second = host.devices()[0]["id"].as_str().unwrap().to_string();
         host.drop_device(&second, true);
         assert_eq!(many(&host), 2);
-        assert_eq!(phones[1].ask(&json!({ "state": 1 })).await.unwrap(), json!({ "erase": true }));
+        assert_eq!(lost(&host), 1);
+        let erased = AtomicUsize::new(0);
+        let message = json!({ "state": 1 });
+        let answer = phones[1].ask_or(&message, async {
+            assert_eq!(lost(&host), 1, "the computer doesn't think that it's done yet");
+            erased.fetch_add(1, Ordering::SeqCst);
+        });
+        assert_eq!(answer.await.unwrap(), json!({ "erase": true }));
+        assert_eq!(erased.load(Ordering::SeqCst), 1);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!((lost(&host), many(&host), phones[1].computer()), (0, 2, None));
+        let nothing = phones[2].ask_or(&message, async { panic!("only the lost one is erased") });
+        assert!(nothing.await.unwrap()["erase"].is_null());
         assert!(phones[2].ask(&json!({})).await.unwrap()["erase"].is_null());
 
         phones[2].leave().await.unwrap();

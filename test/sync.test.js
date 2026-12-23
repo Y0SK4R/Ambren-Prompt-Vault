@@ -251,3 +251,10 @@ test('three devices, a bad network and hundreds of changes end the same everywhe
     });
   }
 });
+
+test('where the last words were written goes by when, also when a clock is wrong', () => {
+  const at = (when) => (l, a) => (l.settings.lastWrite = { id: a.id, at: 3, words: 'abc', when: T + when * HOUR, on: 'phone' });
+  const last = (mine, theirs) => (both([text('a')], at(mine), at(theirs + 3), 3 * HOUR).state.settings.lastWrite.when - T) / HOUR;
+  assert.equal(last(5, 4), 5);
+  assert.equal(last(5, 6), 6);
+});

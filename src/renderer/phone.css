@@ -16,7 +16,7 @@
   overscroll-behavior: none;
 }
 
-.android :is(.traffic, .ways, kbd, .menu-item .hint, [data-action='speak'], [data-action='export-md']) {
+.android :is(.traffic, .ways, [data-action='speak'], [data-action='export-md']) {
   display: none;
 }
 
@@ -55,6 +55,11 @@
 
 /* fingers have no hover */
 @media (hover: none) {
+  /* With a mouse there's a keyboard too, so then the shortcuts are shown. */
+  .android :is(kbd, .menu-item .hint) {
+    display: none;
+  }
+
   .android :is(.chip-btn:not([aria-pressed='true']), .home-search, .home-card, .home-wide):hover {
     background: var(--field);
   }
@@ -835,4 +840,105 @@
 
 .slim .cal-strip span {
   display: grid;
+}
+
+/* what the computer sent, on top until it's been looked at */
+.arrived {
+  position: fixed;
+  left: calc(12px + var(--room-left));
+  right: calc(12px + var(--room-right));
+  top: calc(var(--room-top) + 10px);
+  z-index: 48;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 16px;
+  border-radius: calc(24px * var(--round));
+  background: var(--hud);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: var(--shadow-pop);
+  animation: arrive 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.arrived.closing {
+  opacity: 0;
+  transform: translateY(-14px);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
+}
+
+.arrived .what {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.arrived .what > .icon {
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.arrived .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.arrived :is(small, strong, .grow span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arrived :is(small, .grow span) {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.arrived strong {
+  margin: 2px 0;
+  font-size: 16.5px;
+  white-space: nowrap;
+}
+
+.arrived .grow span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.arrived .do {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.arrived .do .btn {
+  flex: 1;
+  height: 44px;
+  border-radius: calc(22px * var(--round));
+  font-size: 15px;
+}
+
+/* the text that was read from a picture */
+.field:has(#picture-title) {
+  margin-bottom: 14px;
+}
+
+#picture-text {
+  height: min(38vh, 320px);
+  resize: none;
+  line-height: 1.5;
+}
+
+.android.keyboard #picture-text {
+  height: 22vh;
 }

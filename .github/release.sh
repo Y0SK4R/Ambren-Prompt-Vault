@@ -8,5 +8,5 @@ if gh release view "v$version" >/dev/null 2>&1; then
 fi
 # The first line of the notes is the title.
 tail -n +3 docs/release-notes.md > notes.md
-gh release create "v$version" "dist/Ambren-Setup-$version.exe" "dist/Ambren-$version-Portable.exe" "dist/Prompt-Vault-Setup-$version.exe" \
+gh release create "v$version" "dist/Ambren-Setup-$version.exe" "dist/Ambren-$version-Portable.exe" "dist/Prompt-Vault-Setup-$version.exe" "dist/Ambren-$version.apk" \
   --target "$GITHUB_SHA" --title "Ambren $version" --notes-file notes.md --latest

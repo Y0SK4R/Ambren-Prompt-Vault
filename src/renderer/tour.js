@@ -13,6 +13,11 @@
     return `<div class="art-squares">${html}</div>`;
   };
   const NEWS = {
+    '2.3': [
+      { art: `<div class="art-icons">${I.window}${I.refresh}${I.phone}</div>`, title: 'Ambren on your phone', text: 'The same prompts and links on your Android phone, over your own Wi-Fi. Open Settings, then Phone, and scan the code. Each code works once.' },
+      { art: `<div class="art-icons">${I.phone}${I.forward}${I.window}</div>`, title: 'From one to the other', text: 'Send a prompt or link to your phone, or from your phone to here, ready to paste. And continue on one where you stopped writing on the other.' },
+      { art: `<div class="art-icons">${I.camera}${I.image}${I.star}</div>`, title: 'Made for a phone', text: 'Take a photo of text and it becomes a prompt. Put your favorite prompts on the home screen, and lock Ambren with your fingerprint.' }
+    ],
     '2.2': [
       { art: `<div class="art-icons">${I.person}${I.brush}${I.dock}${I.gear}</div>`, title: 'Settings without the scrolling', text: 'They now cover the whole window, with a category for everything. Search looks through all of them at once.' },
       { art: `<div class="art-icons">${I.person}${I.image}${I.pin}</div>`, title: 'Make it yours', text: 'Add your own picture next to the greeting, and one behind everything. Pin prompts to the top, or sort by “Your Own Order” and drag them where you like. In Settings you choose which buttons are in the dock.' },

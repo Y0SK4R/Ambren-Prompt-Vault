@@ -4,7 +4,7 @@
 
 <h1 align="center">Ambren</h1>
 
-I created this app to save, organize and copy my AI prompts. It's a Windows 11 desktop app with a design based on Apple's style: a glass dock, soft animations, and light and dark mode.
+I created this app to save, organize and copy my AI prompts. It's an app for Windows 11 and Android with a design based on Apple's style: a glass dock, soft animations, and light and dark mode.
 
 ![The home screen of Ambren](docs/screenshot-light.png)
 
@@ -19,6 +19,7 @@ I created this app to save, organize and copy my AI prompts. It's a Windows 11 d
 - **Works from anywhere.** `Ctrl+Shift+Space` opens a small bar on top of what you're doing: type a few letters, press Enter, and the prompt is copied.
 - **Reads your text files.** Drop `.txt` or `.md` files on it and it finds the prompts in them and sorts them.
 - **Keeps everything safe.** It makes one small backup a day, and every prompt can go back to how it was before.
+- **Comes along on your phone.** The Android app has the same prompts and links, over your own Wi-Fi. You connect it once with a QR code, and send things from one to the other. It reads text from a photo, has a widget and a fingerprint lock.
 - **Updates itself.**
 
 There's more in the app itself, like themes, colors that move slowly, a dock that leaves as a star, keyboard sounds and a little snow in December.
@@ -29,15 +30,17 @@ There's more in the app itself, like themes, colors that move slowly, a dock tha
 
 Get it from the [latest release](https://github.com/Y0SK4R/prompt-vault/releases/latest). The **Setup** file installs it, the **Portable** one just runs. It works on 64-bit Windows 10 and 11.
 
+The **.apk** is for phones with Android 14 or newer. Open it on the phone, and allow your browser to install apps when Android asks.
+
 Windows may say it "protected your PC", because the app isn't signed. Click **More info**, then **Run anyway**.
 
 ## Your data
 
-Everything stays on your computer, in `%APPDATA%\Prompt Vault\library.json`. (The app used to be called Prompt Vault.) There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
+Everything stays on your own devices. On your computer it's in `%APPDATA%\Prompt Vault\library.json`. (The app used to be called Prompt Vault.) There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
 
 ## Building it yourself
 
-It's made with [Tauri](https://tauri.app): Rust for the Windows part, plain HTML, CSS and JavaScript for the rest. Voice typing uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
+It's made with [Tauri](https://tauri.app): Rust and a little Kotlin for the inside, plain HTML, CSS and JavaScript for the rest. Voice typing uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), the phone reads QR codes with [jsQR](https://github.com/cozmo/jsQR), and text in pictures with the models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) and [rten](https://github.com/robertknight/rten).
 
 You need [Node.js](https://nodejs.org), [Rust](https://rustup.rs), the [Microsoft C++ Build Tools](https://tauri.app/start/prerequisites/), [CMake](https://cmake.org) and [LLVM](https://llvm.org).
 
@@ -47,6 +50,8 @@ npm start      # run it
 npm test       # test it
 npm run dist   # build the installer
 ```
+
+For the Android app you also need the [Android tools](https://tauri.app/start/prerequisites/#android). `npm run dist:android` builds it.
 
 ## License
 

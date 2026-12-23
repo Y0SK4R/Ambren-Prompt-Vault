@@ -216,6 +216,7 @@
       await api.save(state.lib);
       await saveHistory();
       tellTaskbar();
+      if (pocket) pocket.tellWidget();
     } catch (err) {
       dirty = true;
       console.error(err);
@@ -1258,9 +1259,11 @@
     log('written');
   }
 
+  const HERE = Mobile.on ? 'phone' : 'computer';
+
   /** Remembers the exact spot, to go on from the home screen. `field` may have folded sections. */
   function markSpot(p, value, at) {
-    settings().lastWrite = { id: p.id, at, words: value.slice(Math.max(0, at - 160), at).replace(window.PVWriting.FOLD, ''), when: Date.now() };
+    settings().lastWrite = { id: p.id, at, words: value.slice(Math.max(0, at - 160), at).replace(window.PVWriting.FOLD, ''), when: Date.now(), on: HERE };
   }
 
   const cards = (list) => `<div class="home-cards">${list.map(cardHtml).join('')}</div>`;
@@ -1276,7 +1279,7 @@
       const p = w && findPrompt(w.id);
       if (!p || p.deletedAt || p.archivedAt || !p.content.trim()) return '';
       const words = w.words.split('\n').pop().trim() || w.words.trim();
-      return `<h2>Continue Writing</h2><button class="home-wide" data-action="home-continue">${I.compose}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="end"><bdi>${esc(words)}</bdi><i></i></span></span><small>${esc(PV.formatDate(w.when || p.updatedAt))}</small></button>`;
+      return `<h2>${w.on === HERE ? 'Continue Writing' : `Continue from Your ${w.on === 'phone' ? 'Phone' : 'Computer'}`}</h2><button class="home-wide" data-action="home-continue">${I.compose}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="end"><bdi>${esc(words)}</bdi><i></i></span></span><small>${esc(PV.formatDate(w.when || p.updatedAt))}</small></button>`;
     },
     daily() {
       const p = PV.dailyPrompt(state.lib, Date.now());
@@ -1404,6 +1407,7 @@
       { label: link ? 'Open in Browser' : 'Copy Prompt', icon: link ? I.openOut : I.copy, action: () => useFromHome(p) },
       link ? { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) } : null,
       link ? { label: 'Copy Link', icon: I.copy, action: () => copyPrompt(p) } : { label: 'Open in Its Own Window', icon: I.window, pc: true, action: () => openOwn(p) },
+      sendItem(p),
       { label: 'Show in the List', icon: I.list, action: () => openItem(p) },
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
@@ -2000,24 +2004,58 @@
       state.fill.finish(state.fill.values);
       return;
     }
-    if (PV.isLink(p)) {
-      await finishCopy(p, p.url);
-      return;
-    }
-    if (!PV.plainText(p.content).trim()) {
-      hud('This prompt is empty', 'warn');
-      return;
-    }
+    const text = await textToUse(p, raw);
+    if (text !== null) await finishCopy(p, text);
+  }
+
+  /** What you get when you use an item: the address of a link, or a prompt with its blanks filled in. */
+  async function textToUse(p, raw, verb) {
+    if (PV.isLink(p)) return p.url;
     const text = PV.plainText(p.content);
-    const blanks = PV.extractBlanks(text);
-    if (blanks.length && !raw) {
-      const values = await fillBlanks(p, blanks);
-      if (!values) return;
-      state.varValues.set(p.id, values);
-      await finishCopy(p, PV.fillVariables(text, values));
-    } else {
-      await finishCopy(p, text);
+    if (!text.trim()) {
+      hud('This prompt is empty', 'warn');
+      return null;
     }
+    const blanks = PV.extractBlanks(text);
+    if (!blanks.length || raw) return text;
+    const values = await fillBlanks(p, blanks, verb);
+    if (!values) return null;
+    state.varValues.set(p.id, values);
+    return PV.fillVariables(text, values);
+  }
+
+  /* ---------- to the other device ---------- */
+
+  /** The menu item that sends something to your computer or phone, when there's one. */
+  function sendItem(p) {
+    const to = devices ? devices.targets() : [];
+    if (!to.length) return null;
+    const label = `Send to My ${Mobile.on ? 'Computer' : 'Phone'}`;
+    const icon = Mobile.on ? I.window : I.phone;
+    if (to.length === 1) return { label, icon, action: () => sendTo(p, to[0].id) };
+    return { label: `${label}…`, icon, action: (pos) => openMenu(to.map((d) => ({ label: d.name, icon, action: () => sendTo(p, d.id) })), pos) };
+  }
+
+  async function sendTo(p, id) {
+    const text = await textToUse(p, false, 'send');
+    if (text !== null) await devices.send(id, { id: PV.uid(), title: PV.displayTitle(p), text, link: PV.isLink(p), at: Date.now() });
+  }
+
+  /** Something from the other device. On a computer it's on the clipboard right away. */
+  async function received(parcels, from) {
+    if (pocket) {
+      pocket.received(parcels);
+      return;
+    }
+    const last = parcels[parcels.length - 1];
+    try {
+      await api.copy(last.text);
+    } catch (err) {
+      console.error(err);
+      return;
+    }
+    if (document.hasFocus()) hud('From your phone: ready to paste', 'copy');
+    else api.notify(`From ${devices.nameOf(from)}`, `“${short(last.title)}” is ready to paste.`).catch(console.error);
   }
 
   /** Saves the prompt as a .md file. Blanks are filled in first, like copying, unless raw. */
@@ -2324,6 +2362,7 @@
     return [
       { label: 'Open in Browser', icon: I.openOut, hint: 'Ctrl+O', action: () => openLink(p) },
       { label: 'Copy Link', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      sendItem(p),
       { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) },
       { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
       { sep: true },
@@ -2416,7 +2455,7 @@
 
   /**
    * Fills in the blanks one at a time in the dock, with the text itself as the preview.
-   * verb: 'copy' or 'export'. Resolves to the values, or null when cancelled.
+   * verb: 'copy', 'export' or 'send'. Resolves to the values, or null when cancelled.
    */
   function fillBlanks(p, blanks, verb = 'copy') {
     if (state.fill) state.fill.finish(null);
@@ -2458,7 +2497,7 @@
           <div class="fill">${blank.hint ? `<div class="fill-hint" id="fill-hint">${esc(blank.hint)}</div>` : ''}<div class="dock-field"><em title="${esc(name)}">${esc(name)}</em>${
             blanks.length > 1 ? `<small>${fill.at + 1} of ${blanks.length}</small>` : ''
           }</div></div>
-          <button class="dock-main" data-action="fill-next" title="Enter">${last ? (verb === 'export' ? I.exportDoc + '<span>Export</span>' : I.copy + '<span>Copy</span>') : '<span>Next</span>'}</button>`;
+          <button class="dock-main" data-action="fill-next" title="Enter">${last ? (verb === 'export' ? I.exportDoc + '<span>Export</span>' : verb === 'send' ? (Mobile.on ? I.window : I.phone) + '<span>Send</span>' : I.copy + '<span>Copy</span>') : '<span>Next</span>'}</button>`;
         const box = blankField(blank, values[name], (v) => {
           values[name] = v;
           if (field.tagName === 'TEXTAREA') autosize(field);
@@ -2661,6 +2700,8 @@
     const day = k === today ? 'today' : k === Days.shift(today, -1) ? 'yesterday' : Days.dateOf(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...(k.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
     return time ? `${day}, ${time[1]}:${time[2]}` : day;
   };
+  /** Android gives an address for a folder: content://…/tree/primary%3ADocuments%2FAmbren */
+  const folderName = (folder) => (folder.startsWith('content:') ? decodeURIComponent(folder.split('/').pop()).split(':').pop() || 'The folder you chose' : folder);
   const sizeText = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
   /** The backups there are, newest first, from your folder and from the one next to the library. */
@@ -2676,7 +2717,7 @@
   /** Writes a backup of everything. Resolves to { fallback }, or null when it didn't work anywhere. */
   async function backUp(name = backupName()) {
     await flush();
-    const data = { app: 'Ambren', version: state.info.version, at: Date.now(), library: state.lib, history, backdrop };
+    const data = { app: 'Ambren', version: state.info.version, phone: Mobile.on, at: Date.now(), library: state.lib, history, backdrop };
     const { backupFolder } = settings();
     for (const folder of backupFolder ? [backupFolder, ''] : ['']) {
       try {
@@ -2705,7 +2746,7 @@
     openSheet({
       html: `<h2>Go back to a backup</h2><p>Everything becomes as it was then: prompts, links, calendar and settings. What you have now is backed up first, so you can always return.</p>
         <div class="backups scroll">${files.map((f, i) => `<button data-backup="${i}">${I.clock}<span><b>${esc(backupDay(f.name).replace(/^./, (c) => c.toUpperCase()))}</b>${f.name.includes('before restoring') ? '<small>Before you went back</small>' : ''}</span><small>${sizeText(f.size)}</small></button>`).join('') || '<p class="muted">There are no backups yet.</p>'}</div>`,
-      actions: [Mobile.on ? null : { label: 'Another File…', value: 'file', left: true }, { label: 'Cancel', value: null }].filter(Boolean),
+      actions: [{ label: 'Another File…', value: 'file', left: true }, { label: 'Cancel', value: null }],
       onMount(sheet, submit) {
         let chosen = null;
         sheet.addEventListener('click', (e) => {
@@ -2730,7 +2771,7 @@
       const links = prompts.filter(PV.isLink).length;
       const ok = await confirmSheet({
         title: 'Go back to this backup?',
-        message: `It has ${plural(prompts.length - links, 'prompt')} and ${plural(links, 'link')}, from ${new Date(data.at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}. What you have now is backed up first.`,
+        message: `It has ${plural(prompts.length - links, 'prompt')} and ${plural(links, 'link')}, from ${new Date(data.at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}. What you have now is backed up first.${Object.keys(settings().exchanged).length ? ` It counts as a change made now, so your ${Mobile.on ? 'computer' : 'phone'} goes back too.` : ''}`,
         confirm: 'Go Back'
       });
       if (ok) await restore(data);
@@ -2740,14 +2781,17 @@
   async function restore(data) {
     const time = new Date().toTimeString().slice(0, 5).replace(':', '.');
     if (state.lib.prompts.length && !(await backUp(backupName(` ${time} before restoring`)))) return;
-    const { backup, backupFolder, exchanged } = settings(); // these are about this computer
+    const mine = settings();
+    const other = !!data.phone !== Mobile.on; // a phone's looks don't suit a computer, nor the other way round
     state.lib = PV.normalizeLibrary(data.library);
-    Object.assign(settings(), { backup, backupFolder, exchanged, welcomed: true });
+    const some = (from, keys) => Object.fromEntries(keys.map((k) => [k, from[k]]));
+    if (other) state.lib.settings = { ...mine, ...some(settings(), window.PVSync.SHARED) };
+    else Object.assign(settings(), some(mine, ['backup', 'backupFolder', 'exchanged', 'outbox', 'got', 'arrived']), { welcomed: true });
     history = History.normalize(data.history);
     known.clear();
     try {
       await api.kept.save('history', history);
-      await api.kept.save('backdrop', PV.isPicture(data.backdrop) ? data.backdrop : null);
+      if (!other) await api.kept.save('backdrop', PV.isPicture(data.backdrop) ? data.backdrop : null);
       await api.save(state.lib);
     } catch (err) {
       console.error(err);
@@ -3153,6 +3197,7 @@
     if (PV.isLink(p)) return linkMenuItems(p);
     return [
       { label: 'Copy Prompt', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      sendItem(p),
       PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', action: () => copyPrompt(p, true) } : null,
       { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
       { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
@@ -3562,14 +3607,15 @@
     ['phone', 'Phone', 'phone'],
     ['help', 'Updates & Help', 'refresh']
   ];
-  if (Mobile.on) PAGES.unshift(['phone', 'Computer', 'window'], ...PAGES.splice(0).filter(([id]) => id !== 'phone'));
+  if (Mobile.on) PAGES.unshift(['phone', 'Computer', 'window'], ...PAGES.splice(0).filter(([id]) => id !== 'phone').map((p) => (p[0] === 'help' ? ['help', 'Updates', 'refresh'] : p)));
 
   /** What's only for Windows. A phone keeps it out of sight. */
-  const PC_PAGES = ['voice', 'help'];
-  const PC_ROWS = '[data-set=hotkey], [data-set=closeToTray], [data-set=launchAtLogin], [data-set=remind], [data-set=backupFolder], [data-set=magnify], [data-set=shine], [data-set=dockRest], [data-set=battery], [data-set=typeSounds], [data-set=dockPop], [data-set=keyFeel], [data-choose=hotkeyOpens], [data-choose=desktopDock], [data-choose=dockLeave], [data-choose=bubble], [data-set-dock]';
+  const PC_PAGES = ['voice'];
+  const PC_ROWS = '[data-set=hotkey], [data-set=closeToTray], [data-set=launchAtLogin], [data-set=remind], [data-set=magnify], [data-set=shine], [data-set=dockRest], [data-set=battery], [data-set=typeSounds], [data-set=dockPop], [data-set=keyFeel], [data-choose=hotkeyOpens], [data-choose=desktopDock], [data-choose=dockLeave], [data-choose=bubble], [data-set-dock]';
   function trimSettings(body) {
     $$(PC_ROWS, body).forEach((b) => b.closest('.settings-row').classList.add('pc'));
     $('[data-set=export]', body).closest('.settings-group').classList.add('pc');
+    $('[data-set=welcome]', body).closest('.settings-group').classList.add('pc');
     PC_PAGES.forEach((id) => $(`.set-page[data-page=${id}]`, body).classList.add('pc'));
     const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) walk.currentNode.data = walk.currentNode.data
@@ -3714,7 +3760,8 @@
           ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
           ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Ambren ready in the system tray.')}
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
-        </div></div>
+          ${Mobile.on ? toggle('buzz', 'Vibration', 'A light tap when you copy, swipe or hold something.') : ''}
+        </div></div>${pocket ? `<div id="lock">${pocket.lockHtml}</div>` : ''}
 `)}
         ${page('sorting', `
         <div class="settings-group" id="rules"><h3>Sorting Rules</h3><div class="settings-card">
@@ -3774,12 +3821,10 @@
             <button class="btn" data-set="folder">Show</button></div>
         </div></div>
 `)}
-        ${page('phone', '<div id="devices"></div>' + (Mobile.on ? `<div class="settings-group"><div class="settings-card">
-          ${toggle('buzz', 'Vibration', 'A light tap when you copy, swipe or hold something.')}
-        </div></div>${aboutHtml}` : ''))}
+        ${page('phone', '<div id="devices"></div>')}
         ${page('help', `
         <div class="settings-group" id="updates-group"><h3>Updates</h3><div class="settings-card">
-          ${toggle('updates', 'Update by itself', state.info.portable ? 'Looks on GitHub for new versions a few times a day, and tells you when there is one. Needs internet.' : 'Looks on GitHub for new versions a few times a day, and installs them while you’re not using the app. Needs internet; nothing about you is sent.')}
+          ${Mobile.on ? toggle('updates', 'Look for new versions', 'Asks GitHub a few times a day, and tells you when there is one. Nothing about you is sent.') : toggle('updates', 'Update by itself', state.info.portable ? 'Looks on GitHub for new versions a few times a day, and tells you when there is one. Needs internet.' : 'Looks on GitHub for new versions a few times a day, and installs them while you’re not using the app. Needs internet; nothing about you is sent.')}
           <div class="settings-row"><div class="lbl">New versions<small id="update-hint"></small></div><button class="btn" data-set="update"></button></div>
         </div></div>
         <div class="settings-group"><h3>Help</h3><div class="settings-card">
@@ -3832,7 +3877,7 @@
         }
         $('.mini-dock', m).innerHTML = s.dockItems.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('');
       });
-      $('#backup-where', body).textContent = s.backupFolder || 'Next to your library. A folder on another drive, or one that syncs, is safer.';
+      $('#backup-where', body).textContent = folderName(s.backupFolder) || (Mobile.on ? 'Inside Ambren. They go when you remove Ambren, so a folder of your own is safer.' : 'Next to your library. A folder on another drive, or one that syncs, is safer.');
       $('[data-set=goal]', body).innerHTML = goalLabel(s.goal) + I.chevronDown;
       $('[data-set=remind]', body).innerHTML = AWAY[s.remind] + I.chevronDown;
       $('[data-feel=own]', body).disabled = !s.ownClick;
@@ -4169,7 +4214,7 @@
       if (!b) return;
       const u = updates;
       b.disabled = u.busy;
-      b.textContent = u.ready ? 'Restart and Update' : u.found ? (u.found.canInstall ? 'Update' : 'Open Page') : 'Look Now';
+      b.textContent = u.ready ? (Mobile.on ? 'Install' : 'Restart and Update') : u.found ? (u.found.canInstall ? 'Update' : 'Open Page') : 'Look Now';
       $('#update-hint', body).textContent = u.error || (u.progress != null ? `Downloading ${u.found ? u.found.version : ''}: ${Math.round(u.progress * 100)}%` : u.busy ? 'Looking…' : u.found ? `Version ${u.found.version} is ${u.ready ? 'ready' : 'out'}.` : u.checked ? `You have the latest version, ${state.info.version}.` : `This is version ${state.info.version || ''}.`);
       u.draw = syncUpdate;
     };
@@ -4253,6 +4298,7 @@
     bindWindowButtons(view);
     render();
     devices.mount($('#devices', body));
+    if (pocket) pocket.mountLock($('#lock', body));
     drawRules();
     drawHome();
     drawDock();
@@ -4463,6 +4509,11 @@
         await devices.press(d);
         return;
       }
+      const l = e.target.closest('[data-lock]');
+      if (l) {
+        await pocket.pressLock(l);
+        return;
+      }
       const b = e.target.closest('[data-set]');
       if (!b) return;
       const key = b.dataset.set;
@@ -4665,9 +4716,10 @@
     try {
       updates.found = await api.update.check();
       updates.checked = true;
-      if (updates.found && updates.found.canInstall && (asked || !updates.found.tried)) {
+      if (updates.found && updates.found.canInstall && (asked || (!updates.found.tried && !Mobile.on))) {
         updates.progress = 0;
         updates.ready = await api.update.download();
+        if (Mobile.on && updates.ready) setTimeout(() => installUpdate(false));
       }
     } catch (err) {
       console.error(err);
@@ -4679,7 +4731,7 @@
 
   async function installUpdate(hidden) {
     if (!updates.ready) return;
-    updates.ready = false; // once
+    if (!Mobile.on) updates.ready = false; // once
     try {
       await flush();
       if (dirty) throw new Error('not saved');
@@ -4699,7 +4751,11 @@
   }
 
   function updateCard() {
-    const { found, ready } = updates;
+    const { found, ready, busy, progress } = updates;
+    if (Mobile.on && found) {
+      const s = busy && progress !== null ? `Downloading: ${Math.round(progress * 100)}%` : 'Ambren downloads it, and Android asks whether to install it.';
+      return `<div class="home-wide daily home-card"><span class="open">${I.refresh}<span class="grow"><strong>Version ${esc(found.version)} is out</strong><span class="s">${s}</span></span></span><button class="btn btn-primary btn-pill" data-action="update"${busy ? ' disabled' : ''}>Update</button></div>`;
+    }
     if (!found || (!ready && found.canInstall && !found.tried)) return '';
     return `<div class="home-wide daily home-card"><span class="open">${I.refresh}<span class="grow"><strong>Version ${esc(found.version)} is ${ready ? 'ready' : 'out'}</strong><span class="s">${ready ? 'It installs by itself while you’re away, or right now. It takes a few seconds.' : 'Get it from the release page on GitHub.'}</span></span></span><button class="btn btn-primary btn-pill" data-action="update">${ready ? 'Update Now' : 'Open Page'}</button></div>`;
   }
@@ -5060,6 +5116,7 @@
         [
           { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
           { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
+          ...(pocket ? [{ label: 'Take a Photo of Text…', icon: I.camera, action: () => pocket.picture('camera') }, { label: 'Text from a Picture…', icon: I.image, action: () => pocket.picture('gallery') }] : []),
           { label: 'From Text Files…', icon: I.file, pc: true, action: bringTexts },
           soundFile
             ? { label: `Stop Writing Down “${short(soundFile)}”`, icon: I.close, action: () => voice.stopFile() }
@@ -5099,6 +5156,7 @@
       openMenu(
         [
           { label: 'Insert…', icon: I.braces, action: (pos) => openMenu(insertMenuItems(), pos) },
+          sendItem(p),
           { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
           { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
           { sep: true },
@@ -5350,6 +5408,7 @@
     api.on('update-progress', (p) => {
       updates.progress = p;
       if (updates.draw) updates.draw();
+      if (Mobile.on) renderHome();
     });
     api.on('own', onOwn);
     api.on('window-focus', (focused) => {
@@ -5443,6 +5502,7 @@
      ============================================================ */
 
   let devices = null; // the connection, see devices.js
+  let pocket = null; // what's only on a phone, see pocket.js
   let ownMark = ''; // the mark of what's shared of this library, until something changes
 
   /** Takes over what came from another device. `now` is when. */
@@ -5493,6 +5553,7 @@
       lib: () => state.lib,
       mark: () => ownMark || (ownMark = window.PVSync.mark(window.PVSync.share(state.lib))),
       takeIn,
+      received,
       save() {
         dirty = true;
         return flush();
@@ -5507,9 +5568,37 @@
         dirty = historyDirty = false;
         state.lib = PV.createDefaultLibrary(Date.now());
         setUpPhone();
+        if (api.phone) await api.phone.erase().catch(console.error);
         await Promise.all([api.save(state.lib), api.kept.save('history', null), api.kept.save('backdrop', null)]);
         location.reload();
       }
+    });
+  }
+
+  function setUpPocket() {
+    if (!api.phone) return;
+    pocket = window.PVPocket.create({
+      api,
+      esc,
+      hud,
+      buzz,
+      sheet: openSheet,
+      alert: alertSheet,
+      lib: () => state.lib,
+      save: scheduleSave,
+      async copy(text) {
+        try {
+          await api.copy(text);
+        } catch (err) {
+          console.error(err);
+          hud('Couldn’t copy', 'warn');
+          return false;
+        }
+        hud('Copied', 'copy');
+        return true;
+      },
+      open: (url) => api.openLink(url),
+      keep: keepText
     });
   }
 
@@ -5564,7 +5653,12 @@
     });
     Mobile.listen('shared', takeShared);
     Mobile.night.addEventListener('change', () => applyTheme(true));
-    document.addEventListener('visibilitychange', () => document.hidden || followClock());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      followClock();
+      if (pocket) pocket.used().catch(console.error);
+      nowAndThen();
+    });
 
     /** Android's Back. Closes what's on top; false when there's nothing left. */
     window.PVBack = () => {
@@ -5580,11 +5674,23 @@
     };
   }
 
+  /** A phone app is never open for long, so this is looked at whenever it is. */
+  function nowAndThen() {
+    setTimeout(dailyBackup, 3000);
+    const last = Number(localStorage.getItem('looked')) || 0;
+    if (Math.abs(Date.now() - last) < LOOK_EVERY) return;
+    localStorage.setItem('looked', Date.now());
+    setTimeout(lookForUpdate, 5000);
+  }
+
   async function startPhone() {
     try {
       if (api.phone) {
-        const { name, room } = await api.phone.ready();
+        const { name, room, lock } = await api.phone.ready();
         Mobile.setRoom(room);
+        pocket.setLock(lock);
+        pocket.arrivals();
+        await pocket.used();
         devices.called(name);
         applyTheme();
       }
@@ -5595,6 +5701,7 @@
         setView('home');
       } else if (devices.exchange) devices.exchange();
       await takeShared();
+      nowAndThen();
     } catch (err) {
       console.error(err);
     }
@@ -5603,14 +5710,27 @@
   /** What another app gave to Ambren: a link, a list of links, or a text. */
   async function takeShared() {
     if (!settings().welcomed || !api.phone) return; // it's asked for again after the first steps
-    const { text, title } = (await api.phone.shared()) || {};
-    if (!text || !text.trim()) return;
+    const { text, title, picture, do: what, id } = (await api.phone.shared()) || {};
+    if (!picture && !what && (!text || !text.trim())) return;
     Intro.dismiss();
     closeMenu();
     closeSheets();
     if (state.fill) state.fill.finish(null);
     if (state.searching) endSearch(false);
     closePage();
+    if (what) {
+      onAsked({ do: what, id }); // from the widget
+      return;
+    }
+    if (picture) {
+      await pocket.picture('shared');
+      return;
+    }
+    keepText(title, text);
+  }
+
+  /** Saves a text that came from elsewhere: as links when that's what it is, or else as a prompt. */
+  function keepText(title, text) {
     // Many apps put a few words next to the address they share.
     const found = Links.findUrls(text);
     const rest = found.length === 1 ? text.replace(/(?:https?:\/\/|www\.)\S+/gi, '').trim() : '';
@@ -5760,6 +5880,7 @@
       watchPower();
       window.PVSound.setOwn(settings().ownClick && settings().ownClick.sound);
       bindEvents();
+      setUpPocket();
       connectDevices();
       if (settings().startHome) state.view = 'home';
       ensureSelection();

@@ -8,7 +8,7 @@
   const T = window.__TAURI__;
   if (!T) return;
   const invoke = T.core.invoke;
-  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar', 'phones'];
+  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar', 'phones', 'reading'];
   const phone = !!window.PVMobile && window.PVMobile.on; // the small windows are without it
   const nothing = async () => null;
 
@@ -118,17 +118,25 @@
       flushed: nothing,
       showMain: nothing,
       taskbar: nothing,
+      notify: nothing, // Ambren only speaks while it's open there
       voice: { status: async () => ({ supported: false, installed: false, size: 0 }), cancelDownload: nothing },
       own: { open: nothing, post() {}, leftOpen: async () => [] },
       bar: null,
       desk: null,
       phones: null,
-      update: { check: nothing, download: nothing, install: nothing },
       phone: {
         ready: () => invoke('phone_ready'),
         shared: () => invoke('phone_shared'),
         buzz: (kind) => invoke('phone_buzz', { kind }),
-        bars: (dark) => invoke('phone_bars', { dark })
+        bars: (dark) => invoke('phone_bars', { dark }),
+        /** Changes the fingerprint lock. Resolves to how it is after that: { on, after, able }. */
+        lock: (on, after) => invoke('phone_lock', { on, after }),
+        /** The prompts for the widget as text, or null to show none. */
+        widget: (list) => invoke('phone_widget', { list }),
+        used: () => invoke('phone_used'),
+        /** The text in a picture from the 'camera', the 'gallery' or another app ('shared'). Null without one. */
+        picture: (from) => invoke('picture_text', { from }),
+        erase: () => invoke('phone_erase')
       },
       computer: {
         join: (code, name) => invoke('computer_join', { code, name }),

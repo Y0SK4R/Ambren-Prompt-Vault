@@ -1,4 +1,4 @@
-# Tests the app and builds the Windows installer and portable .exe.
+# Tests the app and builds the Windows installer, the portable .exe and the Android app.
 # Every push: the files are attached to the run (Actions → the run → Artifacts). [skip ci] in the message skips it.
 # To release: change the version and docs/release-notes.md, and put it on main. When every check passes, it is published.
 #
@@ -103,6 +103,78 @@ jobs:
             src-tauri/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KEY: ${{ secrets.AMBREN_KEYSTORE }}
+      NDK: 28.2.13676358
+      BUILD_TOOLS: 36.0.0
+    steps:
+      # Phones only take an update that is signed with the same key as what they have.
+      - name: Is the key here?
+        if: github.ref == 'refs/heads/main' && env.KEY == ''
+        run: |
+          echo "::error::The secrets AMBREN_KEYSTORE and AMBREN_KEYSTORE_PASSWORD aren't set."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;$BUILD_TOOLS" "ndk;$NDK" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android
+      - id: key
+        run: echo "key=$( (rustc -V; sed '/^name = "prompt-vault"/{n;d}' src-tauri/Cargo.lock; sed -n '/^\[profile/,$p' src-tauri/Cargo.toml) | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            src-tauri/target
+          key: rust-android-${{ steps.key.outputs.key }}
+          restore-keys: rust-android-
+      - run: npm ci --no-audit --no-fund
+      - name: Build it
+        env:
+          AMBREN_KEYSTORE_PASSWORD: ${{ secrets.AMBREN_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEY" ]; then
+            base64 -di <<< "$KEY" > "$RUNNER_TEMP/ambren.jks"
+            export AMBREN_KEYSTORE="$RUNNER_TEMP/ambren.jks"
+          fi
+          npm run dist:android -- --ci
+          mkdir -p dist
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk "dist/Ambren-$(node -p "require('./package.json').version").apk"
+          ls -l dist
+      - name: Is it signed with the key that phones know?
+        if: env.KEY != ''
+        run: |
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs dist/*.apk | tee signed.txt
+          grep -q 'SHA-256 digest: 7a222a6418d40c82ada840fad6d9ed525701a4d7c81d51cc346c07bdda4304fe' signed.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ambren-Android
+          path: dist/*.apk
+          if-no-files-found: error
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
   use:
     name: Use the real app
     needs: build
@@ -146,7 +218,7 @@ jobs:
   release:
     name: Publish the release
     if: github.ref == 'refs/heads/main'
-    needs: [build, test, use, upgrade]
+    needs: [build, test, android, use, upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -157,7 +229,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: Ambren-Windows
+          pattern: Ambren-*
+          merge-multiple: true
           path: dist
       - run: bash .github/release.sh
         env:

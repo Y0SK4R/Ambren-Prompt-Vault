@@ -192,8 +192,12 @@
   function correctClock(base, theirs, ahead) {
     if (!ahead) return theirs;
     const before = new Map(((base && base.prompts) || []).map((p) => [p.id, p]));
+    const { lastWrite } = theirs.settings;
+    const was = base && base.settings && base.settings.lastWrite;
+    const wrote = lastWrite && lastWrite.when && !(was && was.when === lastWrite.when);
     return {
       ...theirs,
+      settings: wrote ? { ...theirs.settings, lastWrite: { ...lastWrite, when: lastWrite.when - ahead } } : theirs.settings,
       prompts: theirs.prompts.map((p) => {
         const b = before.get(p.id) || {};
         const out = { ...p };

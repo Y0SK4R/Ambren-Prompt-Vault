@@ -272,4 +272,18 @@ mod tests {
         assert!(!s.dir.join("Code Cache").exists());
         assert!(s.load().is_some());
     }
+
+    #[test]
+    fn erasing_leaves_nothing_of_the_library() {
+        let dir = std::env::temp_dir().join(format!("ambren-erase-{}", std::process::id()));
+        for name in ["library.json", "library.json.bak", "history.json", "backdrop.json", "other.txt", "backups/a.ambren", "devices/x.json"] {
+            let file = dir.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "secret").unwrap();
+        }
+        Store::new(dir.clone()).erase();
+        let left: Vec<_> = fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name()).collect();
+        assert_eq!(left, ["other.txt"]);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

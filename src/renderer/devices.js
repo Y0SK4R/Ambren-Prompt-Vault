@@ -2,7 +2,7 @@
  * The connection between Ambren on a computer and on phones: showing and scanning the code, when
  * libraries are exchanged, and the page in Settings. What is exchanged is up to exchange.js.
  *
- * app is the page: exchange.js's { lib, mark, takeIn, save, backUp }, and { api, esc, hud, ask, alert,
+ * app is the page: exchange.js's { lib, mark, takeIn, save, backUp, received }, and { api, esc, hud, ask, alert,
  * info, redraw() }.
  */
 (function () {
@@ -12,7 +12,7 @@
   const Exchange = window.PVExchange;
   const Mobile = window.PVMobile;
   const CODE = 'AMBREN1:';
-  const EVERY = 30000; // while the phone is in use
+  const EVERY = 15000; // while the phone is in use
   const SOON = 1500; // after a change
   const RENEWALS = 5; // codes in a row, before you're asked whether you're still there
 
@@ -41,18 +41,27 @@
     let trouble = '';
     let timer = 0;
     let renewed = 0;
+    let found = ''; // a lost device that turned up
     let line = Promise.resolve(); // one question at a time
+
+    const connected = () => devices.filter((d) => !d.lost);
 
     async function look() {
       try {
+        const before = devices.filter((d) => d.lost);
         devices = await api.phones.list();
+        const erased = before.find((d) => !devices.some((x) => x.id === d.id) && d.id !== found);
+        if (erased) hud(`${erased.name} was erased`, 'check');
       } catch (err) {
         console.error(err);
         return;
       }
-      const { exchanged } = app.lib().settings;
-      const gone = Object.keys(exchanged).filter((id) => !devices.some((d) => d.id === id));
-      gone.forEach((id) => delete exchanged[id]);
+      const { exchanged, outbox } = app.lib().settings;
+      const gone = [...new Set([...Object.keys(exchanged), ...Object.keys(outbox)])].filter((id) => !connected().some((d) => d.id === id));
+      gone.forEach((id) => {
+        delete exchanged[id];
+        delete outbox[id];
+      });
       if (gone.length) app.save();
       draw();
     }
@@ -118,7 +127,7 @@
 
     function draw() {
       if (!box) return;
-      const full = devices.length >= 3;
+      const full = connected().length >= 3;
       box.innerHTML = `<div class="settings-group"><div class="settings-card">
           ${
             offer
@@ -130,9 +139,16 @@
           }</small></div><button class="btn" data-device="${offer ? 'hide' : 'show'}"${full ? ' disabled' : ''}>${offer ? 'Hide Code' : 'Show Code'}</button></div>
         </div></div>
         ${
-          devices.length
-            ? `<div class="settings-group"><h3>Connected</h3><div class="settings-card">${devices
-                .map((d) => `<div class="settings-row"><div class="lbl">${esc(d.name)}<small>${d.seen ? `Last up to date ${ago(d.seen)}` : 'Not up to date yet'}</small></div><button class="btn" data-device="drop" data-id="${esc(d.id)}">Disconnect</button></div>`)
+          connected().length
+            ? `<div class="settings-group"><h3>Connected</h3><div class="settings-card">${connected()
+                .map((d) => `<div class="settings-row"><div class="lbl">${esc(d.name)}<small>${d.seen ? `Last up to date ${ago(d.seen)}` : 'Not up to date yet'}</small></div><button class="btn" data-device="lost" data-id="${esc(d.id)}">I Lost It…</button><button class="btn" data-device="drop" data-id="${esc(d.id)}">Disconnect</button></div>`)
+                .join('')}</div></div>`
+            : ''
+        }${
+          devices.some((d) => d.lost)
+            ? `<div class="settings-group"><h3>Lost</h3><div class="settings-card">${devices
+                .filter((d) => d.lost)
+                .map((d) => `<div class="settings-row"><div class="lbl">${esc(d.name)}<small>It’s cut off. If Ambren is opened on it within reach of this computer, everything in it is erased.</small></div><button class="btn" data-device="found" data-id="${esc(d.id)}">I Found It</button></div>`)
                 .join('')}</div></div>`
             : ''
         }`;
@@ -154,12 +170,29 @@
           console.error(err);
         }
         await look();
+      } else if (what === 'lost') {
+        const d = devices.find((x) => x.id === b.dataset.id);
+        const ok = d && (await app.ask({ title: `Lost ${d.name}?`, message: 'First, use the phone’s own Find My Device: it can find, lock and erase the whole phone from anywhere. Ambren cuts the phone off now. It can only erase what Ambren has there, and only if Ambren is opened on it while it’s on your home Wi-Fi.', confirm: 'Cut Off and Erase', danger: true }));
+        if (!ok) return;
+        await api.phones.drop(d.id, true).catch(console.error);
+        await look();
+      } else if (what === 'found') {
+        found = b.dataset.id;
+        await api.phones.drop(found, false).catch(console.error);
+        await look();
+        hud('It keeps what it has. Scan a new code to connect it again', 'check');
       }
     }
 
     look();
     return {
       changed() {},
+      targets: () => connected().map((d) => ({ id: d.id, name: d.name })),
+      nameOf: (id) => (devices.find((d) => d.id === id) || { name: 'your phone' }).name,
+      async send(id, parcel) {
+        await Exchange.send(app, id, parcel);
+        hud('Open Ambren on your phone, and it’s there', 'check');
+      },
       mount(el) {
         box = el;
         draw();
@@ -200,6 +233,7 @@
 
     async function erase() {
       to = '';
+      localStorage.removeItem('exchanged');
       await app.erase();
     }
 
@@ -368,6 +402,16 @@
 
     const me = {
       scanning: null,
+      targets: () => (to ? [{ id: Exchange.COMPUTER, name: to }] : []),
+      nameOf: () => to,
+      async send(id, parcel) {
+        await Exchange.send(app, id, parcel);
+        await busy;
+        await exchange();
+        if (!to) return; // disconnected meanwhile
+        if (Exchange.waiting(app, id).some((p) => p.id === parcel.id)) hud('Waiting for your computer', 'clock');
+        else hud('Ready to paste on your computer', 'check');
+      },
       changed: () => to && soon(),
       mount(el) {
         box = el;
@@ -383,7 +427,7 @@
   }
 
   /** What a browser without the app has: nothing to connect. */
-  const none = { changed() {}, mount() {}, unmount() {}, press() {} };
+  const none = { changed() {}, mount() {}, unmount() {}, press() {}, targets: () => [], nameOf: () => '' };
 
   window.PVDevices = { create: (app) => (app.api.computer ? phone(app) : app.api.phones ? computer(app) : none) };
 })();
