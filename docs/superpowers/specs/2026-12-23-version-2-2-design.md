@@ -20,7 +20,7 @@ Prompts should be safe without thinking about it, the app should feel like your 
 3. **Safe**
    - Daily backups to a folder you choose: one compressed file with prompts, links, calendar, settings, versions, pictures and own sounds. Not the speech model, which can be downloaded again. Keeps the last 7 days and one per month. Restoring takes one click and backs up what's there first.
    - Each prompt can go back to any date since 2.2 was installed. Only what changed is saved.
-   - Copies are recorded with their date, for "most used this month" in 2.4.
+   - Copies are recorded with their date, for "most used this month" in 2.5.
 4. **Yours**
    - Profile picture next to the greeting.
    - Own picture as the background, softened so that text stays readable.
@@ -37,6 +37,7 @@ Prompts should be safe without thinking about it, the app should feel like your 
 
 ## Later
 
-- **2.3, writing:** choice blanks, font and size, length goal, strong prompt checklist, named versions, best chatbot, copy as plain, formatted or Markdown, dragging paragraphs, pages in one prompt, a color per role, tables, quick symbols, filler words, repeated words, highlighter colors, tag suggestions.
-- **2.4, finding and links:** search that forgives typos, filters, recent searches, never used, website pictures, most used this month, sharing a category, shelf view, "what did I use this for?", "tried it" marks.
-- **2.5, extras:** app icons, background sounds, quick notes, "did it work?", linked prompts, similar prompts, projects, "to test" and "finished".
+- **2.3:** [Ambren for Android](2026-12-23-ambren-for-android-design.md).
+- **2.4, writing:** choice blanks, font and size, length goal, strong prompt checklist, named versions, best chatbot, copy as plain, formatted or Markdown, dragging paragraphs, pages in one prompt, a color per role, tables, quick symbols, filler words, repeated words, highlighter colors, tag suggestions.
+- **2.5, finding and links:** search that forgives typos, filters, recent searches, never used, website pictures, most used this month, sharing a category, shelf view, "what did I use this for?", "tried it" marks.
+- **2.6, extras:** app icons, background sounds, quick notes, "did it work?", linked prompts, similar prompts, projects, "to test" and "finished".
