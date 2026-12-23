@@ -1,21 +1,34 @@
-MIT License
+Copyright (c) 2026 Y0SK4R (Ambren). All rights reserved.
 
-Copyright (c) 2026 Y0SK4R (Ambren)
+This code is public so that people can look at it. It is not open source.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+You may:
+- read the code here on GitHub, and use the functions of GitHub that its Terms
+  of Service give every user for public repositories, such as viewing and
+  forking;
+- download the Ambren app from the releases of this repository, and install and
+  use it for free.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Without written permission from Y0SK4R, you may not:
+- copy, change, publish, share, sell or sublicense the code, or parts of it;
+- make or share another app or service that is based on the code, by hand or
+  with the help of AI;
+- use the code to train AI models or put it in a dataset;
+- share changed versions of the Ambren app, or offer it as your own.
+
+These terms don't limit rights that the law gives you and that can't be taken
+away.
+
+Earlier versions: versions that were published under the MIT License stay
+available under that license to everyone who has them. These terms are for
+everything that was first published after it was replaced by this text.
+
+Work of others: this project contains and uses parts made by other people, such
+as the font, jsQR, whisper.cpp, rten and the models of PaddleOCR. Those keep
+their own licenses, and nothing here changes them.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE EXTENT THE LAW
+ALLOWS, THE AUTHOR IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM THE SOFTWARE OR ITS USE.

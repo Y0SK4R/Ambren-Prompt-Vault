@@ -38,11 +38,11 @@ Windows may say it "protected your PC", because the app isn't signed. Click **Mo
 
 Everything stays on your own devices. On your computer it's in `%APPDATA%\Prompt Vault\library.json`. (The app used to be called Prompt Vault.) There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
 
-## Building it yourself
+## How it's made
 
 It's made with [Tauri](https://tauri.app): Rust and a little Kotlin for the inside, plain HTML, CSS and JavaScript for the rest. Voice typing uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), the phone reads QR codes with [jsQR](https://github.com/cozmo/jsQR), and text in pictures with the models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) and [rten](https://github.com/robertknight/rten).
 
-You need [Node.js](https://nodejs.org), [Rust](https://rustup.rs), the [Microsoft C++ Build Tools](https://tauri.app/start/prerequisites/), [CMake](https://cmake.org) and [LLVM](https://llvm.org).
+To build it, I use [Node.js](https://nodejs.org), [Rust](https://rustup.rs), the [Microsoft C++ Build Tools](https://tauri.app/start/prerequisites/), [CMake](https://cmake.org) and [LLVM](https://llvm.org).
 
 ```powershell
 npm install
@@ -51,8 +51,10 @@ npm test       # test it
 npm run dist   # build the installer
 ```
 
-For the Android app you also need the [Android tools](https://tauri.app/start/prerequisites/#android). `npm run dist:android` builds it.
+The Android app also needs the [Android tools](https://tauri.app/start/prerequisites/#android). `npm run dist:android` builds it.
 
 ## License
 
-[MIT](LICENSE). This is a personal project and isn't affiliated with Apple.
+All rights reserved. You're welcome to look at the code and to use the app for free, but please don't copy or reuse the code without asking me. The details are in the [license](LICENSE). Versions up to 2.3.0 were published under the MIT License.
+
+This is a personal project and isn't affiliated with Apple.
