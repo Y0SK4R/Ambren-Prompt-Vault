@@ -124,7 +124,7 @@ impl Fetcher {
             .redirect(Policy::none())
             .timeout(timeout)
             .dns_resolver(Arc::new(PublicOnly))
-            .user_agent("Mozilla/5.0 (compatible; PromptVault)")
+            .user_agent("Mozilla/5.0 (compatible; Ambren)")
             .build()?;
         Ok(Fetcher { client, allowed })
     }
@@ -224,7 +224,7 @@ pub async fn download(url: &str) -> Option<Response> {
         .https_only(true)
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(Duration::from_secs(30))
-        .user_agent("Mozilla/5.0 (compatible; PromptVault)")
+        .user_agent("Mozilla/5.0 (compatible; Ambren)")
         .build()
         .ok()?;
     client.get(url).send().await.ok()?.error_for_status().ok()

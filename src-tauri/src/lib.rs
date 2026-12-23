@@ -1,4 +1,4 @@
-//! The native part of Prompt Vault: files, tray, global shortcut and lifecycle.
+//! The native part of Ambren: files, tray, global shortcut and lifecycle.
 //! The page (src/renderer) can only use the commands below; src/renderer/api.js lists them.
 
 mod fetch;
@@ -185,7 +185,7 @@ fn show_tray_hint_once(app: &AppHandle) {
     let _ = app
         .notification()
         .builder()
-        .title("Prompt Vault is still running")
+        .title("Ambren is still running")
         .body("It lives in the system tray. Click its icon to open it, or right-click it to quit.")
         .show();
 }
@@ -224,13 +224,13 @@ fn on_window_event(win: &tauri::Window, event: &WindowEvent) {
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, label: &str| MenuItemBuilder::with_id(id, label).build(app);
     let menu = MenuBuilder::new(app)
-        .items(&[&item("open", "Open Prompt Vault")?, &item("find", "Find a Prompt")?, &item("new", "New Prompt")?])
+        .items(&[&item("open", "Open Ambren")?, &item("find", "Find a Prompt")?, &item("new", "New Prompt")?])
         .separator()
-        .item(&item("quit", "Quit Prompt Vault")?)
+        .item(&item("quit", "Quit Ambren")?)
         .build()?;
     TrayIconBuilder::with_id("main")
         .icon(tauri::image::Image::from_bytes(include_bytes!("../../assets/tray.png"))?)
-        .tooltip("Prompt Vault")
+        .tooltip("Ambren")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -335,8 +335,8 @@ fn clipboard_write(app: AppHandle, text: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn data_export(app: AppHandle, win: WebviewWindow, data: Value) -> Result<bool, String> {
-    let dialog = app.dialog().file().set_parent(&win).set_title("Export Library").add_filter("Prompt Vault Library", &["json"]);
-    let mut dialog = dialog.set_file_name("prompt-vault.json");
+    let dialog = app.dialog().file().set_parent(&win).set_title("Export Library").add_filter("Ambren Library", &["json"]);
+    let mut dialog = dialog.set_file_name("ambren.json");
     if let Ok(dir) = app.path().document_dir() {
         dialog = dialog.set_directory(dir);
     }
@@ -348,12 +348,12 @@ async fn data_export(app: AppHandle, win: WebviewWindow, data: Value) -> Result<
 
 #[tauri::command]
 async fn data_import(app: AppHandle, win: WebviewWindow) -> Result<Option<Value>, String> {
-    let dialog = app.dialog().file().set_parent(&win).set_title("Import Prompts").add_filter("Prompt Vault Library", &["json"]);
+    let dialog = app.dialog().file().set_parent(&win).set_title("Import Prompts").add_filter("Ambren Library", &["json"]);
     let Some(file) = dialog.blocking_pick_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
     let read = fs::read(file).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string()));
     Ok(Some(match read {
         Ok(data) => json!({ "ok": true, "data": data }),
-        Err(e) => json!({ "ok": false, "error": format!("That file isn’t a valid Prompt Vault library ({e}).") }),
+        Err(e) => json!({ "ok": false, "error": format!("That file isn’t a valid Ambren library ({e}).") }),
     }))
 }
 
@@ -639,7 +639,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let app = app.handle();
-            // The same folder as versions built with Electron. PV_DATA_DIR is for tests.
+            // The app was called Prompt Vault up to 2.0, and the library stays where it is. PV_DATA_DIR is for tests.
             let dir = match std::env::var_os("PV_DATA_DIR") {
                 Some(dir) => PathBuf::from(dir),
                 None => match travel::dir() {
@@ -729,7 +729,7 @@ pub fn run() {
             notify
         ])
         .run(tauri::generate_context!())
-        .expect("Prompt Vault couldn't start");
+        .expect("Ambren couldn't start");
 }
 
 #[cfg(test)]

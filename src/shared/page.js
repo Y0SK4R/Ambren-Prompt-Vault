@@ -1,5 +1,5 @@
 /*
- * Prompt Vault — reads the title, description and icon address out of a page's HTML.
+ * Ambren — reads the title, description and icon address out of a page's HTML.
  * Pure text processing: nothing on the page is run or added to the app. No network.
  */
 (function (root, factory) {

@@ -1,6 +1,6 @@
 [package]
 name = "prompt-vault"
-version = "2.0.0"
+version = "2.1.0"
 description = "Save, organize and quickly copy your AI chatbot prompts and useful links."
 edition = "2021"
 license = "MIT"

@@ -8,7 +8,8 @@ use serde_json::Value;
 use std::{fs, path::Path, path::PathBuf, sync::atomic::AtomicBool};
 
 const LATEST: &str = "https://api.github.com/repos/Y0SK4R/prompt-vault/releases/latest";
-const PROJECT: &str = "https://github.com/Y0SK4R/prompt-vault/releases/";
+/// The second one is for when the project gets the app's name on GitHub too.
+const PROJECT: [&str; 2] = ["https://github.com/Y0SK4R/prompt-vault/releases/", "https://github.com/Y0SK4R/ambren/releases/"];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Release {
@@ -34,12 +35,12 @@ fn parse(found: &Value) -> Option<Release> {
     if found["draft"] == true || found["prerelease"] == true {
         return None;
     }
-    let name = format!("Prompt-Vault-Setup-{version}.exe");
+    let name = format!("Ambren-Setup-{version}.exe");
     let file = found["assets"].as_array()?.iter().find(|a| a["name"] == name.as_str())?;
     let url = file["browser_download_url"].as_str()?.to_string();
     let sha256 = file["digest"].as_str()?.strip_prefix("sha256:")?.to_ascii_lowercase();
     let page = found["html_url"].as_str()?.to_string();
-    let ours = url.starts_with(&format!("{PROJECT}download/")) && page.starts_with(PROJECT) && sha256.len() == 64;
+    let ours = PROJECT.iter().any(|p| url.starts_with(&format!("{p}download/")) && page.starts_with(p)) && sha256.len() == 64;
     ours.then_some(Release { version, page, url, size: file["size"].as_u64()?, sha256 })
 }
 
@@ -54,8 +55,8 @@ pub async fn check(current: &str) -> Result<Option<Release>, String> {
 
 /// Downloads the installer into a folder of its own.
 pub async fn download(release: &Release, progress: impl Fn(f64)) -> Result<PathBuf, String> {
-    let dir = std::env::temp_dir().join("Prompt Vault Update");
-    let file = dir.join(format!("Prompt-Vault-Setup-{}.exe", release.version));
+    let dir = std::env::temp_dir().join("Ambren Update");
+    let file = dir.join(format!("Ambren-Setup-{}.exe", release.version));
     let _ = fs::remove_dir_all(&dir); // what's left of an earlier one
     fetch::save(&release.url, release.size, &release.sha256, &file, "update", &AtomicBool::new(false), progress).await?;
     Ok(file)
@@ -79,9 +80,9 @@ mod tests {
 
     fn release() -> Value {
         json!({ "tag_name": "v2.1.0", "html_url": "https://github.com/Y0SK4R/prompt-vault/releases/tag/v2.1.0", "assets": [
-            { "name": "Prompt-Vault-2.1.0-Portable.exe" },
-            { "name": "Prompt-Vault-Setup-2.1.0.exe", "size": 9, "digest": format!("sha256:{}", "Ab".repeat(32)),
-              "browser_download_url": "https://github.com/Y0SK4R/prompt-vault/releases/download/v2.1.0/Prompt-Vault-Setup-2.1.0.exe" }
+            { "name": "Ambren-2.1.0-Portable.exe" },
+            { "name": "Ambren-Setup-2.1.0.exe", "size": 9, "digest": format!("sha256:{}", "Ab".repeat(32)),
+              "browser_download_url": "https://github.com/Y0SK4R/prompt-vault/releases/download/v2.1.0/Ambren-Setup-2.1.0.exe" }
         ] })
     }
 
@@ -100,13 +101,20 @@ mod tests {
         };
         assert_eq!(with("/tag_name", json!("nightly")), None);
         assert_eq!(with("/assets/1/digest", Value::Null), None);
-        assert_eq!(with("/assets/1/name", json!("Prompt-Vault-Setup-2.0.0.exe")), None);
-        assert_eq!(with("/assets/1/browser_download_url", json!("https://example.com/Prompt-Vault-Setup-2.1.0.exe")), None);
+        assert_eq!(with("/assets/1/name", json!("Ambren-Setup-2.0.0.exe")), None);
+        assert_eq!(with("/assets/1/browser_download_url", json!("https://example.com/Ambren-Setup-2.1.0.exe")), None);
+        assert_eq!(with("/html_url", json!("https://github.com/someone/ambren/releases/tag/v2.1.0")), None);
         assert_eq!(with("/html_url", json!("file:///c:/")), None);
         let mut beta = release();
         beta["prerelease"] = json!(true);
         assert_eq!(parse(&beta), None);
         assert_eq!(parse(&json!({ "message": "Not Found" })), None);
+    }
+
+    #[test]
+    fn still_works_when_the_project_is_renamed() {
+        let text = release().to_string().replace("Y0SK4R/prompt-vault", "Y0SK4R/ambren");
+        assert!(parse(&serde_json::from_str(&text).unwrap()).is_some());
     }
 
     #[test]

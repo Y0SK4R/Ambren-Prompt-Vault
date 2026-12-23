@@ -48,13 +48,15 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           mkdir -p dist
-          cp "src-tauri/target/release/bundle/nsis/Prompt Vault_${version}_x64-setup.exe" "dist/Prompt-Vault-Setup-$version.exe"
-          cp "src-tauri/target/release/Prompt Vault.exe" "dist/Prompt-Vault-$version-Portable.exe"
+          cp "src-tauri/target/release/bundle/nsis/Ambren_${version}_x64-setup.exe" "dist/Ambren-Setup-$version.exe"
+          cp "src-tauri/target/release/Ambren.exe" "dist/Ambren-$version-Portable.exe"
+          # Version 2.0 looks for an update with this name.
+          cp "dist/Ambren-Setup-$version.exe" "dist/Prompt-Vault-Setup-$version.exe"
           ls -l dist
       # Before the checks, so that the files can be tried even when one of them fails.
       - uses: actions/upload-artifact@v7
         with:
-          name: Prompt-Vault-Windows
+          name: Ambren-Windows
           path: dist/*.exe
           if-no-files-found: error
       - name: Leave out what the next run makes anyway
@@ -112,7 +114,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: Prompt-Vault-Windows
+          name: Ambren-Windows
           path: dist
       - run: npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core@1
       - run: |
@@ -135,7 +137,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: Prompt-Vault-Windows
+          name: Ambren-Windows
           path: dist
       - shell: pwsh
-        run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/*Setup*.exe).FullName
+        run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/Ambren-Setup-*.exe).FullName

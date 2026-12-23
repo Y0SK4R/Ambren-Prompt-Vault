@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="assets/icon.png" width="112" height="112" alt="Prompt Vault icon">
+  <img src="assets/icon.png" width="112" height="112" alt="Ambren icon">
 </p>
 
-<h1 align="center">Prompt Vault</h1>
+<h1 align="center">Ambren</h1>
 
 I created this app to save, organize and copy my AI prompts. It's a Windows 11 desktop app with a design based on Apple's style: a glass dock, soft animations, and light and dark mode.
 
-![The home screen of Prompt Vault](docs/screenshot-light.png)
+![The home screen of Ambren](docs/screenshot-light.png)
 
 ## What it does
 
@@ -32,7 +32,7 @@ Windows may say it "protected your PC", because the app isn't signed. Click **Mo
 
 ## Your data
 
-Everything stays on your computer, in `%APPDATA%\Prompt Vault\library.json`. There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
+Everything stays on your computer, in `%APPDATA%\Prompt Vault\library.json`. (The app used to be called Prompt Vault.) There's no account and no tracking. The app only goes online to read the title and icon of a link you save and to look for new versions here on GitHub (you can turn both off in Settings), and to download the speech model if you want voice typing.
 
 ## Building it yourself
 

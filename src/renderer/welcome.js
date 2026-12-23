@@ -29,7 +29,7 @@
     root.id = 'welcome';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-label', 'Welcome to Prompt Vault');
+    root.setAttribute('aria-label', 'Welcome to Ambren');
     root.innerHTML = `<div class="titlebar drag"><div class="traffic no-drag"><button class="tl tl-close" data-w="close" aria-label="Close"></button><button class="tl tl-min" data-w="minimize" aria-label="Minimize"></button><button class="tl tl-max" data-w="toggleMaximize" aria-label="Maximize"></button></div></div>
       <div class="w-stage scroll"></div>
       <footer><button class="btn w-back">Back</button><div class="dots"></div><div class="w-end"><button class="w-skip">Skip</button><button class="btn btn-primary w-next"></button></div></footer>`;
@@ -52,7 +52,7 @@
       {
         id: 'hello',
         next: 'Get Started',
-        html: () => `<div class="w-logo">${LOGO}</div><h1>Welcome to Prompt Vault</h1><p>One place for the prompts you use with ChatGPT, Claude and other chatbots, and for the links you want to keep. Find one, copy it, and carry on.</p><p class="w-small">${I.check}Everything stays on this computer. Setting it up takes about two minutes.</p>`
+        html: () => `<div class="w-logo">${LOGO}</div><h1>Welcome to Ambren</h1><p>One place for the prompts you use with ChatGPT, Claude and other chatbots, and for the links you want to keep. Find one, copy it, and carry on.</p><p class="w-small">${I.check}Everything stays on this computer. Setting it up takes about two minutes.</p>`
       },
       {
         id: 'name',
@@ -66,7 +66,7 @@
       },
       {
         id: 'bring',
-        html: () => `<h1>Do you have prompts already?</h1><p>In text files, or in one long list? Prompt Vault finds the separate prompts, names them and puts them in the right category. You check them before they’re added.</p>
+        html: () => `<h1>Do you have prompts already?</h1><p>In text files, or in one long list? Ambren finds the separate prompts, names them and puts them in the right category. You check them before they’re added.</p>
           <button class="w-drop" data-w="files">${brought ? I.checkBig : I.file}<strong>${brought ? `${plural(brought, 'item')} added` : 'Choose text files'}</strong><small>${brought ? 'Choose more' : 'or drop them here (.txt or .md)'}</small></button>`
       },
       {
@@ -101,7 +101,7 @@
       },
       {
         id: 'done',
-        next: 'Open Prompt Vault',
+        next: 'Open Ambren',
         html: () => `<div class="w-logo">${LOGO}</div><h1>${name() ? `You’re all set, ${esc(name())}` : 'You’re all set'}</h1><p>${settings().hotkey ? `Remember one thing: <strong>${esc(app.hotkeyLabel())}</strong>. It finds your prompts from anywhere.` : 'Your prompts are one click away.'}</p><p class="w-small">You can change everything in Settings, and go through these steps again there.</p>`
       }
     ];

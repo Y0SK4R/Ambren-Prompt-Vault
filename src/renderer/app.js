@@ -1,4 +1,4 @@
-/* Prompt Vault — renderer */
+/* Ambren — renderer */
 (function () {
   'use strict';
 
@@ -1041,7 +1041,7 @@
       r.longest > 1 && ['Longest row', plural(r.longest, 'day'), '']
     ].filter(Boolean);
     openSheet({
-      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Prompt Vault on ${plural(r.active, 'day')}.` : 'Nothing was kept from this month.'}</p>
+      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Ambren on ${plural(r.active, 'day')}.` : 'Nothing was kept from this month.'}</p>
         <div class="recap-numbers">${[[copied, 'copied'], [written, 'written'], [saved, 'saved'], [tidied, 'organized']].map(([n, w]) => `<div><b>${n.toLocaleString()}</b><span>${w}</span></div>`).join('')}</div>
         ${facts.map(([a, b, c]) => `<div class="recap-fact"><span>${a}</span><strong>${esc(b)}</strong><small>${esc(c)}</small></div>`).join('')}</div>`,
       actions: [{ label: 'Done', value: 'ok', primary: true }]
@@ -2971,7 +2971,7 @@
   }
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
-  const openTour = () => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.0', { openSheet, shortcut: settings().hotkey && hotkeyLabel() });
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.1', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
   // Other words people may look for in Settings, by a part of what's there.
@@ -3062,11 +3062,11 @@
           <div id="home-list"></div>
         </div></div>
         <div class="settings-group" id="calendar-group"><h3>Calendar</h3><div class="settings-card">
-          <div class="settings-row"><div class="lbl">Weekly goal<small>How many days a week you want to use Prompt Vault. The ring fills up.</small></div>
+          <div class="settings-row"><div class="lbl">Weekly goal<small>How many days a week you want to use Ambren. The ring fills up.</small></div>
             <button class="select-btn" data-set="goal"></button></div>
           <div class="settings-row"><div class="lbl">Days off<small>They don’t end your row of days.</small></div>
             <div class="weekdays" role="group" aria-label="Days off">${weekdays().map(({ d, name }) => `<button data-rest="${d}" aria-label="${name}">${name.slice(0, 2)}</button>`).join('')}</div></div>
-          <div class="settings-row"><div class="lbl">Remind me<small>One quiet Windows notification when you’ve been away. Only while Prompt Vault is in the tray.</small></div>
+          <div class="settings-row"><div class="lbl">Remind me<small>One quiet Windows notification when you’ve been away. Only while Ambren is in the tray.</small></div>
             <button class="select-btn" data-set="remind"></button></div>
         </div></div>
         <div class="settings-group"><h3>General</h3><div class="settings-card">
@@ -3077,7 +3077,7 @@
           <div class="settings-row"><div class="lbl">Dock on the desktop<small>A small one with your favorite prompts, while the window is closed. Drag it where you like.</small></div>
             ${choice('desktopDock', [['off', 'Off'], ['desktop', 'Behind windows'], ['top', 'On top']], 'Dock on the desktop')}</div>
           ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
-          ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Prompt Vault ready in the system tray.')}
+          ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Ambren ready in the system tray.')}
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
         </div></div>
         <div class="settings-group" id="rules"><h3>Sorting Rules</h3><div class="settings-card">
@@ -3087,8 +3087,8 @@
           <div class="settings-row" id="sort-now"><div class="lbl">Use them on what you already have</div><button class="btn" data-set="sortNow">Sort Now</button></div>
         </div></div>
         <div class="settings-group"><h3>Links and Opening</h3><div class="settings-card">
-          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Prompt Vault only goes online for new versions and the speech model.')}
-          ${toggle('intro', 'Opening animation', 'Plays when Prompt Vault starts. Click or press any key to skip it.')}
+          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Ambren only goes online for new versions and the speech model.')}
+          ${toggle('intro', 'Opening animation', 'Plays when Ambren starts. Click or press any key to skip it.')}
         </div></div>
         <div class="settings-group"><h3>Sounds</h3><div class="settings-card">
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
@@ -3112,7 +3112,7 @@
         <div class="settings-group"><h3>Your Library</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Back up or move your prompts<small>Saves everything to a .json file you can import later.</small></div>
             <button class="btn" data-set="export">Export…</button></div>
-          <div class="settings-row"><div class="lbl">Import prompts<small>Adds prompts from a Prompt Vault export. Nothing is overwritten unless the import is newer.</small></div>
+          <div class="settings-row"><div class="lbl">Import prompts<small>Adds prompts from an Ambren export. Nothing is overwritten unless the import is newer.</small></div>
             <button class="btn" data-set="import">Import…</button></div>
           <div class="settings-row"><div class="lbl">Text files<small>Finds the prompts and links in .txt and .md files, and puts them in the right category.</small></div>
             <button class="btn" data-set="texts">Choose…</button></div>
@@ -3130,7 +3130,7 @@
           <div class="settings-row"><div class="lbl">What’s new</div><button class="btn" data-set="tour">Show</button></div>
           <div class="settings-row"><div class="lbl">Keyboard shortcuts</div><button class="btn" data-set="shortcuts">Show</button></div>
         </div></div>
-        <div class="about">Prompt Vault ${esc(state.info.version || '')}</div>`;
+        <div class="about">Ambren ${esc(state.info.version || '')}</div>`;
       sync();
     };
 
@@ -3616,7 +3616,7 @@
           else if (key === 'update') pressUpdate();
           else if (['welcome', 'tour', 'shortcuts'].includes(key)) {
             state.sheet.finish(null);
-            ({ welcome: () => startWelcome(true), tour: openTour, shortcuts: showShortcuts })[key]();
+            ({ welcome: () => startWelcome(true), tour: () => openTour(), shortcuts: showShortcuts })[key]();
           } else if (key === 'export') {
             await flush();
             const ok = await api.exportFile(state.lib);
@@ -3673,8 +3673,8 @@
     if (state.sheet) state.sheet.finish(null);
     openSheet({
       html: `<div class="alert-icon">${I.usb}</div><h2>${made.new ? 'Your stick is ready' : 'The app on your stick is up to date'}</h2>
-        <p>Open <b>Prompt Vault</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? 'It has a copy of your library.' : 'The library that was already on it is still there.'}</p>
-        <p>What you change on the stick stays on the stick. To bring it home, use Import in Settings and choose <b>library.json</b> in the folder “Prompt Vault Data”. The newest version of each prompt is kept.</p>`,
+        <p>Open <b>Ambren</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? 'It has a copy of your library.' : 'The library that was already on it is still there.'}</p>
+        <p>What you change on the stick stays on the stick. To bring it home, use Import in Settings and choose <b>library.json</b> in the folder that ends in “Data”. The newest version of each prompt is kept.</p>`,
       actions: [{ label: 'Done', value: 'ok', primary: true }]
     });
   }
@@ -3852,9 +3852,10 @@
   function tourOnce() {
     const { version } = state.info;
     if (state.welcome || state.sheet || $('#intro') || document.hidden || settings().tour === version) return;
+    const seen = settings().tour;
     settings().tour = version;
     scheduleSave();
-    if (Tour.newsFor(version)) openTour();
+    if (Tour.newsFor(version)) openTour(seen);
   }
 
   async function importFlow() {
@@ -3869,7 +3870,7 @@
     const looksValid = Array.isArray(raw) || (raw && typeof raw === 'object' && Array.isArray(raw.prompts));
     if (!looksValid) {
       state.sheet && state.sheet.finish(null);
-      await alertSheet('Couldn’t import that file', 'It doesn’t look like a Prompt Vault library.');
+      await alertSheet('Couldn’t import that file', 'It doesn’t look like an Ambren library.');
       return;
     }
     const { lib, added, updated, categoriesAdded } = PV.mergeLibraries(state.lib, raw);
@@ -4561,7 +4562,7 @@
     } catch (err) {
       console.error(err);
       Intro.dismiss();
-      document.body.innerHTML = `<div class="detail-empty" style="height:100vh"><strong>Prompt Vault couldn’t start</strong><span>${esc(
+      document.body.innerHTML = `<div class="detail-empty" style="height:100vh"><strong>Ambren couldn’t start</strong><span>${esc(
         err && err.message
       )}</span></div>`;
       api.showWindow();

@@ -1,5 +1,5 @@
 /*
- * Prompt Vault — shared, dependency-free logic.
+ * Ambren — shared, dependency-free logic.
  * Loaded as a plain <script> in the renderer (exposes window.PV)
  * and via require() in Node for tests.
  */
@@ -986,14 +986,14 @@
     };
     const prompts = [
       {
-        title: 'Welcome to Prompt Vault',
+        title: 'Welcome to Ambren',
         favorite: true,
         tags: ['tips'],
         content:
-          'Prompt Vault keeps all your chatbot prompts in one place.\n\n' +
+          'Ambren keeps all your chatbot prompts in one place.\n\n' +
           '• Press Ctrl+N to write a new prompt, Ctrl+F to search.\n' +
           '• Click Copy (or press Ctrl+Enter) to put a prompt on your clipboard, then paste it into ChatGPT, Claude, Gemini or any chatbot.\n' +
-          '• Write {{blanks}} like {{this}} and Prompt Vault asks you to fill them in each time you copy.\n' +
+          '• Write {{blanks}} like {{this}} and Ambren asks you to fill them in each time you copy.\n' +
           '• Press Ctrl+Shift+Space anywhere in Windows to find and copy a prompt in a small bar.\n' +
           '• Drag prompts down to the dock to file them. Right-click for more options.\n\n' +
           'You can delete this prompt whenever you like.'

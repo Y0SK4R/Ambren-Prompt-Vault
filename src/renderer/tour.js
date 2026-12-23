@@ -13,6 +13,9 @@
     return `<div class="art-squares">${html}</div>`;
   };
   const NEWS = {
+    '2.1': [
+      { art: '<div class="art-name"><s>Prompt Vault</s><b>Ambren</b></div>', title: 'A new name', text: 'Prompt Vault is now called Ambren, after Dominican amber, which keeps what’s inside it safe for millions of years. Everything you saved is still here.' }
+    ],
     '2.0': [
       { art: squares(), title: 'A new calendar', text: 'Every square is a day, darker when you did more. Click it, or scroll over it, for the whole year. You can set a goal for the week and add a note to a day.' },
       {
@@ -21,16 +24,22 @@
         text: '{shortcut} now opens a small bar on top of what you’re doing. Type a few letters, press Enter, and the prompt is copied. In Settings you can let the shortcut open the whole app again.'
       },
       { art: `<div class="art-icons">${I.back}${I.forward}${I.keyboard}${I.search}</div>`, title: 'Getting around', text: 'Arrows at the top take you back and forward. Press ? to see every shortcut. And Settings has a search field.' },
-      { art: `<div class="art-files"><b>.txt</b><b>.md</b>${I.forward}<p><i></i><i></i><i></i></p></div>`, title: 'Bring your text files', text: 'Drop text files on the window. Prompt Vault finds the prompts in them, names them and puts them in the right category. You check them first.' },
+      { art: `<div class="art-files"><b>.txt</b><b>.md</b>${I.forward}<p><i></i><i></i><i></i></p></div>`, title: 'Bring your text files', text: 'Drop text files on the window. Ambren finds the prompts in them, names them and puts them in the right category. You check them first.' },
       { art: `<div class="art-icons">${I.qr}${I.window}${I.usb}${I.refresh}</div>`, title: 'And also', text: 'QR codes for links, a small dock on your desktop, see-through prompt windows that come back where they were, a copy of the app for a USB stick, and updates that install themselves.' }
     ]
   };
 
-  const newsFor = (version) => NEWS[String(version).split('.').slice(0, 2).join('.')] || null;
+  const short = (version) => String(version || '').split('.').slice(0, 2).join('.');
+  /** The news of a version, and what came before it if that hasn't been seen. */
+  const newsFor = (version, seen) => {
+    const news = NEWS[short(version)];
+    if (!news || short(version) !== '2.1' || short(seen) === '2.0') return news || null;
+    return [...news, ...NEWS['2.0']];
+  };
 
   /** Shows the news of a version. Resolves once it's closed. */
-  function show(version, { openSheet, shortcut }) {
-    const pages = newsFor(version);
+  function show(version, { openSheet, shortcut, seen }) {
+    const pages = newsFor(version, seen);
     let at = 0;
     const html = `<div class="tour"><div class="tour-pages">${pages
       .map((p) => `<section><div class="tour-art">${p.art}</div><h2>${p.title}</h2><p>${p.text.replace('{shortcut}', shortcut || 'The shortcut in Settings')}</p></section>`)

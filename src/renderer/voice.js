@@ -304,7 +304,7 @@
       };
       openSheet({
         html: `<div class="alert-icon voice-icon">${I.mic}</div><h2>Speak instead of typing</h2>
-          <p>Prompt Vault needs a speech model for this: one download of ${mb} MB. After that it works without internet, and <b>nothing you say leaves your computer</b>.</p>
+          <p>Ambren needs a speech model for this: one download of ${mb} MB. After that it works without internet, and <b>nothing you say leaves your computer</b>.</p>
           <p class="muted">It understands about a hundred languages. You can delete it in Settings at any time.</p>
           <div class="progress" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>`,
         actions: [
