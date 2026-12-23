@@ -9,7 +9,7 @@
   if (!T) return;
   const invoke = T.core.invoke;
   const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar', 'phones'];
-  const phone = window.PVMobile.on;
+  const phone = !!window.PVMobile && window.PVMobile.on; // the small windows are without it
   const nothing = async () => null;
 
   const win = {
