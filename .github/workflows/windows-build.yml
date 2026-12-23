@@ -1,6 +1,6 @@
 # Tests the app and builds the Windows installer and portable .exe.
 # Every push: the files are attached to the run (Actions → the run → Artifacts). [skip ci] in the message skips it.
-# To release: attach the files of the finished run on main to a new release. Publishing it starts no second run.
+# To release: change the version and docs/release-notes.md, and put it on main. When every check passes, it is published.
 #
 # The parts run next to each other, and what other people's code compiles to is kept between runs.
 name: Windows build
@@ -141,3 +141,25 @@ jobs:
           path: dist
       - shell: pwsh
         run: ./test/e2e/upgrade.ps1 -Setup (Get-Item dist/Ambren-Setup-*.exe).FullName
+
+  # Only on main, once everything above has passed, and only for a version that isn't out yet.
+  release:
+    name: Publish the release
+    if: github.ref == 'refs/heads/main'
+    needs: [build, test, use, upgrade]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: Ambren-Windows
+          path: dist
+      - run: bash .github/release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
