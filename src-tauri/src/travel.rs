@@ -1,7 +1,7 @@
 //! The app on a USB stick. When there's an "Ambren Data" folder next to the app, everything it
 //! keeps goes in there instead of on the computer it runs on.
 
-use crate::store::Store;
+use crate::store::{Store, KEPT};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -38,6 +38,11 @@ pub fn pack(app: &Path, library: &Store, place: &Path) -> io::Result<(PathBuf, b
     let new = !data.file().exists() && library.file().exists();
     if new {
         fs::copy(library.file(), data.file())?;
+        for (from, to) in KEPT.iter().filter_map(|name| library.kept(name).zip(data.kept(name))) {
+            if from.exists() {
+                fs::copy(from, to)?;
+            }
+        }
     }
     Ok((to, new))
 }
@@ -53,10 +58,12 @@ mod tests {
         fs::create_dir_all(&home.dir).unwrap();
         fs::create_dir_all(&stick).unwrap();
         fs::write(home.file(), "one").unwrap();
+        fs::write(home.kept("history").unwrap(), "before").unwrap();
         let app = base.join("app");
         fs::write(&app, "v1").unwrap();
         let (to, new) = pack(&app, &home, &stick).unwrap();
         assert!(new && to == stick.join("Ambren"));
+        assert_eq!(fs::read_to_string(to.join(DATA).join("history.json")).unwrap(), "before");
 
         fs::write(home.file(), "two").unwrap();
         fs::write(&app, "v2").unwrap();

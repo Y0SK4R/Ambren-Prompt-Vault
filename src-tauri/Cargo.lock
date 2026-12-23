@@ -2970,10 +2970,11 @@ dependencies = [
 
 [[package]]
 name = "prompt-vault"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "base64 0.22.1",
  "encoding_rs",
+ "flate2",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

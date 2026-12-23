@@ -14,6 +14,9 @@ pub struct Store {
     pub dir: PathBuf,
 }
 
+/// How prompts were before, and the picture behind everything.
+pub const KEPT: [&str; 2] = ["history", "backdrop"];
+
 enum Read {
     Missing,
     Unreadable,
@@ -86,6 +89,28 @@ impl Store {
         self.write(&json).map_err(|e| e.to_string())
     }
 
+    /// What's kept next to the library because it's large or rarely needed: one of KEPT.
+    pub fn kept(&self, name: &str) -> Option<PathBuf> {
+        KEPT.contains(&name).then(|| self.dir.join(format!("{name}.json")))
+    }
+
+    /// Null when there's nothing, or when it can't be read.
+    pub fn load_kept(&self, name: &str) -> Value {
+        self.kept(name).and_then(|f| read_patiently(&f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
+    }
+
+    /// Null takes it away.
+    pub fn save_kept(&self, name: &str, value: &Value) -> io::Result<()> {
+        let file = self.kept(name).ok_or(io::ErrorKind::InvalidInput)?;
+        if value.is_null() {
+            return fs::remove_file(file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+        }
+        fs::create_dir_all(&self.dir)?;
+        let tmp = file.with_extension("tmp");
+        fs::write(&tmp, serde_json::to_vec(value)?)?;
+        fs::rename(tmp, file)
+    }
+
     fn write(&self, json: &[u8]) -> io::Result<()> {
         let (file, tmp) = (self.file(), self.dir.join("library.json.tmp"));
         fs::create_dir_all(&self.dir)?;
@@ -154,6 +179,19 @@ mod tests {
         assert_eq!(s.load().unwrap(), b);
         assert_eq!(serde_json::from_slice::<Value>(&fs::read(s.backup()).unwrap()).unwrap(), a);
         assert!(!s.dir.join("library.json.tmp").exists());
+    }
+
+    #[test]
+    fn keeps_things_next_to_the_library() {
+        let s = store();
+        assert_eq!(s.load_kept("history"), Value::Null);
+        s.save_kept("history", &Value::Null).unwrap();
+        s.save_kept("history", &json!({"a": 1})).unwrap();
+        assert_eq!(s.load_kept("history"), json!({"a": 1}));
+        s.save_kept("history", &Value::Null).unwrap();
+        assert_eq!(s.load_kept("history"), Value::Null);
+        assert!(s.save_kept("../library", &json!(1)).is_err());
+        assert_eq!(s.load_kept("library"), Value::Null);
     }
 
     #[test]

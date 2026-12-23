@@ -63,7 +63,7 @@ test('earlier days, absences and months are looked up', () => {
   D.use(uses, 'a', at(2026, 11, 3));
   D.use(uses, 'a', at(2026, 11, 4));
   D.use(uses, 'b', at(2026, 12, 4));
-  assert.deepEqual(D.recap({ '2026-11-03': [2, 0, 0, 0], '2026-11-04': [1, 4, 0, 0], '2026-12-04': [9, 0, 0, 0] }, uses, '2026-11'), { active: 2, counts: [3, 4, 0, 0], busiest: '2026-11-04', longest: 2, most: { id: 'a', times: 2 } });
+  assert.deepEqual(D.recap({ '2026-11-03': [2, 0, 0, 0], '2026-11-04': [1, 4, 0, 0], '2026-12-04': [9, 0, 0, 0] }, uses, '2026-11'), { active: 2, counts: [3, 4, 0, 0], busiest: '2026-11-04', longest: 2, month: '2026-11', most: { id: 'a', times: 2 }, top: [{ id: 'a', times: 2 }] });
   assert.deepEqual(D.recap({}, {}, '2026-11').busiest, null);
   assert.deepEqual(D.normalizeUses({ '2026-11': { a: 2, b: 'x' }, nope: { a: 1 } }), { '2026-11': { a: 2 } });
   assert.deepEqual(D.normalizeNotes({ '2026-11-01': 'hi', x: 'no', '2026-11-02': ' ' }), { '2026-11-01': 'hi' });
@@ -98,4 +98,13 @@ test('the parts of the home screen are all there, once', () => {
   assert.deepEqual(home.slice(0, 2), [{ id: 'links', size: 'large', off: false }, { id: 'calendar', size: 'medium', off: true }]);
   assert.deepEqual(home.map((h) => h.id).sort(), Object.keys(PV.HOME_PARTS).sort());
   assert.equal(PV.normalizeSettings({}).home[0].id, 'calendar');
+});
+
+test('a whole year in numbers', () => {
+  const days = { '2025-12-31': [9, 0, 0, 0], '2026-01-02': [1, 0, 0, 0], '2026-05-01': [2, 1, 0, 0], '2026-05-02': [1, 0, 0, 0] };
+  const uses = { '2025-12': { a: 9 }, '2026-01': { a: 1, b: 1 }, '2026-05': { b: 3 } };
+  const r = D.recap(days, uses, '2026');
+  assert.deepEqual([r.active, r.counts, r.busiest, r.month, r.longest], [3, [4, 1, 0, 0], '2026-05-01', '2026-05', 2]);
+  assert.deepEqual(r.top, [{ id: 'b', times: 4 }, { id: 'a', times: 1 }]);
+  assert.deepEqual([D.recap({}, {}, '2026').month, D.recap({}, {}, '2026').most], [null, null]);
 });

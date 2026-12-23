@@ -18,6 +18,7 @@ I created this app to save, organize and copy my AI prompts. It's a Windows 11 d
 - **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something, with a goal for the week.
 - **Works from anywhere.** `Ctrl+Shift+Space` opens a small bar on top of what you're doing: type a few letters, press Enter, and the prompt is copied.
 - **Reads your text files.** Drop `.txt` or `.md` files on it and it finds the prompts in them and sorts them.
+- **Keeps everything safe.** It makes one small backup a day, and every prompt can go back to how it was before.
 - **Updates itself.**
 
 There's more in the app itself, like themes, colors that move slowly, a dock that leaves as a star, keyboard sounds and a little snow in December.

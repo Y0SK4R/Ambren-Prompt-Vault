@@ -47,15 +47,20 @@
         <i class="dock-light"></i>
         <div class="pane" data-pane="places">
           <i class="dock-thumb"></i>
-          <button class="dock-btn" data-place="home" title="Home (Ctrl+H)" aria-label="Home"></button>
-          <button class="dock-btn" data-place="all" title="Prompts (Ctrl+1)" aria-label="Prompts"></button>
-          <button class="dock-btn" data-place="links" title="Links (Ctrl+2)" aria-label="Links"></button>
-          <button class="dock-btn" data-place="favorites" title="Favorites (Ctrl+3)" aria-label="Favorites"></button>
-          <button class="dock-btn" data-place="recent" title="Recently Used (Ctrl+4)" aria-label="Recently Used"></button>
+          <button class="dock-btn" data-item="home" data-place="home" title="Home (Ctrl+H)" aria-label="Home"></button>
+          <button class="dock-btn" data-item="all" data-place="all" title="Prompts (Ctrl+1)" aria-label="Prompts"></button>
+          <button class="dock-btn" data-item="links" data-place="links" title="Links (Ctrl+2)" aria-label="Links"></button>
+          <button class="dock-btn" data-item="favorites" data-place="favorites" title="Favorites (Ctrl+3)" aria-label="Favorites"></button>
+          <button class="dock-btn" data-item="recent" data-place="recent" title="Recently Used (Ctrl+4)" aria-label="Recently Used"></button>
+          <button class="dock-btn" data-item="archive" data-place="archive" title="Archive" aria-label="Archive" hidden></button>
+          <button class="dock-btn" data-item="trash" data-place="trash" title="Recently Deleted" aria-label="Recently Deleted" hidden></button>
           <i class="dock-sep"></i>
-          <button class="dock-btn" data-action="dock-new" title="New" aria-label="New"></button>
-          <button class="dock-btn" data-action="search" title="Search (Ctrl+F)" aria-label="Search"></button>
-          <button class="dock-btn" data-action="settings" title="Settings (Ctrl+,)" aria-label="Settings"></button>
+          <button class="dock-btn" data-item="new" data-action="dock-new" title="New" aria-label="New"></button>
+          <button class="dock-btn" data-item="search" data-action="search" title="Search (Ctrl+F)" aria-label="Search"></button>
+          <button class="dock-btn" data-item="settings" data-action="settings" title="Settings (Ctrl+,)" aria-label="Settings"></button>
+          <button class="dock-btn" data-item="speak" data-action="speak" title="Speak instead of typing (Ctrl+M)" aria-label="Speak" hidden></button>
+          <button class="dock-btn" data-item="link" data-action="add-link" title="Add a link (Ctrl+L)" aria-label="Add Link" hidden></button>
+          <button class="dock-btn" data-item="surprise" data-action="surprise" title="Surprise me" aria-label="Surprise me" hidden></button>
           <i class="dock-sep"></i>
           <button class="dock-main" data-action="main"></button>
         </div>
@@ -83,6 +88,7 @@
     <script src="../shared/theme.js"></script>
     <script src="../shared/writing.js"></script>
     <script src="../shared/days.js"></script>
+    <script src="../shared/history.js"></script>
     <script src="../shared/lib.js"></script>
     <script src="../shared/page.js"></script>
     <script src="../shared/gather.js"></script>

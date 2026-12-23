@@ -213,7 +213,7 @@
 
     const pane = panes.places.el;
     const thumb = pane.querySelector('.dock-thumb');
-    const buttons = Array.from(pane.querySelectorAll('[data-place]'));
+    let buttons = Array.from(pane.querySelectorAll('[data-place]:not([hidden])'));
     const paintThumb = () => {
       thumb.style.transform = `translate${upright() ? 'Y' : 'X'}(${tx.x}px) scale(${lift.x})`;
       thumb.style.width = upright() ? '' : tw.x + 'px';
@@ -248,6 +248,24 @@
       if (id === place) return;
       place = id;
       drawPlace();
+    }
+
+    /** Shows these buttons, in this order; see DOCK_ITEMS in lib.js. */
+    function arrange(ids) {
+      const all = Array.from(pane.querySelectorAll('[data-item]'));
+      const seps = pane.querySelectorAll('.dock-sep');
+      const last = seps[seps.length - 1];
+      const wanted = ids.map((id) => all.find((b) => b.dataset.item === id)).filter(Boolean);
+      all.forEach((b) => (b.hidden = !wanted.includes(b)));
+      wanted.forEach((b) => pane.insertBefore(b, last));
+      // The line stands between places and the rest, as long as they aren't mixed.
+      const first = wanted.findIndex((b) => !b.dataset.place);
+      const mixed = first < 1 || wanted.slice(first).some((b) => b.dataset.place);
+      seps[0].hidden = mixed;
+      if (!mixed) pane.insertBefore(seps[0], wanted[first]);
+      buttons = wanted.filter((b) => b.dataset.place);
+      markPlace(null);
+      refit();
     }
 
     const nearest = (x) => {
@@ -389,10 +407,11 @@
 
     /**
      * Call on pointerdown on a row. It lifts once the pointer moves. targets() gives the HTML for the
-     * dock's drop shape; accepts(target) and onDrop(target) deal with whatever has data-drop.
+     * dock's drop shape; accepts(target) and onDrop(target) deal with whatever has data-drop. The row can
+     * also land in the list: over({ x, y }) says where it is, or null, and place() is true when it did.
      */
-    function grab(e, row, { targets, accepts, onDrop }) {
-      drag = { id: e.pointerId, row, x0: e.clientX, y0: e.clientY, track: tracker(), targets, accepts, onDrop };
+    function grab(e, row, { targets, accepts, onDrop, over, place }) {
+      drag = { id: e.pointerId, row, x0: e.clientX, y0: e.clientY, track: tracker(), targets, accepts, onDrop, over, place };
       drag.track.add(e);
     }
 
@@ -472,6 +491,7 @@
       drag.x.set(e.clientX - drag.gripX);
       drag.y.set(e.clientY - drag.gripY);
       aim(dropAt(e.clientX, e.clientY));
+      if (drag.over) drag.over(drag.target ? null : { x: e.clientX, y: e.clientY });
     });
 
     function endDrag(e) {
@@ -495,6 +515,7 @@
       }
       if (d.target) d.target.classList.remove('drop-target');
       drag = null;
+      if (d.over && (t || !dropped)) d.over(null);
       const end = () => {
         d.ghost.remove();
         d.row.classList.remove('dragging');
@@ -510,6 +531,7 @@
         settle();
         d.onDrop(t.dataset.drop);
       } else {
+        if (d.place) d.place();
         const r = d.row.getBoundingClientRect();
         const damping = Math.hypot(v.x, v.y) > 200 ? 0.8 : 1;
         d.size.to(1);
@@ -561,6 +583,7 @@
       fit,
       note,
       grab,
+      arrange,
       pane: (m) => panes[m].el,
       /** 'bottom', 'left' or 'right'; the styles follow data-dock. */
       set side(s) {

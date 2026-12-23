@@ -1,6 +1,7 @@
 //! The native part of Ambren: files, tray, global shortcut and lifecycle.
 //! The page (src/renderer) can only use the commands below; src/renderer/api.js lists them.
 
+mod backup;
 mod fetch;
 mod store;
 mod taskbar;
@@ -45,6 +46,8 @@ struct Settings {
     hotkey_opens: String,
     /// The dock on the desktop: "off", "desktop" or "top".
     desktop_dock: String,
+    /// The speech model: "accurate" or "fast".
+    voice_model: String,
 }
 
 impl Default for Settings {
@@ -57,6 +60,7 @@ impl Default for Settings {
             link_previews: true,
             hotkey_opens: "bar".into(),
             desktop_dock: "off".into(),
+            voice_model: "accurate".into(),
         }
     }
 }
@@ -306,6 +310,58 @@ fn data_save(vault: State<Vault>, data: Value) -> Result<(), String> {
     vault.store.save(&data)
 }
 
+/// What's kept in a file of its own: "history" or "backdrop".
+#[tauri::command]
+fn kept_load(vault: State<Vault>, name: String) -> Value {
+    vault.store.load_kept(&name)
+}
+
+#[tauri::command]
+fn kept_save(vault: State<Vault>, name: String, value: Value) -> Result<(), String> {
+    vault.store.save_kept(&name, &value).map_err(|e| e.to_string())
+}
+
+/// The folder for backups; without a choice that's one next to the library.
+fn backups_in(vault: &Vault, folder: &str) -> PathBuf {
+    if folder.is_empty() {
+        vault.store.dir.join("backups")
+    } else {
+        PathBuf::from(folder)
+    }
+}
+
+/// Returns how large it is. Async, like the ones below, so that a slow drive doesn't hold up the window.
+#[tauri::command]
+async fn backup_make(vault: State<'_, Vault>, folder: String, name: String, data: Value) -> Result<u64, String> {
+    backup::make(&backups_in(&vault, &folder), &name, &data)
+}
+
+#[tauri::command]
+async fn backup_list(vault: State<'_, Vault>, folder: String) -> Result<Value, String> {
+    Ok(backup::list(&backups_in(&vault, &folder)))
+}
+
+#[tauri::command]
+async fn backup_read(vault: State<'_, Vault>, folder: String, name: String) -> Result<Value, String> {
+    if !backup::is_name(&name) {
+        return Err("That isn’t a backup.".into());
+    }
+    backup::read(&backups_in(&vault, &folder).join(name))
+}
+
+/// A backup from anywhere on the computer. None when nothing was chosen.
+#[tauri::command]
+async fn backup_pick(app: AppHandle, win: WebviewWindow) -> Result<Option<Value>, String> {
+    let dialog = app.dialog().file().set_parent(&win).set_title("Choose a Backup").add_filter("Ambren Backup", &[backup::KIND]);
+    dialog.blocking_pick_file().and_then(|f| f.into_path().ok()).map(|f| backup::read(&f)).transpose()
+}
+
+/// Where backups should go. None when nothing was chosen.
+#[tauri::command]
+async fn backup_folder(app: AppHandle, win: WebviewWindow) -> Option<PathBuf> {
+    app.dialog().file().set_parent(&win).set_title("Choose a Folder for Backups").blocking_pick_folder()?.into_path().ok()
+}
+
 #[tauri::command]
 fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Value {
     for win in app.webview_windows().values() {
@@ -323,6 +379,7 @@ fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Va
         }
     }
 
+    vault.voice.choose(&settings.voice_model);
     *vault.settings.lock().unwrap() = settings;
     sync_desk(&app);
     json!({ "hotkeyOk": hotkey_ok })
@@ -694,6 +751,13 @@ pub fn run() {
             data_export,
             data_import,
             data_open_folder,
+            kept_load,
+            kept_save,
+            backup_make,
+            backup_list,
+            backup_read,
+            backup_pick,
+            backup_folder,
             settings_apply,
             clipboard_write,
             prompt_export_md,

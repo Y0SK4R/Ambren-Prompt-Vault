@@ -1477,6 +1477,8 @@ kbd {
 
 .segmented {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   padding: 2px;
   border-radius: calc(8px * var(--round));
   background: var(--field-strong);
@@ -1951,6 +1953,7 @@ input[type='range']:active::-webkit-slider-thumb {
 
 #dock {
   position: relative;
+  flex: none; /* wider than the window until it's made smaller */
   height: 64px;
   transform-origin: 50% 100%;
   border-radius: calc(32px * var(--round));
@@ -2931,6 +2934,17 @@ textarea.text-field {
   top: 5px;
 }
 
+.home-body header {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.hello {
+  flex: 1;
+  min-width: 0;
+}
+
 .home-body header h1 {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3764,17 +3778,703 @@ html.see #detail {
   text-align: center;
 }
 
-.settings-top {
-  position: sticky;
-  top: -22px;
-  z-index: 2;
-  margin: -22px -24px 0;
-  padding: 20px 24px 8px;
-  background: var(--elevated);
+/* Settings lie over the whole window. */
+.settings-view {
+  position: fixed;
+  inset: 0;
+  z-index: 36; /* above the dock, below sheets */
+  display: flex;
+  flex-direction: column;
+  background: var(--window);
+  outline: none;
+  animation: settings-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+.settings-view.closing {
+  opacity: 0;
+  transition: opacity 0.16s;
+  pointer-events: none;
+}
+
+.settings-view > .titlebar {
+  gap: 14px;
+}
+
+.settings-view .traffic {
+  position: static;
+}
+
+.settings-view h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.set-back {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 3px;
+  height: 30px;
+  margin-left: 4px;
+  padding: 0 12px 0 7px;
+  border-radius: calc(15px * var(--round));
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.set-back:hover {
+  background: var(--hover);
+}
+
+.set-back .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.settings-view .settings-find {
+  margin-left: auto;
+}
+
+.set-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.set-nav {
+  flex: none;
+  width: 226px;
+  padding: 8px 12px 20px;
+  overflow-y: auto;
+  border-right: 1px solid var(--separator);
+}
+
+.set-nav button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 38px;
+  margin-bottom: 2px;
+  padding: 0 12px;
+  border-radius: calc(10px * var(--round));
+  font-weight: 500;
+  text-align: left;
+}
+
+.set-nav .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent-text);
+}
+
+.set-nav button:hover {
+  background: var(--hover);
+}
+
+.set-nav button[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.set-nav button[aria-selected='true'] .icon {
+  color: inherit;
+}
+
+.set-nav .without {
+  opacity: 0.35;
+}
+
+.set-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+#settings-body {
+  position: relative;
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 6px 32px 60px;
+}
+
+.set-page > h2 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.finding .set-page {
+  margin-bottom: 26px;
+}
+
+.finding .set-page > h2 {
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.finding .set-page > h2:hover {
+  color: var(--accent-text);
+}
+
+.finding .settings-group {
+  margin-top: 10px;
+}
+
+.finding .mini {
+  display: none;
+}
+
+#settings-body .settings-row {
+  min-height: 48px;
+  padding: 9px 14px;
+}
+
+#settings-body .settings-row > .lbl {
+  flex: 1;
+}
+
+#settings-body .settings-row > .btn + .btn {
+  margin-left: -8px;
+}
+
+#settings-body .settings-row:has(> .grip) {
+  padding-left: 6px;
+}
+
+.settings-row.lit {
+  animation: lit 1.6s;
+}
+
+@keyframes lit {
+  0%,
+  60% {
+    background: var(--accent-soft);
+  }
+}
+
+@media (max-width: 800px) {
+  .set-nav {
+    width: 62px;
+  }
+
+  .set-nav button {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .set-nav span {
+    display: none;
+  }
+
+  #settings-body {
+    padding: 6px 18px 50px;
+  }
+}
+
+/* what the settings do, in small */
+.mini {
+  position: relative;
+  height: 176px;
+  margin-top: 16px;
+  display: flex;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: calc(14px * var(--round));
+  background: var(--window);
+  box-shadow: inset 0 0 0 1px var(--separator-strong);
+}
+
+.mini-back {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.mini-list {
+  width: 34%;
+  padding: 14px 12px;
+  border-right: 1px solid var(--separator);
+}
+
+.mini b {
+  display: block;
+  width: 44%;
+  height: 8px;
+  margin-bottom: 12px;
+  border-radius: 4px;
+  background: var(--text);
+}
+
+.mini-list p {
+  margin: 0 0 3px;
+  padding: 6px 7px;
+  border-radius: calc(6px * var(--round));
+}
+
+.mini-list p:first-of-type {
+  background: var(--accent);
+}
+
+.mini u {
+  display: block;
+  width: 88%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-3);
+}
+
+.mini-list u:first-child {
+  width: 62%;
+  margin-bottom: 4px;
+  background: var(--text);
+}
+
+.mini-list p:first-of-type u {
+  background: var(--on-accent);
+}
+
+.compact .mini-list p {
+  padding-block: 3px;
+  margin-bottom: 1px;
+}
+
+.mini-page {
+  flex: 1;
+  padding: 14px 18px;
+}
+
+.mini-page u {
+  margin-bottom: 9px;
+}
+
+.mini-page u:last-child {
+  width: 54%;
+}
+
+.mini-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  display: flex;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: calc(16px * var(--round));
+  background: var(--glass);
+  backdrop-filter: blur(5px);
+  box-shadow: inset 0 0 0 0.5px var(--glass-edge), 0 0 0 0.5px var(--glass-rim), 0 4px 14px rgba(0, 0, 0, 0.18);
+  transform: translateX(-50%) scale(var(--mini, 1));
+  transform-origin: 50% 100%;
+}
+
+.mini-dock i {
+  width: 14px;
+  height: 14px;
+  border-radius: calc(5px * var(--round));
+  background: var(--text-3);
+}
+
+.mini-dock .on {
+  background: var(--accent);
+}
+
+[data-dock='top'] .mini-dock {
+  top: 10px;
+  bottom: auto;
+  transform-origin: 50% 0;
+}
+
+:is([data-dock='left'], [data-dock='right']) .mini-dock {
+  flex-direction: column;
+  left: 10px;
+  top: 50%;
+  bottom: auto;
+  gap: 3px;
+  padding: 7px 5px;
+  transform: translateY(-50%) scale(var(--mini, 1));
+  transform-origin: 0 50%;
+}
+
+:is([data-dock='left'], [data-dock='right']) .mini-dock i {
+  width: 11px;
+  height: 11px;
+}
+
+[data-dock='right'] .mini-dock {
+  left: auto;
+  right: 10px;
+  transform-origin: 100% 50%;
+}
+
+/* the dock's buttons in Settings */
+.dock-edit {
+  padding: 13px 14px 14px;
+}
+
+.dock-edit p {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.dock-strip {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 4px;
+  padding: 9px;
+  border-radius: calc(24px * var(--round));
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--separator-strong);
+}
+
+.dock-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dock-more {
+  margin-top: 16px !important;
+}
+
+.dock-edit .dock-btn > span {
+  white-space: nowrap;
+}
+
+.dock-strip .dock-btn {
+  min-width: 54px;
+  padding: 0 10px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.dock-strip .dock-btn.moving {
+  z-index: 1;
+  cursor: grabbing;
+  background: var(--elevated);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+
+.dock-strip .leaving {
+  opacity: 0.45;
+}
+
+.dock-strip b {
+  position: absolute;
+  top: -5px;
+  right: -1px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--elevated);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  color: var(--text-2);
+  opacity: 0;
+}
+
+.dock-strip b:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+.dock-strip .dock-btn:is(:hover, :focus-visible) b {
+  opacity: 1;
+}
+
+.dock-strip .moving b {
+  visibility: hidden;
+}
+
+.dock-strip b .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.dock-tray .dock-btn {
+  background: var(--field-strong);
+  color: var(--text-2);
+}
+
+.dock-edit > .btn {
+  margin-top: 14px;
+}
+
+/* your picture */
+.me {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--field-strong);
+  color: var(--text-2);
+}
+
+.me img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.me .icon {
+  width: 26px;
+  height: 26px;
+}
+
+.me:hover {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* your own picture behind everything; how strong is also how well you can still read */
+#backdrop,
+.mini-back {
+  background: center / cover no-repeat;
+  opacity: calc(0.06 + 0.24 * var(--strength, 0.45));
+}
+
+#backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+#backdrop:not([hidden]) ~ :is(#list-pane, #detail) {
+  background: none;
+}
+
+/* Gray words need more strength on a picture. */
+#backdrop:not([hidden]) ~ * {
+  --text-2: color-mix(in srgb, var(--text) 78%, var(--window));
+  --text-3: color-mix(in srgb, var(--text) 62%, var(--window));
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  #backdrop {
+    display: none;
+  }
+
+  #backdrop:not([hidden]) ~ :is(#list-pane, #detail) {
+    background: var(--window);
+  }
+}
+
+/* where a dragged row lands in your own order */
+.row-gap {
+  position: absolute;
+  z-index: 2;
+  left: 14px;
+  right: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.pinned {
+  display: grid;
+  color: var(--accent-text);
+}
+
+.pinned .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.row.selected .pinned {
+  color: var(--on-accent);
+}
+
+/* compact view */
+.compact .row {
+  padding-block: 6px 7px;
+}
+
+.compact .row-meta {
+  display: none;
+}
+
+.compact .home-card .open {
+  height: 80px;
+  padding: 9px 14px 30px;
+}
+
+.compact .home-card .s {
+  -webkit-line-clamp: 1;
+  margin-top: 1px;
+}
+
+.compact .home-card.link .open {
+  height: 74px;
+}
+
+.compact .home-card .foot {
+  bottom: 8px;
+}
+
+.compact .home-card .use {
+  bottom: 1px;
+}
+
+.compact .home-body > section {
+  margin-top: 16px;
+}
+
+.compact .home-wide {
+  min-height: 50px;
+}
+
+/* earlier versions */
+.v-slide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.v-slide input {
+  flex: 1;
+}
+
+.v-text {
+  height: min(320px, 42vh);
+  padding: 13px 15px;
+  overflow-y: auto;
+  border-radius: calc(10px * var(--round));
+  background: var(--field);
+  outline: none;
+}
+
+.v-text pre {
+  margin: 6px 0 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.v-text mark {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: inherit;
+}
+
+.backups {
+  max-height: min(340px, 45vh);
+  margin-top: 12px;
+  overflow-y: auto;
+  border-radius: calc(10px * var(--round));
+  background: var(--field);
+}
+
+.backups button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 14px;
+  text-align: left;
+}
+
+.backups button + button {
+  border-top: 1px solid var(--separator);
+}
+
+.backups button:hover {
+  background: var(--hover);
+}
+
+.backups .icon {
+  width: 17px;
+  height: 17px;
+  color: var(--accent-text);
+}
+
+.backups span {
+  flex: 1;
+  display: grid;
+}
+
+.backups b {
+  font-weight: 500;
+}
+
+.backups small {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.backups p {
+  padding: 24px;
+  text-align: center;
+}
+
+/* a year in numbers */
+.year-squares {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  margin-top: 14px;
+}
+
+.year-squares i {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 2px;
+}
+
+.recap h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.recap-top {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-top li {
+  display: grid;
+  grid-template-columns: 1fr 130px 62px;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 2px;
+}
+
+.recap-top span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-top i {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent) calc(100% * var(--much)), var(--field-strong) 0);
+}
+
+.recap-top small {
+  color: var(--text-2);
+  text-align: right;
 }
 
 .settings-find {

@@ -1,6 +1,6 @@
 [package]
 name = "prompt-vault"
-version = "2.1.0"
+version = "2.2.0"
 description = "Save, organize and quickly copy your AI chatbot prompts and useful links."
 edition = "2021"
 license = "MIT"
@@ -29,6 +29,7 @@ url = "2"
 tokio = { version = "1", features = ["net", "time"] }
 whisper-rs = { version = "0.16", features = ["raw-api"] }
 sha2 = "0.10"
+flate2 = "1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

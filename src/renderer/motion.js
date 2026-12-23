@@ -98,32 +98,5 @@
   /** How far something with this speed would still glide. */
   const glide = (speed) => speed * 0.099;
 
-  // How the icon of a button moves when you click it. Each move says what the button does.
-  const turn = (degrees) => [{ rotate: '0deg' }, { rotate: `${degrees}deg` }];
-  const pop = [{ transform: 'none' }, { transform: 'scale(0.78)', offset: 0.25 }, { transform: 'scale(1.16)', offset: 0.6 }, { transform: 'none' }];
-  const hop = [{ transform: 'none' }, { transform: 'translateY(-3px) scale(0.96, 1.06)', offset: 0.35 }, { transform: 'translateY(0.5px) scale(1.06, 0.94)', offset: 0.7 }, { transform: 'none' }];
-  const shake = [0, -14, 11, -7, 4, 0].map((d) => ({ rotate: `${d}deg` }));
-  const MOVES = {
-    settings: turn(90),
-    'dock-new': turn(90),
-    recent: turn(360),
-    home: hop,
-    all: hop,
-    favorites: [{ rotate: '0deg', transform: 'none' }, { rotate: '40deg', transform: 'scale(1.2)', offset: 0.5 }, { rotate: '72deg', transform: 'none' }],
-    links: shake,
-    search: shake,
-    trash: shake,
-    archive: hop
-  };
-  MOVES['toggle-fav'] = MOVES.favorites;
-  MOVES['home-arrange'] = MOVES.links;
-
-  function nudge(button, what) {
-    const icon = button.querySelector('.icon');
-    if (!icon || calm.matches) return;
-    icon.getAnimations().forEach((a) => a.effect.getKeyframes && a.id === 'nudge' && a.cancel());
-    icon.animate(MOVES[what] || pop, { duration: 380, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)', id: 'nudge' });
-  }
-
-  window.PVMotion = { spring, tracker, glide, calm, nudge };
+  window.PVMotion = { spring, tracker, glide, calm };
 })();

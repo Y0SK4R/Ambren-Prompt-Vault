@@ -145,9 +145,10 @@
           const piece = long ? part.slice(0, window.PVSpeech.quietest(part, RATE, 8, 12)) : part.slice();
           if (!listening()) return;
           const said = piece.length < RATE ? { text: '' } : await api.voice.transcribe(bytesOf(piece), language, true);
+          // Recognizing the language takes time, so once it's sure that isn't done again.
+          if (said.text && said.language && piece.length > RATE * 3) mine.language = language = said.language;
           if (!listening()) return;
           if (said.text) {
-            language = said.language || language;
             mine.words = `${kept} ${said.text}`.trim();
             const box = pane.querySelector('.voice-words');
             box.firstElementChild.textContent = mine.words;
@@ -248,7 +249,8 @@
       let asked = {};
       let failed = null;
       try {
-        const { language, commands } = options();
+        const { commands } = options();
+        const language = mine.language || options().language;
         const said = await api.voice.transcribe(await mine.rec.stop(), language);
         text = said.text;
         if (commands && !mine.spot.use) {

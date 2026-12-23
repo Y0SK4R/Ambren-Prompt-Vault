@@ -365,3 +365,37 @@ test('links survive saving, loading and merging', () => {
   const merged = PV.mergeLibraries(PV.normalizeLibrary({}), lib);
   assert.deepEqual(merged.lib.prompts[1], link);
 });
+
+test('pins stay on top, except in lists about time', () => {
+  const lib = PV.normalizeLibrary({ prompts: [{ id: 'a', title: 'A', updatedAt: 3, createdAt: 1, lastUsedAt: 9 }, { id: 'b', title: 'B', pinned: true, updatedAt: 1, createdAt: 1, lastUsedAt: 1 }, { id: 'c', title: 'C', updatedAt: 2, createdAt: 1, pinned: 'yes' }] });
+  const ids = (o) => PV.getVisiblePrompts(lib, o).map((p) => p.id).join('');
+  assert.equal(ids({ view: 'all' }), 'bac');
+  assert.equal(ids({ view: 'recent' }), 'ab');
+  assert.equal(ids({ view: 'all', query: 'a' }), 'a');
+});
+
+test('an own order starts from the one before and keeps what you do', () => {
+  const lib = PV.normalizeLibrary({ prompts: ['a', 'b', 'c', 'd'].map((id, i) => ({ id, title: id, content: id, createdAt: i, updatedAt: 10 - i })) });
+  const ids = () => PV.getVisiblePrompts(lib, { view: 'all', sort: 'own' }).map((p) => p.id).join('');
+  PV.startOwnOrder(lib, 'updated');
+  assert.equal(ids(), 'abcd');
+  PV.moveInOrder(lib, 'd', { before: 'b' });
+  assert.equal(ids(), 'adbc');
+  PV.moveInOrder(lib, 'a', { after: 'c' });
+  assert.equal(ids(), 'dbca');
+  lib.prompts.push(PV.newPrompt({ id: 'n', title: 'n' }, 99), PV.newPrompt({ id: 'm', title: 'm' }, 100));
+  assert.equal(ids(), 'mndbca', 'new ones go on top');
+  assert.deepEqual(PV.normalizeLibrary(JSON.parse(JSON.stringify(lib))).prompts.find((p) => p.id === 'd').order, 0);
+});
+
+test('the settings of 2.2 have safe values', () => {
+  const s = (x) => PV.normalizeSettings(x);
+  const d = s({});
+  assert.deepEqual([d.voiceModel, d.compact, d.backdrop, d.backup, d.backupFolder, d.picture, d.settingsPage], ['accurate', false, false, true, '', '', 'you']);
+  assert.deepEqual(d.dockItems, PV.DOCK_FIRST);
+  assert.deepEqual(s({ dockItems: ['links', 'links', 'nope', 'new'] }).dockItems, ['links', 'new', 'settings']);
+  assert.equal(s({ picture: 'data:image/jpeg;base64,AAAA' }).picture.length, 27);
+  assert.equal(s({ picture: 'https://example.com/a.png' }).picture, '');
+  assert.equal(s({ picture: 'data:image/svg+xml;base64,AAAA' }).picture, '');
+  assert.equal(s({ settingsPage: 'x', voiceModel: 'fast' }).voiceModel, 'fast');
+});

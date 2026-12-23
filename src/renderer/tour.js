@@ -13,6 +13,12 @@
     return `<div class="art-squares">${html}</div>`;
   };
   const NEWS = {
+    '2.2': [
+      { art: `<div class="art-icons">${I.person}${I.brush}${I.dock}${I.gear}</div>`, title: 'Settings without the scrolling', text: 'They now cover the whole window, with a category for everything. Search looks through all of them at once.' },
+      { art: `<div class="art-icons">${I.person}${I.image}${I.pin}</div>`, title: 'Make it yours', text: 'Add your own picture next to the greeting, and one behind everything. Pin prompts to the top, or sort by “Your Own Order” and drag them where you like. In Settings you choose which buttons are in the dock.' },
+      { art: `<div class="art-icons">${I.tray}${I.clock}${I.undo}</div>`, title: 'Nothing gets lost', text: 'Every day, Ambren makes one small backup with everything in it. And each prompt remembers how it was: choose Earlier Versions in its menu to go back to any date.' },
+      { art: `<div class="art-icons">${I.speaker}${I.mic}${I.sparkle}</div>`, title: 'And also', text: 'Clicks only sound on what you can click. Voice typing is done much sooner, with a faster speech model if you want it. There’s a compact view, and your year in numbers.' }
+    ],
     '2.1': [
       { art: '<div class="art-name"><s>Prompt Vault</s><b>Ambren</b></div>', title: 'A new name', text: 'Prompt Vault is now called Ambren, after Dominican amber, which keeps what’s inside it safe for millions of years. Everything you saved is still here.' },
       { art: `<div class="art-icons">${I.sparkle}${I.star}${I.sliders}</div>`, title: 'More color, more life', text: 'Soft colors drift behind the home screen, the dock takes on the colors behind it, and a light follows your mouse. Cards grow into the page you open.' },
@@ -33,11 +39,14 @@
   };
 
   const short = (version) => String(version || '').split('.').slice(0, 2).join('.');
-  /** The news of a version, and what came before it if that hasn't been seen. */
+  /** The news of a version, and what came after the version you had: `seen`, '' if that was before there was news. */
   const newsFor = (version, seen) => {
-    const news = NEWS[short(version)];
-    if (!news || short(version) !== '2.1' || short(seen) === '2.0') return news || null;
-    return [...news, ...NEWS['2.0']];
+    const all = Object.keys(NEWS); // newest first
+    const from = all.indexOf(short(version));
+    if (from < 0) return null;
+    if (seen === undefined) return NEWS[all[from]];
+    const until = all.indexOf(short(seen));
+    return all.slice(from, until < 0 ? undefined : Math.max(until, from + 1)).flatMap((v) => NEWS[v]);
   };
 
   /** Shows the news of a version. Resolves once it's closed. */

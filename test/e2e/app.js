@@ -292,14 +292,26 @@ async function main() {
   /* settings: theme, appearance, shortcut, tray */
   await toDock(page);
   await page.click('[data-action=settings]');
+  await page.click('.set-nav [data-page=appearance]');
   await page.click('[data-palette=ocean]');
   await page.click('[data-set-theme=dark]');
+  await page.click('.set-nav [data-page=dock]');
   await page.click('[data-set-dock=left]');
   await until('the dock to be on the left', async () => (await page.locator('#dock').boundingBox()).x < 40);
   await page.click('[data-set-dock=bottom]');
   await until('the theme to be saved', () => library().settings.palette === 'ocean');
   await until('dark mode', () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches));
   assert.equal(await page.locator('.settings-row .warn').count(), 0, 'the global shortcut should be free');
+
+  /* a backup of everything, and reading it back */
+  await page.click('.set-nav [data-page=library]');
+  await page.click('[data-set=backupNow]');
+  await until('a backup', async () => /from today/.test(await page.textContent('#backup-hint')));
+  const kept = fs.readdirSync(path.join(data, 'backups')).filter((f) => f.endsWith('.ambren'));
+  assert.equal(kept.length, 1, kept.join());
+  const backup = await page.evaluate((name) => window.PVApi.backup.read('', name), kept[0]);
+  assert.equal(backup.library.prompts.length, library().prompts.length);
+  await page.screenshot({ path: path.join(shots, 'settings.png') });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(1000);
   await page.screenshot({ path: path.join(shots, 'dark.png') });
@@ -330,6 +342,7 @@ async function main() {
 
   /* the dock on the desktop is there while the window is away */
   await page.keyboard.press('Control+,');
+  await page.click('.set-nav [data-page=general]');
   await page.click('[data-choose=desktopDock][data-value=top]');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
