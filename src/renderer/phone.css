@@ -412,6 +412,41 @@
   min-width: 0;
 }
 
+/* a blank with choices or a long text gets the whole width, with the buttons under it */
+.slim [data-pane='fill']:has(.choices, textarea) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.slim [data-pane='fill'] > .fill:has(.choices, textarea) {
+  order: -1;
+  flex: 1 0 100%;
+}
+
+.slim [data-pane='fill'] .dock-field:has(.choices, textarea) {
+  flex-wrap: wrap;
+  padding: 10px 18px;
+}
+
+.slim [data-pane='fill'] .dock-field:has(.choices, textarea) :is(.blank-field, textarea) {
+  flex: 1 0 100%;
+  order: 1;
+}
+
+.slim [data-pane='fill'] .dock-field:has(.choices, textarea) :is(em, small) {
+  flex: 1;
+  max-width: none;
+}
+
+.slim [data-pane='fill']:has(.choices, textarea) .dock-main {
+  flex: 1;
+}
+
+.slim .choices {
+  max-width: none;
+  max-height: 30vh;
+}
+
 /* ---------- home ---------- */
 
 .slim .home-scroll {
@@ -822,6 +857,7 @@
 }
 
 .android #welcome footer {
+  grid-template-columns: auto 1fr;
   padding: 12px 20px calc(16px + var(--room-bottom));
 }
 
@@ -833,7 +869,19 @@
 }
 
 .android #welcome footer .dots {
-  gap: 5px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(76px + var(--room-bottom));
+  justify-content: center;
+}
+
+.android .w-stage {
+  padding-bottom: 28px;
+}
+
+.android body:has(#welcome:not(.leaving)) .hud {
+  bottom: calc(112px + var(--room-bottom));
 }
 
 .android .w-skip {
@@ -970,6 +1018,15 @@
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.22);
 }
 
+.slim.page-open:has(.checking) #dock {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.slim #check .k-goal .text-field {
+  width: 104px;
+}
+
 .slim .checking .detail-body {
   padding-bottom: 62vh;
 }
@@ -991,7 +1048,11 @@
 
 .slim .para-grip {
   left: auto;
-  right: -19px;
+  right: -14px;
+}
+
+.slim .para-grip::before {
+  inset: -12px -6px -12px -18px;
 }
 
 .slim .menu-signs button {

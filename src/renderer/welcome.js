@@ -133,7 +133,7 @@
           <button data-way="alone">${I.phone}<span><strong>Only on This Phone</strong><small>${to ? 'The steps for a phone on its own' : 'You can always connect later, in Settings'}</small></span></button></div>`;
       }
     };
-    const tip = (id, icon, title, text) => ({ id, html: () => `<div class="w-tip ${id}">${icon}</div><h1>${title}</h1><p>${text}</p>` });
+    const tip = (id, icon, title, text) => ({ id, html: () => `<div class="w-tip tip-${id}">${icon}</div><h1>${title}</h1><p>${text}</p>` });
     const CONNECTED = [
       tip('swipe', `<div class="tip-row"><i>${I.copy}</i><b></b><i>${I.star}</i></div>`, 'Swipe to copy', 'In the list, swipe a prompt to the right to copy it. Swipe it to the left for your favorites, or to delete it.'),
       tip('hold', `<div class="tip-hold">${I.compose}</div>`, 'Hold for more', 'Hold a prompt, a link or a button, and you get everything you can do with it.'),
@@ -185,7 +185,7 @@
       }
       $('.dots').innerHTML = (STEPS.length > 1 ? STEPS : []).map((_, i) => `<i${i === at ? ' class="on"' : ''}></i>`).join('');
       $('.w-back').style.visibility = at ? '' : 'hidden';
-      $('.w-skip').textContent = at ? 'Skip this' : 'Skip setup';
+      $('.w-skip').textContent = at ? (app.phone ? 'Skip' : 'Skip this') : 'Skip setup';
       $('.w-skip').hidden = !!step.must || (at === STEPS.length - 1 && !step.choose);
       $('.w-next').hidden = !!step.choose;
       $('.w-next').textContent = step.next || 'Continue';

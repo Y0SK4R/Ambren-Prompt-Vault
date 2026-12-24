@@ -174,7 +174,7 @@
       const count = (c) => prompts.filter((p) => p.categoryId === c.id && !p.deletedAt).length;
       return `<div class="settings-group" id="off-phone"><h3>On your ${connected().length > 1 ? 'phones' : 'phone'}</h3><div class="settings-card">
         <div class="settings-row"><div class="lbl">Categories<small>Turn one off, and it stays only on this computer.</small></div></div>
-        ${categories.map((c) => `<div class="settings-row"><div class="lbl"><span class="dot c-${c.color}"></span>${esc(c.name)}<small>${c.off ? 'Only on this computer' : app.plural(count(c), 'prompt')}</small></div><button class="switch${c.off ? '' : ' on'}" data-device="off" data-id="${esc(c.id)}" role="switch" aria-checked="${!c.off}" aria-label="${esc(c.name)} on your phone"></button></div>`).join('')}
+        ${categories.map((c) => `<div class="settings-row"><div class="lbl"><span><span class="dot c-${c.color}"></span>${esc(c.name)}</span><small>${c.off ? 'Only on this computer' : app.plural(count(c), 'prompt')}</small></div><button class="switch${c.off ? '' : ' on'}" data-device="off" data-id="${esc(c.id)}" role="switch" aria-checked="${!c.off}" aria-label="${esc(c.name)} on your phone"></button></div>`).join('')}
       </div></div>`;
     }
 

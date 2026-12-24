@@ -378,6 +378,7 @@
       ['pointerup', 'pointercancel'].forEach((t) => grip.addEventListener(t, end));
       scroll();
     });
+    grip.addEventListener('mousedown', (e) => e.preventDefault()); // or it would select the text you drag over
     grip.addEventListener('contextmenu', (e) => e.preventDefault());
 
     /* ---------- events ---------- */

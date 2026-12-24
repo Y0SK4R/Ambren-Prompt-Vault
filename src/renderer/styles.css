@@ -5652,6 +5652,19 @@ html.theming {
   line-height: 1.5;
 }
 
+.write-sample + .settings-row {
+  border-top: 1px solid var(--separator);
+}
+
+.settings-row > .text-field[data-plain] {
+  flex: none;
+  width: 210px;
+}
+
+.filling .para-grip {
+  display: none;
+}
+
 .pages {
   align-self: flex-start;
   display: flex;
@@ -5695,6 +5708,12 @@ html.theming {
   background: var(--elevated);
   color: var(--text);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.13);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pages [aria-selected='true'] {
+    background: var(--field-strong);
+  }
 }
 
 .pages .add {
@@ -5861,6 +5880,10 @@ html.theming {
   color: var(--text-2);
   font-size: 11px;
   line-height: 1.5;
+}
+
+:is(.meta, .row-meta) :is(.bot, .here) {
+  margin: -2px 0;
 }
 
 .here {
@@ -6172,6 +6195,10 @@ button:is(.bot, .here):hover {
   grid-template-columns: minmax(50px, 28%) 1fr 26px;
 }
 
+:is(#blanks, #fields) input[type='range'] {
+  width: 100%;
+}
+
 :is(#blanks, #fields) datalist {
   display: none;
 }
@@ -6398,14 +6425,14 @@ button:is(.bot, .here):hover {
   display: none;
 }
 
-.join-says {
+.sheet .join-says {
   min-height: 60px;
   margin-top: 12px;
   color: var(--text-2);
 }
 
 .tour section .btn {
-  margin-top: 4px;
+  margin: 6px 0 16px;
 }
 
 .settings-row .lbl .dot {

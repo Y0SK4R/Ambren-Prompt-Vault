@@ -606,7 +606,7 @@
 
   function rowHeight(p) {
     const link = PV.isLink(p);
-    const more = p.tags.length || (link ? p.rating || state.view !== `link:${p.linkType}` : p.categoryId && state.view !== `cat:${p.categoryId}`);
+    const more = p.tags.length || (link ? p.rating || state.view !== `link:${p.linkType}` : p.categoryId && state.view !== `cat:${p.categoryId}`) || hereOnly(p) || (!link && p.bot && settings().showBots);
     const kind = `${link}${!!more}`;
     if (heights[kind]) return heights[kind];
     const el = document.createElement('div');
@@ -2096,9 +2096,9 @@
   }
 
   function copyItems(p) {
-    const names = { plain: 'Copy as Plain Text', formatted: 'Copy as Formatted Text', markdown: 'Copy as Markdown' };
+    const names = { plain: 'Plain Text', formatted: 'Formatted', markdown: 'Markdown' };
     return [
-      { heading: PV.pagesOf(p).length ? 'This Page' : 'Copy As' },
+      { heading: PV.pagesOf(p).length ? 'Copy This Page As' : 'Copy As' },
       ...Object.keys(names).map((f) => ({ label: names[f], icon: I.copy, hint: { plain: 'Without signs', formatted: 'For Word and email', markdown: 'As it’s written' }[f], action: () => copyAs(p, f) })),
       ...(PV.pagesOf(p).length ? [{ sep: true }, { label: 'Copy All Pages', icon: I.duplicate, action: () => copyAs(p, 'markdown', true) }] : [])
     ];
@@ -2892,23 +2892,24 @@
   async function tryBackup() {
     const last = Number(localStorage.getItem('backupTried')) || 0;
     if (Math.abs(Date.now() - last) < WEEK || state.sheet || state.welcome) return;
-    const opens = async () => {
-      const { files } = await listBackups();
+    const opens = async (name) => {
+      const files = (await listBackups()).files.filter((f) => !name || f.name.startsWith(name));
       if (!files.length) return false;
       try {
         const { library } = await api.backup.read(files[0].folder, files[0].name);
-        return library.prompts.length > 0 && PV.normalizeLibrary(library).prompts.length === library.prompts.length;
+        return PV.normalizeLibrary(library).prompts.length === library.prompts.length;
       } catch (err) {
         console.warn('The latest backup doesn’t open', err);
         return false;
       }
     };
     if (!(await opens())) {
-      const again = (await backUp()) && (await opens());
+      const again = (await backUp()) && (await opens(backupName()));
       if (again) await alertSheet('Your latest backup was broken', 'Ambren opens it once a week to be sure, and this time it couldn’t. It made a new one, and that one opens well. You don’t have to do anything.');
       else {
         await alertSheet('Your backups can’t be opened', 'Ambren opens the latest one once a week to be sure, and this time it couldn’t. A new one didn’t help either. Choose another folder in Settings, under Library, and look whether the disk is full.');
-        return; // it's tried again
+        localStorage.setItem('backupTried', Date.now() - WEEK + 20 * 3600e3); // it's tried again tomorrow
+        return;
       }
     }
     localStorage.setItem('backupTried', Date.now());
@@ -5185,6 +5186,8 @@
         }
       },
       useStarters(ids) {
+        // The empty categories it came with make room for the ones you choose.
+        if (!again) state.lib.categories = state.lib.categories.filter((c) => state.lib.prompts.some((p) => p.categoryId === c.id));
         examples = new Set(window.PVStarters.apply(PV, state.lib, ids, { instead: again ? new Set() : examples }).concat(again ? [] : [...examples]));
         scheduleSave();
         ensureSelection();
@@ -5525,7 +5528,6 @@
         [
           { label: 'Insert…', icon: I.braces, action: (pos) => openMenu(studio.insertMenu(), pos) },
           { label: 'Add a Page…', icon: I.duplicate, action: () => studio.addPage(p) },
-          slim() ? { label: 'Check', icon: I.gauge, action: () => studio.toggle(true) } : null,
           { label: 'Copy As…', icon: I.copy, action: (pos) => openMenu(copyItems(p), pos) },
           sendItem(p),
           { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
@@ -6062,6 +6064,7 @@
       else if (state.welcome) return state.welcome.back();
       else if (state.fill) state.fill.finish(null);
       else if (state.searching || (state.query && !state.openId)) endSearch();
+      else if (studio.checking && document.documentElement.classList.contains('page-open')) studio.toggle(false);
       else if (closePage()) return true;
       else if (state.view !== 'home') goTo('home');
       else return false;

@@ -63,7 +63,7 @@
           fit();
           const size = box.clientWidth;
           const sharp = window.devicePixelRatio || 1;
-          if (canvas.width !== Math.round(size * sharp)) canvas.width = canvas.height = Math.round(size * sharp);
+          if (canvas.height !== Math.round(size * sharp)) canvas.width = canvas.height = Math.round(size * sharp);
           c.setTransform(1, 0, 0, 1, 0, 0);
           c.clearRect(0, 0, canvas.width, canvas.height);
           const k = (frame() / span()) * sharp;

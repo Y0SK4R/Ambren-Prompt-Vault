@@ -70,6 +70,7 @@
     const html = `<div class="tour"><div class="tour-pages">${pages
       .map((p) => `<section><div class="tour-art">${p.art}</div><h2>${p.title}</h2><p>${p.text.replace('{shortcut}', shortcut || 'The shortcut in Settings')}</p>${p.act ? `<button class="btn" data-act>${p.act}</button>` : ''}</section>`)
       .join('')}</div><div class="dots">${pages.map((_, i) => `<button data-page="${i}" aria-label="Page ${i + 1} of ${pages.length}"></button>`).join('')}</div></div>`;
+    let wanted = false; // the button on the last page
     return openSheet({
       html,
       actions: [{ label: 'Skip', value: null }, { label: 'Next', value: 'next', primary: true }],
@@ -82,7 +83,7 @@
           });
           sheet.querySelectorAll('.dots button').forEach((d, i) => d.setAttribute('aria-current', i === at));
           sheet.querySelector('.btn-primary').textContent = at === pages.length - 1 ? 'Done' : 'Next';
-          sheet.querySelector('.btn:not(.btn-primary)').style.visibility = at === pages.length - 1 ? 'hidden' : '';
+          sheet.querySelector('.btn:not(.btn-primary):not([data-act])').style.visibility = at === pages.length - 1 ? 'hidden' : '';
         };
         const go = (n) => {
           at = Math.max(0, Math.min(pages.length - 1, n));
@@ -90,7 +91,10 @@
         };
         sheet.addEventListener('click', (e) => {
           if (e.target.dataset.page) go(Number(e.target.dataset.page));
-          else if (e.target.closest('[data-act]')) act();
+          else if (e.target.closest('[data-act]')) {
+            wanted = true;
+            sheet.querySelector('.btn-primary').click(); // the last page, so this closes it
+          }
         });
         sheet.addEventListener('keydown', (e) => {
           if (e.key === 'ArrowRight') go(at + 1);
@@ -104,7 +108,7 @@
         draw();
       },
       validate: (value, _, sheet) => value === null || sheet.goOn()
-    });
+    }).then((r) => (wanted ? act() : r));
   }
 
   const KEYS = [
