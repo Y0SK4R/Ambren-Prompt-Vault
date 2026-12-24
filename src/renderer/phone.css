@@ -827,7 +827,6 @@
 
 /* the first steps on a phone */
 .android #welcome {
-  z-index: 40;
   padding: var(--room-top) var(--room-right) 0 var(--room-left);
 }
 
