@@ -1,0 +1,21 @@
+module.exports=async({open,A,S})=>{
+ const D=864e5,now=Date.now(),days={},uses={};const k=t=>new Date(t).toLocaleDateString('sv');
+ for(let i=0;i<500;i++)if(i<4||(i*7)%10<6&&!(i>40&&i<70))days[k(now-i*D)]=[(i*5)%9,i%3,i%2,1];
+ const d=new Date();const ago=new Date(d.getFullYear(),d.getMonth()-1,d.getDate(),12).getTime();
+ const cats=[{id:'a',name:'Writing',color:'orange'},{id:'b',name:'Coding',color:'green'}];
+ const prompts=Array.from({length:14},(_,i)=>({id:'p'+i,title:'Prompt number '+i,content:'Please write something nice about topic '+i,categoryId:i%2?'a':'b',favorite:i%5==0,createdAt:i==9?ago:now-i*D,updatedAt:now-i*D,lastUsedAt:i<5?now-i*D:null}));
+ const lib={categories:cats,prompts,days,uses:{[k(ago).slice(0,7)]:{p2:14,p3:2}},settings:{startHome:true,intro:false,name:'Sam',dockRest:-1,seasonal:false,goal:4}};
+ const p=await open({deviceScaleFactor:1},lib);await p.waitForTimeout(500);await p.screenshot({path:S+'/m-home.png'});
+ await p.mouse.move(500,150);await p.mouse.move(520,152);await p.mouse.wheel(0,100);await p.waitForTimeout(700);await p.screenshot({path:S+'/m-full.png'});
+ A(await p.locator('.cal-full.open').count());
+ await p.locator(`[data-day="${k(now)}"]`).click();await p.waitForTimeout(450);
+ await p.fill('[data-note]','Started my thesis');await p.waitForTimeout(400);
+ A.match(await p.textContent('.cal-hint'),/Started my thesis/);
+ A.equal(await p.evaluate(()=>document.activeElement.dataset.note),'');
+ await p.screenshot({path:S+'/m-day.png'});
+ await p.locator('.cal-months button').nth(3).click();await p.waitForTimeout(400);await p.screenshot({path:S+'/m-recap.png'});await p.keyboard.press('Escape');await p.waitForTimeout(300);
+ await p.locator('.cal-years button').nth(2).click();await p.waitForTimeout(300);await p.screenshot({path:S+'/m-year.png'});
+ await p.locator('.cal-grid [tabindex="0"]').first().focus().catch(()=>{});
+ await p.click('[data-cal=less]');await p.waitForTimeout(400);A(!await p.locator('.cal-full.open').count());
+ await p.setViewportSize({width:820,height:600});await p.waitForTimeout(300);await p.screenshot({path:S+'/m-small.png'});
+};

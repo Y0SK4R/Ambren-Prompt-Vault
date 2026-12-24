@@ -26,7 +26,7 @@
 }
 
 .android body {
-  font-size: 14px;
+  font-size: var(--t-14);
 }
 
 .android .scroll::-webkit-scrollbar {
@@ -127,12 +127,12 @@
 }
 
 .slim #list-header h1 {
-  font-size: 29px;
+  font-size: var(--t-30);
 }
 
 .slim #list-header .sub {
-  font-size: 13px;
-  padding-top: 9px;
+  font-size: var(--t-13);
+  padding-top: 10px;
 }
 
 .slim #highlight {
@@ -141,14 +141,14 @@
 
 .slim #chips {
   gap: 8px;
-  padding: 4px 34px 8px 16px;
+  padding: 4px 32px 8px 16px;
 }
 
 .slim .chip-btn {
   height: 35px;
-  padding: 0 15px;
-  border-radius: calc(18px * var(--round));
-  font-size: 13.5px;
+  padding: 0 16px;
+  border-radius: var(--r-16);
+  font-size: var(--t-14);
 }
 
 .slim #list {
@@ -157,8 +157,8 @@
 }
 
 .slim .row {
-  padding-top: 11px;
-  padding-bottom: 11px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   touch-action: pan-y;
 }
 
@@ -167,15 +167,15 @@
 }
 
 .slim .row-title {
-  font-size: 15.5px;
+  font-size: var(--t-15);
 }
 
 .slim :is(.row-sub, .row-meta) {
-  font-size: 13.5px;
+  font-size: var(--t-14);
 }
 
 .slim .list-empty {
-  font-size: 14.5px;
+  font-size: var(--t-15);
 }
 
 .only-slim {
@@ -197,10 +197,10 @@
   z-index: 1;
   left: 10px;
   right: 10px;
-  border-radius: calc(11px * var(--round));
+  border-radius: var(--r-10);
   overflow: hidden;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--t-12);
 }
 
 .swipe > span {
@@ -226,11 +226,11 @@
 
 .swipe-right {
   align-items: center !important;
-  gap: 9px;
-  padding-left: 22px;
+  gap: 10px;
+  padding-left: 24px;
   background: var(--field-strong);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--t-14);
   transition: background-color 0.16s, color 0.16s;
 }
 
@@ -252,7 +252,7 @@
   justify-content: center;
   gap: 3px;
   background: var(--c-orange);
-  border-radius: calc(11px * var(--round));
+  border-radius: var(--r-10);
 }
 
 .swipe-left button.danger {
@@ -269,8 +269,8 @@
   align-items: center;
   gap: 8px;
   height: 38px;
-  padding: 0 17px 0 14px;
-  border-radius: calc(19px * var(--round));
+  padding: 0 18px 0 14px;
+  border-radius: var(--r-20);
   background: var(--field-strong);
   color: var(--text-2);
   font-weight: 600;
@@ -305,7 +305,7 @@
 .slim .cat-picker {
   height: 38px;
   min-width: 0;
-  font-size: 14.5px;
+  font-size: var(--t-15);
 }
 
 .slim .detail-body {
@@ -313,11 +313,11 @@
 }
 
 .slim .meta {
-  font-size: 12.5px;
+  font-size: var(--t-13);
 }
 
 .slim .title-input {
-  font-size: 25px;
+  font-size: var(--t-25);
 }
 
 .slim :is(.content-input, .mirror) {
@@ -330,8 +330,8 @@
 
 .slim .chip {
   height: 30px;
-  padding: 0 7px 0 12px;
-  font-size: 14px;
+  padding: 0 8px 0 12px;
+  font-size: var(--t-14);
 }
 
 .slim .chip button {
@@ -341,7 +341,7 @@
 
 .slim .tag-input {
   height: 30px;
-  font-size: 14.5px;
+  font-size: var(--t-15);
 }
 
 .slim .rate button {
@@ -362,7 +362,7 @@
 
 .slim [data-pane='places'] .dock-main {
   min-width: 190px;
-  font-size: 16px;
+  font-size: var(--t-16);
 }
 
 .slim [data-pane='places'] > .dock-sep {
@@ -392,7 +392,7 @@
 }
 
 .slim .dock-field {
-  font-size: 16px;
+  font-size: var(--t-16);
 }
 
 .slim .dock-field :is(input, textarea) {
@@ -458,11 +458,11 @@
 }
 
 .slim .home-body header {
-  gap: 13px;
+  gap: 14px;
 }
 
 .slim .home-body header h1 {
-  font-size: 25px;
+  font-size: var(--t-25);
 }
 
 .slim .cal-bar {
@@ -480,15 +480,15 @@
 
 .slim .home-search {
   height: 46px;
-  font-size: 15.5px;
+  font-size: var(--t-15);
 }
 
 .slim .home-body h2 {
-  font-size: 18px;
+  font-size: var(--t-20);
 }
 
 .slim .home-body h2 button {
-  font-size: 14px;
+  font-size: var(--t-14);
   padding: 4px 0 4px 12px;
 }
 
@@ -505,27 +505,27 @@
 }
 
 .slim .home-card .t {
-  font-size: 15px;
+  font-size: var(--t-15);
 }
 
 .slim .home-card .s {
-  font-size: 13.5px;
+  font-size: var(--t-14);
 }
 
 /* ---------- menus and sheets ---------- */
 
 .android .menu {
   min-width: 236px;
-  padding: 7px;
-  border-radius: calc(18px * var(--round));
+  padding: 8px;
+  border-radius: var(--r-16);
 }
 
 .android .menu-item {
   height: 43px;
   gap: 12px;
-  padding: 0 14px 0 11px;
-  border-radius: calc(12px * var(--round));
-  font-size: 15px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--r-14);
+  font-size: var(--t-15);
 }
 
 .android .menu-item .check {
@@ -546,11 +546,11 @@
   width: 100%;
   max-width: 480px;
   max-height: 100%;
-  border-radius: calc(26px * var(--round));
+  border-radius: var(--r-24);
 }
 
 .slim .sheet h2 {
-  font-size: 18px;
+  font-size: var(--t-20);
 }
 
 .slim .sheet-actions {
@@ -562,8 +562,8 @@
   flex: 1;
   height: 44px;
   padding: 0 14px;
-  border-radius: calc(22px * var(--round));
-  font-size: 15px;
+  border-radius: var(--r-20);
+  font-size: var(--t-15);
 }
 
 .slim .sheet-actions .left {
@@ -572,9 +572,9 @@
 
 .slim .text-field {
   min-height: 44px;
-  padding: 10px 13px;
-  border-radius: calc(12px * var(--round));
-  font-size: 16px;
+  padding: 10px 14px;
+  border-radius: var(--r-14);
+  font-size: var(--t-16);
 }
 
 .android .hud {
@@ -607,7 +607,7 @@
 }
 
 .slim .settings-view h1 {
-  font-size: 20px;
+  font-size: var(--t-20);
 }
 
 .slim .settings-view .settings-find {
@@ -636,7 +636,7 @@
   height: 54px;
   gap: 16px;
   padding: 0 14px;
-  font-size: 16px;
+  font-size: var(--t-16);
 }
 
 .slim .set-nav button[aria-selected='true'] {
@@ -682,16 +682,16 @@
 .slim #settings-body .settings-row {
   flex-wrap: wrap;
   min-height: 56px;
-  padding: 11px 15px;
+  padding: 12px 16px;
 }
 
 .slim #settings-body .settings-row > .lbl {
   flex: 1 1 170px;
-  font-size: 15px;
+  font-size: var(--t-15);
 }
 
 .slim #settings-body .settings-row .lbl small {
-  font-size: 13px;
+  font-size: var(--t-13);
 }
 
 .slim #settings-body .settings-row > .segmented {
@@ -700,7 +700,7 @@
 
 .android #settings-body :is(.btn, .select-btn) {
   min-height: 36px;
-  font-size: 14px;
+  font-size: var(--t-14);
 }
 
 .android .home-row .grip {
@@ -728,8 +728,8 @@
 .phone-code > .code {
   flex: none;
   width: 208px;
-  padding: 13px;
-  border-radius: calc(16px * var(--round));
+  padding: 14px;
+  border-radius: var(--r-16);
   background: #fff; /* cameras want black on white */
   box-shadow: 0 0 0 1px var(--separator);
 }
@@ -802,14 +802,14 @@
   right: 24px;
   top: calc(var(--room-top) + 30px);
   text-align: center;
-  font-size: 15px;
+  font-size: var(--t-15);
   line-height: 1.45;
 }
 
 .scan .say strong {
   display: block;
   margin-bottom: 4px;
-  font-size: 21px;
+  font-size: var(--t-20);
 }
 
 .scan .btn {
@@ -822,12 +822,11 @@
   border-radius: 24px;
   background: rgba(255, 255, 255, 0.22);
   color: #fff;
-  font-size: 16px;
+  font-size: var(--t-16);
 }
 
 /* the first steps on a phone */
 .android #welcome {
-  z-index: 40;
   padding: var(--room-top) var(--room-right) 0 var(--room-left);
 }
 
@@ -840,11 +839,11 @@
 }
 
 .slim .w-page h1 {
-  font-size: 27px;
+  font-size: var(--t-25);
 }
 
 .slim .w-page > p {
-  font-size: 16px;
+  font-size: var(--t-16);
 }
 
 .slim .w-uses {
@@ -864,8 +863,8 @@
 .android #welcome footer .btn {
   min-width: 100px;
   height: 46px;
-  border-radius: calc(23px * var(--round));
-  font-size: 15.5px;
+  border-radius: var(--r-24);
+  font-size: var(--t-15);
 }
 
 .android #welcome footer .dots {
@@ -886,7 +885,7 @@
 
 .android .w-skip {
   min-height: 46px;
-  font-size: 15px;
+  font-size: var(--t-15);
 }
 
 .w-ways {
@@ -902,7 +901,7 @@
   gap: 16px;
   min-height: 78px;
   padding: 14px 20px;
-  border-radius: calc(22px * var(--round));
+  border-radius: var(--r-20);
   background: var(--field);
   text-align: left;
 }
@@ -927,12 +926,12 @@
 }
 
 .w-ways strong {
-  font-size: 16.5px;
+  font-size: var(--t-16);
 }
 
 .w-ways small {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--t-13);
   opacity: 0.8;
 }
 
@@ -943,7 +942,7 @@
   width: min(300px, 100%);
   height: 170px;
   margin: 0 auto 28px;
-  border-radius: calc(26px * var(--round));
+  border-radius: var(--r-24);
   background: var(--accent-soft);
   color: var(--accent-text);
 }
@@ -957,7 +956,7 @@
 .tip-row b {
   width: 130px;
   height: 54px;
-  border-radius: calc(14px * var(--round));
+  border-radius: var(--r-14);
   background: var(--elevated);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   animation: tip-swipe 3.4s ease-in-out infinite;
@@ -968,7 +967,7 @@
   place-items: center;
   width: 82px;
   height: 82px;
-  border-radius: calc(24px * var(--round));
+  border-radius: var(--r-24);
   background: var(--elevated);
   box-shadow: 0 0 0 0 var(--accent-soft);
   animation: tip-hold 2.2s ease-out infinite;
@@ -1013,7 +1012,7 @@
   width: auto;
   max-height: 56vh;
   padding-bottom: calc(24px + var(--room-bottom));
-  border-radius: calc(24px * var(--round)) calc(24px * var(--round)) 0 0;
+  border-radius: var(--r-24) var(--r-24) 0 0;
   border-left: 0;
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.22);
 }
@@ -1038,12 +1037,12 @@
 .slim .pages button {
   height: 38px;
   padding: 0 16px;
-  font-size: 14.5px;
+  font-size: var(--t-15);
 }
 
 .slim #tag-ideas button {
   height: 32px;
-  font-size: 13.5px;
+  font-size: var(--t-14);
 }
 
 .slim .para-grip {
@@ -1082,7 +1081,7 @@
   max-width: 440px;
   margin: 0 auto;
   padding: 16px;
-  border-radius: calc(24px * var(--round));
+  border-radius: var(--r-24);
   background: var(--hud);
   backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: var(--shadow-pop);
@@ -1128,12 +1127,12 @@
 
 .arrived :is(small, .grow span) {
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--t-14);
 }
 
 .arrived strong {
   margin: 2px 0;
-  font-size: 16.5px;
+  font-size: var(--t-16);
   white-space: nowrap;
 }
 
@@ -1154,8 +1153,8 @@
 .arrived .do .btn {
   flex: 1;
   height: 44px;
-  border-radius: calc(22px * var(--round));
-  font-size: 15px;
+  border-radius: var(--r-20);
+  font-size: var(--t-15);
 }
 
 /* the text that was read from a picture */
@@ -1171,4 +1170,65 @@
 
 .android.keyboard #picture-text {
   height: 22vh;
+}
+
+/* ---------- 2.5 ---------- */
+
+/* Insert comes up from the bottom, near your thumb. */
+.slim .menu.panel {
+  left: 0 !important;
+  top: auto !important;
+  bottom: 0;
+  width: 100%;
+  max-width: none;
+  padding: 12px 12px calc(12px + var(--room-bottom));
+  border-radius: var(--r-24) var(--r-24) 0 0;
+  transform-origin: 50% 100% !important;
+  animation: panel-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.slim .menu.panel.closing {
+  animation: panel-in 0.16s ease-in reverse forwards;
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.slim .menu-tabs {
+  margin-bottom: 10px;
+}
+
+.slim .menu-tabs button {
+  height: 36px;
+  font-size: var(--t-14);
+}
+
+.slim .menu-body {
+  height: min(400px, 52vh);
+}
+
+.slim .menu-body .menu-signs button {
+  height: 46px;
+}
+
+.slim .meta .facts {
+  top: 3px;
+  right: 12px;
+}
+
+.slim .meta.calm ~ .title-input {
+  padding-right: 32px;
+}
+
+.android .tip {
+  bottom: calc(112px + var(--room-bottom));
+  width: calc(100vw - 32px);
+}
+
+.android .hud button {
+  margin: -10px -14px -10px 4px;
+  padding: 10px 14px;
 }

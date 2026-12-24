@@ -45,6 +45,7 @@
     ),
     star: wrap('<path d="M12 3.6l2.55 5.2 5.7.82-4.12 4.03.97 5.68L12 16.64l-5.1 2.69.97-5.68L3.75 9.62l5.7-.82z"/>'),
     starFill: `<svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.55 5.2 5.7.82-4.12 4.03.97 5.68L12 16.64l-5.1 2.69.97-5.68L3.75 9.62l5.7-.82z"/></svg>`,
+    info: wrap('<circle cx="12" cy="12" r="8.25"/><path d="M12 11v5M12 8h.01"/>'),
     clock: wrap('<circle cx="12" cy="12" r="8.25"/><path d="M12 7.5V12l3 2"/>'),
     folder: wrap(
       '<path d="M3.75 7.25A1.75 1.75 0 0 1 5.5 5.5h3.9l2 2h7.1a1.75 1.75 0 0 1 1.75 1.75v8A1.75 1.75 0 0 1 18.5 19h-13a1.75 1.75 0 0 1-1.75-1.75z"/>'

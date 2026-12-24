@@ -1,28 +1,27 @@
-# Ambren 2.4.0
+# Ambren 2.5.0
 
-**Update Ambren on your computer and your phone.** Version 2.4 doesn't exchange anything with 2.3. They wait for each other until both are updated, and nothing is lost.
+**Calmer to work in**
+- A shorter menu on a prompt. The rest is under More, and all shortcuts still work
+- Insert is a panel with tabs: Blanks, Ready-Made, Text and Symbols
+- The date and the number of words are behind one small button
+- A softer dark mode, and the same text sizes, corners and spacing everywhere
 
-**Better writing**
-- Check a prompt: what a strong prompt has, a length goal, and filler, repeated and vague words
-- Insert ready-made roles, answer formats, tables, symbols, and a do and don't list
-- New blanks: choices, several choices, a slider, and a large box for long texts
-- Give a prompt pages, and move a paragraph by its handle
-- Four marker colors, and a color in the margin for instructions, context and examples
-- Choose the font and size, in the new Writing settings
-- Save a version with a name, and mark which chatbot a prompt works best with
-- Copy as plain text, formatted text or Markdown: right-click the Copy button, or hold it on your phone
+**On your phone**
+- One tap copies a prompt, if you turn that on. Hold a prompt to open it
+- A bubble with your favorites over other apps. Drag it down to put it away
+- Vibration: off, light, normal or strong
+- The download is a quarter smaller. Once installed, Ambren takes about 16 MB more
 
-**A good start**
-- First steps on the phone too, also when you only use Ambren there
-- When a phone connects, you choose what goes where
-- Keep a category off your phone
-- Crop your picture the way you like it
+**New**
+- Give a prompt to a friend: they scan a code on your screen. About 2,000 characters fit
+- Undo for removed tags, categories, saved versions, sorting rules and your own roles and formats
+- Small tips when they can help, each only once. You can turn them off
 
-**Safer**
-- Once a week Ambren tries whether your latest backup opens
-- Choose how long deleted things stay
-- Fixed: a category with the same name on your phone and computer could disappear when they connected
+**Faster and fixed**
+- The list of prompts opens faster the first time
+- Fixed: cropping your picture in the first steps on the phone only showed up afterwards
+- Fixed: Cancel didn't always work in Earlier Versions
 
-**Ambren is open source** under the GNU General Public License, version 3. You can read it in Settings, under Updates & Help.
+Version 2.5 works together with 2.4 on your other device.
 
 **Download:** Ambren-Setup installs it on Windows, Ambren-Portable just runs. The .apk is for phones with Android 14 or newer. The file called Prompt-Vault-Setup is the same installer, for version 2.0 to update itself.

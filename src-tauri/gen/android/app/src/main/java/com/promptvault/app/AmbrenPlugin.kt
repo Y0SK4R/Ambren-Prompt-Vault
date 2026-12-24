@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -37,6 +40,13 @@ import kotlin.concurrent.thread
 @InvokeArg
 class BuzzArgs {
   var kind: String = "tap"
+  var how: String = "normal"
+}
+
+@InvokeArg
+class FloatArgs {
+  var on: Boolean = false
+  var ask: Boolean = false
 }
 
 @InvokeArg
@@ -186,6 +196,7 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
     val main = activity as AppCompatActivity
     val change = {
       Lock.change(main, args.on, args.after)
+      if (args.on) Bubble.change(activity, false)
       if (args.on) Favorites.save(activity, null) else Favorites.draw(activity)
       invoke.resolve(lock())
     }
@@ -206,6 +217,27 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun used(invoke: Invoke) {
     invoke.resolve(JSObject().put("list", JSArray(Favorites.used(activity))))
+  }
+
+  /** The bubble over other apps. Answers whether it's there; `ask` opens Android's own page to allow it. */
+  @Command
+  fun float(invoke: Invoke) {
+    val args = invoke.parseArgs(FloatArgs::class.java)
+    if (args.on && args.ask && !Settings.canDrawOverlays(activity)) {
+      away(invoke, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")), "floatAllowed")
+      return
+    }
+    floated(invoke, args)
+  }
+
+  @ActivityCallback
+  fun floatAllowed(invoke: Invoke, result: ActivityResult) = floated(invoke, invoke.parseArgs(FloatArgs::class.java))
+
+  private fun floated(invoke: Invoke, args: FloatArgs) {
+    val on = Bubble.change(activity, args.on)
+    // Only for the quiet notification that comes with it. The bubble works without.
+    if (on && args.ask) activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+    invoke.resolve(JSObject().put("on", on))
   }
 
   /* ---------- pictures and files ---------- */
@@ -364,12 +396,21 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun buzz(invoke: Invoke) {
-    val kind = when (invoke.parseArgs(BuzzArgs::class.java).kind) {
-      "hold" -> HapticFeedbackConstants.LONG_PRESS
-      "done" -> HapticFeedbackConstants.CONFIRM
-      else -> HapticFeedbackConstants.CLOCK_TICK
+    val args = invoke.parseArgs(BuzzArgs::class.java)
+    if (args.how == "normal") {
+      val kind = when (args.kind) {
+        "hold" -> HapticFeedbackConstants.LONG_PRESS
+        "done" -> HapticFeedbackConstants.CONFIRM
+        else -> HapticFeedbackConstants.CLOCK_TICK
+      }
+      activity.runOnUiThread { page?.performHapticFeedback(kind) }
+    } else {
+      val strong = args.how == "strong"
+      val time = if (args.kind == "tap") 12L else 24L
+      val buzz = VibrationEffect.createOneShot(if (strong) time * 2 else time, if (strong) 255 else 50)
+      // As a touch, so that Android's own switch for those counts here too.
+      activity.getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(buzz, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
     }
-    activity.runOnUiThread { page?.performHapticFeedback(kind) }
     invoke.resolve()
   }
 

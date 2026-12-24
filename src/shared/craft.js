@@ -137,7 +137,7 @@
     const has = new Set(p.tags.map((t) => t.toLowerCase()));
     const safe = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const inUse = PV.allTags(lib)
-      .filter((t) => !has.has(t.name.toLowerCase()) && new RegExp(`(?<![\\p{L}\\p{N}])${safe(t.name.toLowerCase())}(?![\\p{L}\\p{N}])`, 'u').test(text))
+      .filter((t) => !has.has(t.name.toLowerCase()) && text.includes(t.name.toLowerCase()) && new RegExp(`(?<![\\p{L}\\p{N}])${safe(t.name.toLowerCase())}(?![\\p{L}\\p{N}])`, 'u').test(text))
       .sort((a, b) => b.count - a.count)
       .map((t) => t.name);
     const counts = new Map();

@@ -19,8 +19,9 @@ I created this app to save, organize and copy my AI prompts. It's an app for Win
 - **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something, with a goal for the week.
 - **Works from anywhere.** `Ctrl+Shift+Space` opens a small bar on top of what you're doing: type a few letters, press Enter, and the prompt is copied.
 - **Reads your text files.** Drop `.txt` or `.md` files on it and it finds the prompts in them and sorts them.
+- **Gives a prompt to a friend.** They scan a code on your screen, without any account.
 - **Keeps everything safe.** It makes one small backup a day, and every prompt can go back to how it was before.
-- **Comes along on your phone.** The Android app has the same prompts and links, over your own Wi-Fi. You connect it once with a QR code, choose what goes where, and send things from one to the other. It works on its own too. It reads text from a photo, has a widget and a fingerprint lock.
+- **Comes along on your phone.** The Android app has the same prompts and links, over your own Wi-Fi. You connect it once with a QR code, choose what goes where, and send things from one to the other. It works on its own too. It reads text from a photo, has a widget, a bubble with your favorites over other apps, and a fingerprint lock.
 - **Updates itself.**
 
 There's more in the app itself, like themes, colors that move slowly, a dock that leaves as a star, keyboard sounds and a little snow in December.

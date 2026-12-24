@@ -62,6 +62,10 @@ android {
             )
         }
     }
+    // Packs the engine. The download is a third smaller, and the phone unpacks it once.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8

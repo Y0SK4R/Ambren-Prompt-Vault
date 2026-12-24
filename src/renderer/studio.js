@@ -214,6 +214,11 @@
             own.length ? { label: 'Remove One of Yours…', icon: I.trash, action: (p) => menu(own.map((t) => ({ label: short(t), icon: I.trash, action() {
               settings()[key] = own.filter((x) => x !== t);
               app.save();
+              app.remember('Removed one of yours', () => {
+                settings()[key] = PV.normalizeOwnTexts([...settings()[key], t]);
+                return true;
+              });
+              hud('Removed one of yours', 'trash', true);
             } })), p) } : null
           ],
           pos
@@ -265,56 +270,77 @@
         action: () => insert(`{{${word || name}${rest}}}`, 2, 2 + (word || name).length)
       });
       const e = app.editor();
-      const more = (pos) =>
-        menu(
-          [
-            blank('Number', 'number', ': number', ': number'),
-            blank('Date', 'date', ': date', ': date'),
-            blank('Yes or No', 'question', ': yes/no', ': yes/no'),
-            blank('Several Choices', 'topics', ' = one, two, three: several', ' = a, b: several'),
-            blank('Slider', 'detail', ': 1-10', ': 1-10'),
-            blank('Long Text', 'text', ': long', ': long'),
-            blank('Text With a Hint', 'name', ' | what to type here', ' | hint')
-          ],
-          pos
-        );
+      const part = (name, words) => ({ label: name, bar: name.toLowerCase(), action: () => insertBlock(`${name}: ${words}`, name.length + 2, name.length + 2 + words.length) });
       return [
-        { heading: 'Blanks' },
-        blank('Text', 'name', '', ''),
-        blank('Choices', 'tone', ' = formal, friendly, funny', ' = a, b'),
-        { label: 'More Blanks…', icon: I.braces, action: more },
-        { heading: 'Ready-Made' },
-        { label: 'Role…', icon: I.person, action: textsMenu('ownRoles', Craft.ROLES, 'Your own role', 'You are a…') },
-        { label: 'Answer Format…', icon: I.list, action: textsMenu('ownFormats', Craft.FORMATS, 'Your own answer format', 'Answer in…') },
-        { label: 'Part…', icon: I.book, action: (pos) => menu([['Instructions', 'what to do'], ['Context', 'what it should know'], ['Example', 'what a good answer looks like']].map(([name, words]) => ({ label: name, bar: name.toLowerCase(), action: () => insertBlock(`${name}: ${words}`, name.length + 2, name.length + 2 + words.length) })), pos) },
-        { label: 'Do and Don’t', icon: I.check, action: () => insertBlock(Craft.DO_DONT, 6, 6) },
-        { label: 'Table…', icon: I.table, action: table },
-        { heading: 'Text' },
-        { label: 'Highlight…', icon: I.marker, action: (pos) => menu(W.COLORS.map((c) => ({ label: COLOR_NAMES[c], dot: c, hint: c === color ? 'Ctrl+Shift+H' : '', action: () => highlight(c) })), pos) },
-        { label: 'Checklist', icon: I.checklist, hint: 'Ctrl+Shift+L', action: () => e.checklist() },
         {
-          label: 'Section Heading',
-          hint: '# …',
-          action() {
-            const at = t.value.lastIndexOf('\n', t.selectionStart - 1) + 1;
-            t.setSelectionRange(at, at);
-            insert('# ', 2, 2);
-          }
-        },
-        {
-          label: 'Private Comment',
-          hint: '%% … %%',
-          action: () => {
-            const note = picked.trim() || 'only for you, never copied';
-            insert(`%% ${note} %%`, 3, 3 + note.length);
-          }
-        },
-        { signs: symbols(), onPick: useSymbol },
-        { sep: true },
-        { label: 'Page…', icon: I.duplicate, action: () => addPage(app.selected()) },
-        {
-          label: app.selected().folded ? 'Open All Sections' : 'Fold All Sections',
-          action: () => e.foldAll() || hud('Start a line with # to make a section')
+          at: settings().insertTab,
+          onTab(i) {
+            settings().insertTab = i;
+            app.save();
+          },
+          tabs: [
+            {
+              name: 'Blanks',
+              items: [
+                blank('Text', 'name', '', ''),
+                blank('Choices', 'tone', ' = formal, friendly, funny', ' = a, b'),
+                blank('Several Choices', 'topics', ' = one, two, three: several', ' = a, b: several'),
+                blank('Number', 'number', ': number', ': number'),
+                blank('Date', 'date', ': date', ': date'),
+                blank('Yes or No', 'question', ': yes/no', ': yes/no'),
+                blank('Slider', 'detail', ': 1-10', ': 1-10'),
+                blank('Long Text', 'text', ': long', ': long'),
+                blank('Text With a Hint', 'name', ' | what to type here', ' | hint')
+              ]
+            },
+            {
+              name: 'Ready-Made',
+              items: [
+                { label: 'Role…', icon: I.person, action: textsMenu('ownRoles', Craft.ROLES, 'Your own role', 'You are a…') },
+                { label: 'Answer Format…', icon: I.list, action: textsMenu('ownFormats', Craft.FORMATS, 'Your own answer format', 'Answer in…') },
+                { label: 'Do and Don’t', icon: I.check, action: () => insertBlock(Craft.DO_DONT, 6, 6) },
+                { label: 'Table…', icon: I.table, action: table },
+                { sep: true },
+                part('Instructions', 'what to do'),
+                part('Context', 'what it should know'),
+                part('Example', 'what a good answer looks like')
+              ]
+            },
+            {
+              name: 'Text',
+              items: [
+                { label: 'Highlight…', icon: I.marker, action: (pos) => menu(W.COLORS.map((c) => ({ label: COLOR_NAMES[c], dot: c, hint: c === color ? 'Ctrl+Shift+H' : '', action: () => highlight(c) })), pos) },
+                { label: 'Checklist', icon: I.checklist, hint: 'Ctrl+Shift+L', action: () => e.checklist() },
+                {
+                  label: 'Section Heading',
+                  icon: I.compose,
+                  hint: '# …',
+                  action() {
+                    const at = t.value.lastIndexOf('\n', t.selectionStart - 1) + 1;
+                    t.setSelectionRange(at, at);
+                    insert('# ', 2, 2);
+                  }
+                },
+                {
+                  label: 'Private Comment',
+                  icon: I.eye,
+                  hint: '%% … %%',
+                  action: () => {
+                    const note = picked.trim() || 'only for you, never copied';
+                    insert(`%% ${note} %%`, 3, 3 + note.length);
+                  }
+                },
+                { sep: true },
+                { label: 'Page…', icon: I.duplicate, action: () => addPage(app.selected()) },
+                {
+                  label: app.selected().folded ? 'Open All Sections' : 'Fold All Sections',
+                  icon: I.chevronDown,
+                  action: () => e.foldAll() || hud('Start a line with # to make a section')
+                }
+              ]
+            },
+            { name: 'Symbols', items: [{ signs: symbols(), onPick: useSymbol }] }
+          ]
         }
       ];
     }

@@ -858,7 +858,7 @@
             ? `<div class="trash-banner">${I.trash}<span class="grow">This prompt ${goneIn(p)}. Restore it to edit it.</span></div>`
             : archiveBanner(p)
         }
-        <div class="meta"><span id="meta">${esc(metaText(p))}</span><span id="stats"></span>${p.bot ? `<button class="bot" data-action="pick-bot" title="The chatbot it works best with"${trash ? ' disabled' : ''}>${esc(p.bot)}</button>` : ''}${hereOnly(p) ? `<button class="here" data-action="share-here" title="Share it with your other device">${esc(hereOnly(p))}</button>` : ''}</div>
+        <div class="meta calm${trash || settings().showAbout ? ' open' : ''}">${trash ? '' : `<button class="icon-btn facts" data-action="about" title="Date, words and characters" aria-label="Date, words and characters" aria-expanded="${settings().showAbout}">${I.info}</button>`}<span id="meta">${esc(metaText(p))}</span><span id="stats"></span>${p.bot ? `<button class="bot" data-action="pick-bot" title="The chatbot it works best with"${trash ? ' disabled' : ''}>${esc(p.bot)}</button>` : ''}${hereOnly(p) ? `<button class="here" data-action="share-here" title="Share it with your other device">${esc(hereOnly(p))}</button>` : ''}</div>
         <input class="title-input" id="title-input" placeholder="Title" aria-label="Title" ${trash ? 'readonly' : ''} />
         <button class="suggest" id="suggest" data-action="use-title" title="Use this title" hidden></button>
         <div class="tags-editor" id="tags-editor"></div>
@@ -922,6 +922,7 @@
         if (typed) dock.typing();
         renderList();
         renderText(now);
+        if (typed && !link) tips.look('wrote', now);
       },
       onFold: scheduleSave
     });
@@ -1483,7 +1484,7 @@
       link ? { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) } : null,
       link ? { label: 'Copy Link', icon: I.copy, action: () => copyPrompt(p) } : { label: 'Open in Its Own Window', icon: I.window, pc: true, action: () => openOwn(p) },
       sendItem(p),
-      { label: 'Show in the List', icon: I.list, action: () => openItem(p) },
+      { label: tapCopies(p) ? 'Open' : 'Show in the List', icon: tapCopies(p) ? I.compose : I.list, action: () => openItem(p) },
       { sep: true },
       { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       { label: 'Archive', icon: I.archive, action: () => toggleArchive(p) }
@@ -1852,13 +1853,20 @@
 
   function removeTagFromPrompt(p, tag) {
     const before = p.tags.length;
+    const was = p.tags;
     p.tags = p.tags.filter((t) => t.toLowerCase() !== tag.toLowerCase());
     if (p.tags.length === before) return;
+    remember(`Removed #${tag}`, () => {
+      const now = findPrompt(p.id);
+      if (now) now.tags = [...new Set([...was, ...now.tags])];
+      return !!now;
+    });
     touch(p);
     renderTags(p);
     renderNav();
     if (state.view.startsWith('tag:') && ensureSelection()) renderDetail();
     renderList();
+    hud(`Removed #${short(tag)}`, 'undo', true);
   }
 
   /** Puts an item away without deleting it, or brings it back. */
@@ -2104,6 +2112,9 @@
     ];
   }
 
+  /** On a phone, one tap can copy a prompt. Holding it opens the menu, with Open. Links and empty prompts just open. */
+  const tapCopies = (p) => Mobile.on && settings().oneTap && !p.deletedAt && !PV.isLink(p) && !!PV.plainText(pageText(p)).trim();
+
   async function copyPrompt(p, raw) {
     if (!p || p.deletedAt) return;
     if (state.fill && state.fill.id === p.id && !raw) {
@@ -2201,11 +2212,22 @@
     }
     markUsed(p);
     hud('Copied', 'copy');
+    tips.look('copied', p);
     $$('.home-card .use', els.home).filter((b) => b.dataset.id === p.id && !PV.isLink(p)).forEach((b) => {
       b.innerHTML = I.tick;
       setTimeout(() => (b.innerHTML = I.copy), 1400);
     });
   }
+
+  const tips = window.PVTips.create({
+    esc,
+    lib: () => state.lib,
+    settings: () => settings(),
+    save: () => scheduleSave(),
+    go: (place) => openSettings(place),
+    shortcut: () => `Press ${hotkeyLabel()} anywhere`,
+    phone: Mobile.on
+  });
 
   function markUsed(p) {
     p.useCount += 1;
@@ -2460,6 +2482,24 @@
     }
     openSheet({
       html: `<div class="qr"><h2>${esc(PV.displayTitle(p))}</h2><p>Point your phone’s camera at it to open the link there.</p><div>${code}</div><small>${esc(Links.hostOf(p.url))}</small></div>`,
+      actions: [{ label: 'Done', value: 'ok', primary: true }]
+    });
+  }
+
+  /** The prompt as a code, for someone next to you. Private comments stay with you. */
+  function giveSheet(p) {
+    const text = PV.stripComments(p.content).trim();
+    if (!text) {
+      hud('This prompt is empty', 'warn');
+      return;
+    }
+    const code = window.PVQr.svg(`${p.title.trim()}\n\n${text}`);
+    if (!code) {
+      alertSheet('Too long for a code', 'About 2,000 characters fit in one. Copy the prompt and send it another way.');
+      return;
+    }
+    openSheet({
+      html: `<div class="qr give"><h2>${esc(PV.displayTitle(p))}</h2><p>In Ambren on their phone: New, then Scan a Prompt. Any other phone camera can read the text too.</p><div>${code}</div></div>`,
       actions: [{ label: 'Done', value: 'ok', primary: true }]
     });
   }
@@ -2999,6 +3039,7 @@
   }
 
   function versionsSheet(p) {
+    const { id } = p;
     keepHistory();
     const all = History.versions(history[p.id]);
     if (!all.length) all.push({ at: p.updatedAt, title: p.title, text: p.content, from: 0, to: 0 });
@@ -3046,7 +3087,17 @@
           const n = e.target.closest('[data-named], [data-named-gone]');
           if (n && n.dataset.named) named = saved().find((v) => v.id === n.dataset.named);
           else if (n) {
-            p.saved = saved().filter((v) => v.id !== n.dataset.namedGone);
+            const was = saved();
+            const gone = was.find((v) => v.id === n.dataset.namedGone);
+            remember('Removed a version', () => {
+              const now = findPrompt(id);
+              if (!now || (now.saved || []).some((v) => v.id === gone.id)) return false;
+              now.saved = PV.normalizeSaved([...(now.saved || []), gone]).sort((a, b) => b.at - a.at);
+              if (sheet.isConnected) draw();
+              return true;
+            });
+            hud(`Removed “${short(gone.name)}”`, 'trash', true);
+            p.saved = was.filter((v) => v !== gone);
             if (!p.saved.length) delete p.saved;
             if (named && named.id === n.dataset.namedGone) named = null;
             scheduleSave();
@@ -3261,14 +3312,25 @@
       danger: true
     });
     if (!ok) return;
+    const at = state.lib.categories.indexOf(cat);
+    const ids = state.lib.prompts.filter((p) => p.categoryId === cat.id).map((p) => p.id);
     state.lib.prompts.forEach((p) => {
       if (p.categoryId === cat.id) p.categoryId = null;
     });
     state.lib.categories = state.lib.categories.filter((c) => c !== cat);
     if (state.view === `cat:${cat.id}`) state.view = 'all';
+    const text = `Deleted “${short(cat.name)}”`;
+    remember(text, () => {
+      if (findCategory(cat.id)) return false;
+      // As new, or a connected device would take it away again.
+      state.lib.categories.splice(at, 0, { ...cat, ...(cat.updatedAt ? { updatedAt: Date.now() } : {}) });
+      ids.map(findPrompt).forEach((p) => p && !p.categoryId && (p.categoryId = cat.id));
+      return true;
+    });
     scheduleSave();
     ensureSelection();
     renderAll();
+    hud(text, 'trash', true);
   }
 
   async function renameTagFlow(tag) {
@@ -3408,24 +3470,42 @@
     }
     if (PV.isLink(p)) return linkMenuItems(p);
     return [
+      settings().oneTap && Mobile.on ? { label: 'Open', icon: I.compose, action: () => openItem(p) } : null,
       { label: 'Copy Prompt', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
-      { label: 'Copy As…', action: (pos) => openMenu(copyItems(p), pos) },
+      ...shortMenuItems(p)
+    ];
+  }
+
+  /** What you use most. The rest is one step further, under More. `here` is on the prompt's own page. */
+  function shortMenuItems(p, here) {
+    const blanks = PV.extractVariables(p.content).length > 0;
+    const more = [
+      here ? { label: 'Add a Page…', icon: I.duplicate, action: () => studio.addPage(p) } : null,
       sendItem(p),
-      PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', action: () => copyPrompt(p, true) } : null,
+      { label: 'Give to a Friend…', icon: I.qr, action: () => giveSheet(p) },
+      blanks ? { label: 'Copy Without Filling Blanks', icon: I.copy, action: () => copyPrompt(p, true) } : null,
+      { sep: true },
       { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
       { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
       { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', pc: true, action: () => exportMarkdown(p) },
-      PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', pc: true, action: () => exportMarkdown(p, true) } : null,
+      blanks ? { label: 'Export Without Filling Blanks…', pc: true, action: () => exportMarkdown(p, true) } : null,
       { sep: true },
-      { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
-      { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
-      { label: 'Move to Category…', icon: I.folder, action: (pos) => openMenu(categoryMenuItems(p), pos) },
-      addTagItem(p),
+      here ? null : { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
+      here ? null : addTagItem(p),
       { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
-      history[p.id] || p.saved ? { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) } : null,
+      here ? { label: 'Save This Version…', icon: I.star, action: () => nameVersion(p) } : null,
+      here || history[p.id] || p.saved ? { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) } : null,
+      here ? { label: 'Works Best With…', icon: I.sparkle, hint: p.bot || '', action: (pos) => openMenu(botItems(p), pos) } : null,
       shareItem(p),
       { sep: true },
-      { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) },
+      { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) }
+    ];
+    return [
+      { label: 'Copy As…', icon: I.copy, action: (pos) => openMenu(copyItems(p), pos) },
+      { label: 'Move to Category…', icon: I.folder, action: (pos) => openMenu(categoryMenuItems(p), pos) },
+      { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
+      { label: 'More…', icon: I.ellipsis, action: (pos) => openMenu(more, pos) },
+      { sep: true },
       { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
     ];
   }
@@ -3454,9 +3534,44 @@
     m.setAttribute('role', 'menu');
     let pos = { x: 0, y: 0 };
     const actions = [];
+    let turn = null; // goes to another tab
 
     // `pc` is for what a phone doesn't have.
-    items.filter((it) => it && !(it.pc && Mobile.on)).forEach((it) => {
+    const fill = (m, items) => items.filter((it) => it && !(it.pc && Mobile.on)).forEach((it) => {
+      if (it.tabs) {
+        const bar = document.createElement('div');
+        const body = document.createElement('div');
+        bar.className = 'segmented menu-tabs';
+        bar.setAttribute('role', 'tablist');
+        body.className = 'menu-body scroll';
+        bar.innerHTML = it.tabs.map((t) => `<button role="tab">${esc(t.name)}</button>`).join('');
+        let at = 0;
+        const show = (i) => {
+          at = (i + it.tabs.length) % it.tabs.length;
+          $$('button', bar).forEach((b, j) => {
+            b.classList.toggle('on', j === at);
+            b.setAttribute('aria-selected', String(j === at));
+          });
+          body.replaceChildren();
+          actions.length = 0;
+          if (state.menu) state.menu.focus = -1;
+          fill(body, it.tabs[at].items);
+        };
+        bar.addEventListener('click', (e) => {
+          const i = $$('button', bar).indexOf(e.target.closest('button'));
+          if (i < 0) return;
+          show(i);
+          it.onTab(i);
+        });
+        turn = (by) => {
+          show(at + by);
+          it.onTab(at);
+        };
+        m.classList.add('panel');
+        m.append(bar, body);
+        show(it.at);
+        return;
+      }
       if (it.sep) {
         if (m.lastElementChild && !m.lastElementChild.classList.contains('menu-sep')) {
           const s = document.createElement('div');
@@ -3490,6 +3605,7 @@
           b.setAttribute('aria-label', `Insert ${s}`);
           b.addEventListener('click', () => {
             closeMenu();
+            state.lastClosedAnchor = null;
             it.onPick(s);
           });
           row.append(b);
@@ -3513,12 +3629,14 @@
       }`;
       b.addEventListener('click', () => {
         closeMenu();
+        state.lastClosedAnchor = null; // what comes next may open at the same button
         it.action(pos);
       });
       b.addEventListener('mousemove', () => focusMenuItem(actions.indexOf(b)));
       actions.push(b);
       m.append(b);
     });
+    fill(m, items);
     if (m.lastElementChild && m.lastElementChild.classList.contains('menu-sep')) m.lastElementChild.remove();
 
     els.overlay.append(m);
@@ -3544,7 +3662,7 @@
     const from = anchorEl ? anchorEl.getBoundingClientRect() : { left: anchor.x, width: 0, top: anchor.y, height: 0 };
     m.style.transformOrigin = `${from.left + from.width / 2 - x}px ${from.top + from.height / 2 - y}px`;
     pos = { x, y };
-    state.menu = { el: m, anchor: anchorEl, actions, focus: -1 };
+    state.menu = { el: m, anchor: anchorEl, actions, turn, focus: -1 };
   }
 
   function focusMenuItem(i) {
@@ -3564,6 +3682,9 @@
       if (!n) return;
       const d = e.key === 'ArrowDown' ? 1 : -1;
       focusMenuItem(menu.focus === -1 ? (d === 1 ? 0 : n - 1) : (menu.focus + d + n) % n);
+    } else if (menu.turn && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      menu.turn(e.key === 'ArrowLeft' ? -1 : 1);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (menu.focus >= 0) menu.actions[menu.focus].click();
@@ -3635,7 +3756,8 @@
 
       const submit = (value) => {
         const data = reader ? reader() : undefined;
-        if (validate && !validate(value, data, sheet)) return;
+        // Cancel always works.
+        if (value != null && validate && !validate(value, data, sheet)) return;
         finish(value === null || value === undefined ? null : { value, data });
       };
 
@@ -3760,7 +3882,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'buzz', 'roleColors', 'tagIdeas', 'showBots'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'oneTap', 'tips', 'roleColors', 'tagIdeas', 'showBots'];
   const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
   const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
 
@@ -3788,7 +3910,7 @@
   }
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
-  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.4', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.5', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
   /** Ambren's own license, and those of everything in it. The texts are only loaded for this. */
@@ -4052,7 +4174,9 @@
           ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
           ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Ambren ready in the system tray.')}
           ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
-          ${Mobile.on ? toggle('buzz', 'Vibration', 'A light tap when you copy, swipe or hold something.') : ''}
+          ${Mobile.on ? toggle('oneTap', 'One tap copies', 'Tapping a prompt copies it. Hold it to open it. Links still open.') : ''}
+          ${pocket ? pocket.floatHtml : ''}
+          ${toggle('tips', 'Small tips', 'One now and then, when it can help. Each comes only once.')}
         </div></div>${pocket ? `<div id="lock">${pocket.lockHtml}</div>` : ''}
 `)}
         ${page('sorting', `
@@ -4068,6 +4192,7 @@
 `)}
         ${page('sounds', `
         <div class="settings-group"><div class="settings-card">
+          ${Mobile.on ? `<div class="settings-row"><div class="lbl">Vibration<small>When you copy, swipe or hold something.</small></div>${choice('buzz', [['off', 'Off'], ['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']], 'Vibration')}</div>` : ''}
           ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
           ${toggle('clickSounds', 'Click sounds', 'A soft click for buttons and everything else you can click, and when you copy, move or delete.')}
           ${toggle('dockPop', 'Dock pop', 'A soft pop when the dock turns into a bubble.')}
@@ -4597,7 +4722,10 @@
     bindWindowButtons(view);
     render();
     devices.mount($('#devices', body));
-    if (pocket) pocket.mountLock($('#lock', body));
+    if (pocket) {
+      pocket.mountLock($('#lock', body));
+      pocket.mountFloat($('[data-float]', body));
+    }
     drawRules();
     drawHome();
     drawDock();
@@ -4784,6 +4912,7 @@
         settings()[chosen.dataset.choose] = chosen.dataset.value;
         if (['dockLeave', 'bubble'].includes(chosen.dataset.choose)) setUpDock();
         if (chosen.dataset.choose === 'writeFont') applyWriting();
+        if (chosen.dataset.choose === 'buzz') buzz('done');
         await apply();
         if (chosen.dataset.choose === 'voiceModel') syncVoice();
         return;
@@ -4820,6 +4949,10 @@
         await pocket.pressLock(l);
         return;
       }
+      if (e.target.closest('[data-float]')) {
+        await pocket.pressFloat();
+        return;
+      }
       const b = e.target.closest('[data-set]');
       if (!b) return;
       const key = b.dataset.set;
@@ -4833,7 +4966,15 @@
         return;
       }
       if (key === 'ruleGone') {
+        const was = settings().rules;
+        const text = 'Rule removed';
         setRule(i, null);
+        remember(text, () => {
+          settings().rules = [...was];
+          if (body.isConnected) drawRules();
+          return true;
+        });
+        hud(text, 'trash', true);
         return;
       }
       if (key === 'ruleBy') {
@@ -5333,12 +5474,15 @@
     const h = document.createElement('div');
     h.className = 'hud' + (kind === 'warn' ? ' warn' : '');
     h.setAttribute('role', 'status');
-    h.innerHTML = `${icon || I.checkBig}<span>${esc(text)}</span>`;
+    // In Settings and other sheets it's there too, for the thing you just did.
+    const back = undo && kind !== 'undo' && !state.welcome;
+    h.innerHTML = `${icon || I.checkBig}<span>${esc(text)}</span>${back ? '<button>Undo</button>' : ''}`;
+    if (back) $('button', h).addEventListener('click', () => undoLast());
     els.overlay.append(h);
     hudTimer = setTimeout(() => {
       h.classList.add('out');
       setTimeout(() => h.remove(), 260);
-    }, 1400);
+    }, back ? 5000 : 1400);
   }
 
   /* ============================================================
@@ -5454,7 +5598,11 @@
       const same = $(`#rate [data-stars="${el.dataset.stars}"]`);
       if (same) same.focus();
     },
-    'home-open': (el) => openItem(findPrompt(el.dataset.id), el.closest('.home-card')),
+    'home-open': (el) => {
+      const p = findPrompt(el.dataset.id);
+      if (tapCopies(p)) copyPrompt(p);
+      else openItem(p, el.closest('.home-card'));
+    },
     'home-use': (el) => useFromHome(findPrompt(el.dataset.id)),
     'home-view': (el) => goTo(el.dataset.view),
     'home-continue': () => continueWriting(),
@@ -5487,7 +5635,7 @@
         [
           { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
           { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
-          ...(pocket ? [{ label: 'Take a Photo of Text…', icon: I.camera, action: () => pocket.picture('camera') }, { label: 'Text from a Picture…', icon: I.image, action: () => pocket.picture('gallery') }] : []),
+          ...(pocket ? [{ label: 'Scan a Prompt…', icon: I.qr, action: () => pocket.scan() }, { label: 'Take a Photo of Text…', icon: I.camera, action: () => pocket.picture('camera') }, { label: 'Text from a Picture…', icon: I.image, action: () => pocket.picture('gallery') }] : []),
           { label: 'From Text Files…', icon: I.file, pc: true, action: bringTexts },
           soundFile
             ? { label: `Stop Writing Down “${short(soundFile)}”`, icon: I.close, action: () => voice.stopFile() }
@@ -5524,32 +5672,13 @@
         openMenu(linkMenuItems(p, $('#link-type')), el);
         return;
       }
-      openMenu(
-        [
-          { label: 'Insert…', icon: I.braces, action: (pos) => openMenu(studio.insertMenu(), pos) },
-          { label: 'Add a Page…', icon: I.duplicate, action: () => studio.addPage(p) },
-          { label: 'Copy As…', icon: I.copy, action: (pos) => openMenu(copyItems(p), pos) },
-          sendItem(p),
-          { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
-          { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
-          { sep: true },
-          PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', icon: I.copy, action: () => copyPrompt(p, true) } : null,
-          { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', pc: true, action: () => exportMarkdown(p) },
-          PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', pc: true, action: () => exportMarkdown(p, true) } : null,
-          { sep: true },
-          { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
-          { label: 'Save This Version…', icon: I.star, action: () => nameVersion(p) },
-          { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) },
-          { label: 'Works Best With…', icon: I.sparkle, hint: p.bot || '', action: (pos) => openMenu(botItems(p), pos) },
-          shareItem(p),
-          { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
-          { label: 'Move to Category…', icon: I.folder, action: () => openMenu(categoryMenuItems(p), $('[data-action="pick-category"]') || el) },
-          { sep: true },
-          { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) },
-          { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
-        ],
-        el
-      );
+      openMenu([{ label: 'Insert…', icon: I.braces, action: () => openMenu(studio.insertMenu(), el) }, ...shortMenuItems(p, true)], el);
+    },
+    about: (el) => {
+      settings().showAbout = !settings().showAbout;
+      scheduleSave();
+      el.parentElement.classList.toggle('open', settings().showAbout);
+      el.setAttribute('aria-expanded', settings().showAbout);
     },
     restore: () => restorePrompt(selected()),
     'delete-forever': () => deleteForever(selected()),
@@ -5630,7 +5759,8 @@
     els.list.addEventListener('click', (e) => {
       const row = e.target.closest('.row');
       const p = row && (e.pointerType !== 'mouse' || slim()) && findPrompt(row.dataset.id);
-      if (p) openPage(p);
+      if (p && tapCopies(p)) copyPrompt(p);
+      else if (p) openPage(p);
     });
     els.list.addEventListener('scroll', () => {
       drawRows();
@@ -5964,7 +6094,10 @@
         dirty = historyDirty = false;
         state.lib = PV.createDefaultLibrary(Date.now());
         setUpPhone();
-        if (api.phone) await api.phone.erase().catch(console.error);
+        if (api.phone) {
+          await api.phone.float(false, false).catch(console.error);
+          await api.phone.erase().catch(console.error);
+        }
         await Promise.all([api.save(state.lib), ...['history', 'backdrop', 'portrait'].map((name) => api.kept.save(name, null))]);
         location.reload();
       }
@@ -5980,6 +6113,7 @@
       buzz,
       sheet: openSheet,
       alert: alertSheet,
+      ask: confirmSheet,
       lib: () => state.lib,
       save: scheduleSave,
       async copy(text) {
@@ -5994,13 +6128,19 @@
         return true;
       },
       open: (url) => api.openLink(url),
-      keep: keepText
+      keep: keepText,
+      /** From a friend's screen: a title, an empty line and the prompt. Or a link. */
+      given(text) {
+        const m = /^(.{0,300})\n\n([\s\S]*\S[\s\S]*)$/.exec(text);
+        if (m) keepPrompt(m[1].trim(), m[2]);
+        else keepText('', text);
+      }
     });
   }
 
   /** A light tap in the hand: 'tap', 'done' or 'hold'. */
   function buzz(kind) {
-    if (api.phone && state.lib && settings().buzz) api.phone.buzz(kind).catch(console.error);
+    if (api.phone && state.lib && settings().buzz !== 'off') api.phone.buzz(kind, settings().buzz).catch(console.error);
   }
 
   const PHONE_DOCK = ['home', 'all', 'links', 'new', 'settings'];
@@ -6060,6 +6200,7 @@
     window.PVBack = () => {
       if (state.menu) closeMenu();
       else if (devices.scanning) devices.scanning();
+      else if (pocket && pocket.scanning) pocket.scanning();
       else if (state.sheet) (state.sheet.back || (() => state.sheet.finish(null)))();
       else if (state.welcome) return state.welcome.back();
       else if (state.fill) state.fill.finish(null);
@@ -6141,7 +6282,12 @@
       addLink(found[0]);
       return;
     }
+    keepPrompt(title, text);
+  }
+
+  function keepPrompt(title, text) {
     const p = PV.newPrompt({ title: title || '', content: text.replace(/\r\n/g, '\n') });
+    if (window.PVWriting.pages(p.content).length > 1) p.paged = true;
     state.lib.prompts.unshift(p);
     log('saved');
     const to = PV.sortedPlace(state.lib, p);

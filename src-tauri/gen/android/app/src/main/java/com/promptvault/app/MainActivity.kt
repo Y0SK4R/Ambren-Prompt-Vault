@@ -13,6 +13,7 @@ class MainActivity : TauriActivity() {
   override fun onStart() {
     super.onStart()
     Lock.started(this)
+    Bubble.front = true
   }
 
   override fun onResume() {
@@ -22,6 +23,7 @@ class MainActivity : TauriActivity() {
 
   override fun onStop() {
     Lock.stopped()
+    Bubble.front = false
     super.onStop()
   }
 

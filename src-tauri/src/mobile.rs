@@ -58,10 +58,16 @@ async fn phone_shared(android: State<'_, Android>) -> Result<Value, String> {
     android.ask("shared", json!({})).await
 }
 
-/// A small tap in the hand: "tap", "done" or "hold".
+/// A small tap in the hand: "tap", "done" or "hold"; `how` is "light", "normal" or "strong".
 #[tauri::command]
-async fn phone_buzz(android: State<'_, Android>, kind: String) -> Result<Value, String> {
-    android.ask("buzz", json!({ "kind": kind })).await
+async fn phone_buzz(android: State<'_, Android>, kind: String, how: String) -> Result<Value, String> {
+    android.ask("buzz", json!({ "kind": kind, "how": how })).await
+}
+
+/// The bubble over other apps. Returns { on }; `ask` opens Android's page to allow it when that's needed.
+#[tauri::command]
+async fn phone_float(android: State<'_, Android>, on: bool, ask: bool) -> Result<Value, String> {
+    android.ask("float", json!({ "on": on, "ask": ask })).await
 }
 
 /// Copies a text together with its formatting, for apps that can use it.
@@ -292,6 +298,7 @@ fn main() {
             phone_ready,
             phone_shared,
             phone_buzz,
+            phone_float,
             phone_copy,
             phone_bars,
             phone_lock,

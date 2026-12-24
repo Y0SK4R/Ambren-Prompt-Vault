@@ -1,0 +1,7 @@
+// Dark mode must work even when the page never hears that it changed (what happened on Windows).
+module.exports=async({open,A,S})=>{const p=await open({colorScheme:'light'}),AT={'#list-pane':[150,600],'#detail':[900,560],'.sheet':[600,130]},v=async n=>{const[x,y]=AT[n];const b=(await p.screenshot({clip:{x,y,width:4,height:4}})).toString('base64');return p.evaluate(async b=>{const i=new Image();i.src='data:image/png;base64,'+b;await i.decode();const c=document.createElement('canvas').getContext('2d');c.drawImage(i,0,0);return 'rgb('+[...c.getImageData(1,1,1,1).data].slice(0,3)+')'},b)};const L=c=>c.match(/[\d.]+/g).slice(0,3).reduce((a,b)=>a+ +b,0)/3;
+await p.keyboard.press('Control+,');await p.click('[data-palette=ocean]');
+await p.emulateMedia({colorScheme:'dark'});await p.waitForTimeout(700);await p.screenshot({path:S+'/d1.png'});
+for(const n of ['#list-pane','#detail','.sheet'])console.log(n,await v(n)),A(L(await v(n))<75,n+' dark: '+await v(n));
+await p.keyboard.press('Escape');await p.waitForTimeout(500);await p.screenshot({path:S+'/d2.png'});await p.emulateMedia({colorScheme:'light'});await p.waitForTimeout(700);console.log('light',await v('#list-pane'),await v('#detail'));A(L(await v('#list-pane'))>200&&L(await v('#detail'))>200,'light again');
+await p.reload();await p.waitForSelector('#intro',{state:'detached'});await p.emulateMedia({colorScheme:'dark'});await p.waitForTimeout(500);A(L(await v('#list-pane'))<75,'after restart')};

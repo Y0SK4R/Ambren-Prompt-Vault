@@ -99,9 +99,9 @@
     const accent = (dark && p.accentDark) || p.accent;
     const tinted = (base, most) => mix(base, p.tint, (most * p.strength) / 100);
     const black = dark && settings.black; // for screens that turn black pixels off
-    const win = black ? '#000000' : dark ? tinted('#1e1e1e', 0.13) : tinted('#ffffff', 0.09);
-    const list = black ? '#000000' : dark ? tinted('#1a1a1c', 0.17) : tinted('#fafafb', 0.17);
-    const elevated = dark ? tinted(black ? '#1f1f22' : '#303034', 0.15) : tinted('#ffffff', 0.05);
+    const win = black ? '#000000' : dark ? tinted('#1f1f22', 0.13) : tinted('#ffffff', 0.09);
+    const list = black ? '#000000' : dark ? tinted('#1b1b1e', 0.17) : tinted('#fafafb', 0.17);
+    const elevated = dark ? tinted(black ? '#1f1f22' : '#2e2e33', 0.15) : tinted('#ffffff', 0.05);
     const all = [win, list, elevated];
     // 0 is solid, 50 is how it's meant to be, 100 is nearly clear.
     const see = settings.glass == null ? 50 : settings.glass;
@@ -118,7 +118,7 @@
       list,
       elevated,
       glass: alpha(dark ? tinted('#424248', 0.22) : tinted('#ffffff', 0.12), Math.round(solid * 100) / 100),
-      text: dark ? '#f5f5f7' : '#1d1d1f',
+      text: readable(dark ? '#e6e6eb' : '#1d1d1f', all, 7, dark),
       'text-2': readable(dark ? '#a1a1a6' : '#6e6e73', all, 4.5, dark),
       'text-3': readable(dark ? '#86868b' : '#8e8e93', all, 3, dark)
     };
