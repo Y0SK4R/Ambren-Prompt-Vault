@@ -52,7 +52,7 @@
   /** The pages of a prompt, to choose one. */
   function drawPages() {
     list.innerHTML = PV.pagesOf(opened)
-      .map((x, i) => `<div class="bar-row" role="option" id="r${i}" data-row="${i}" aria-selected="${i === at}"><span class="dot c-gray"></span><div class="grow"><strong>${esc(x.name)}</strong><span>${esc(PV.plainText(PV.pageText(opened, i)).trim().slice(0, 200) || tr('Empty'))}</span></div><small>${i ? '' : esc(PV.displayTitle(opened))}</small></div>`)
+      .map((x, i) => `<div class="bar-row" role="option" id="r${i}" data-row="${i}" aria-selected="${i === at}"><span class="dot c-gray"></span><div class="grow"><strong>${esc(x.name)}</strong><span>${esc(PV.plainText(PV.pageText(opened, i)).trim().slice(0, 200) || tr('Empty', 'state'))}</span></div><small>${i ? '' : esc(PV.displayTitle(opened))}</small></div>`)
       .join('');
     find.setAttribute('aria-activedescendant', `r${at}`);
     hints([['Enter', tr('Copy this page')]]);

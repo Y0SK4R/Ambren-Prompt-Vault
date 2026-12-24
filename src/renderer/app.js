@@ -4145,7 +4145,7 @@
           <div class="settings-row"><div class="lbl">How it goes<small>Into a bubble that drops, down like a drawer, or softly fading.</small></div>
             ${choice('dockLeave', [['bubble', tr('Bubble')], ['slide', tr('Slide')], ['fade', tr('Fade')]], tr('How the dock goes'))}</div>
           <div class="unfold" id="bubble"><div><div class="settings-row"><div class="lbl">Shape of the bubble</div>
-            ${choice('bubble', [['round', tr('Round')], ['drop', tr('Drop')], ['star', tr('Star')]], tr('Shape of the bubble'))}</div></div></div>
+            ${choice('bubble', [['round', tr('Round', 'bubble')], ['drop', tr('Drop')], ['star', tr('Star')]], tr('Shape of the bubble'))}</div></div></div>
         </div></div>
 `)}
         ${page('home', tr`

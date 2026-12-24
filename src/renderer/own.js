@@ -134,7 +134,7 @@
   async function copy() {
     const text = PV.fillVariables(PV.plainText(PV.pageText(item, page)), values);
     if (text.trim()) await api.copy(text);
-    label(text.trim() ? I.tick : I.warning, text.trim() ? tr('Copied') : tr('Empty'));
+    label(text.trim() ? I.tick : I.warning, text.trim() ? tr('Copied') : tr('Empty', 'state'));
     $('#live').textContent = copyButton.textContent;
     if (text.trim()) send('copied');
     clearTimeout(timer);
