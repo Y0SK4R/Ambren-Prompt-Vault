@@ -128,7 +128,9 @@
       phone: {
         ready: () => invoke('phone_ready'),
         shared: () => invoke('phone_shared'),
-        buzz: (kind) => invoke('phone_buzz', { kind }),
+        buzz: (kind, how) => invoke('phone_buzz', { kind, how }),
+        /** The bubble over other apps. Resolves to { on }; `ask` opens Android's page for that when it isn't allowed. */
+        float: (on, ask) => invoke('phone_float', { on, ask }),
         bars: (dark) => invoke('phone_bars', { dark }),
         /** Changes the fingerprint lock. Resolves to how it is after that: { on, after, able }. */
         lock: (on, after) => invoke('phone_lock', { on, after }),

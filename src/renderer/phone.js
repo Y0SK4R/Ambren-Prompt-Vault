@@ -319,11 +319,11 @@
 
   /**
    * Looks for a code with the camera. `found(text)` returns true when it's the right one; `video` shows
-   * the picture. Resolves to a function that stops it.
+   * the picture. Resolves to a function that stops it. A whole prompt has small dots, and needs `fine`.
    */
-  async function camera(video, found) {
+  async function camera(video, found, fine) {
     const read = load();
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: fine ? 1920 : 1280 }, height: { ideal: fine ? 1920 : 1280 } }, audio: false });
     let live = true;
     const stop = () => {
       live = false;
@@ -341,7 +341,7 @@
       if (w && h) {
         // The middle, where the frame is.
         const side = Math.min(w, h);
-        const size = Math.min(720, side);
+        const size = Math.min(fine ? 1280 : 720, side);
         canvas.width = canvas.height = size;
         ctx.drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
         const code = jsQR(ctx.getImageData(0, 0, size, size).data, size, size, { inversionAttempts: 'dontInvert' });

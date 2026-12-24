@@ -179,11 +179,91 @@
       }
       if (turn && wanted && !lock.able) app.alert('Your phone has no lock yet', 'Set a PIN or fingerprint in your phone’s settings first. Ambren uses that one.');
       written = '';
+      if (lock.on && settings().float) {
+        settings().float = false; // it shows your texts to anyone
+        app.save();
+        drawFloat();
+      }
       tellWidget();
       drawLock();
     }
 
-    return {
+    /* ---------- a prompt from a friend's screen ---------- */
+
+    /** Scans a code and saves what's in it. */
+    function scan() {
+      const el = document.createElement('div');
+      el.className = 'scan';
+      el.innerHTML = `<video playsinline muted></video><div class="frame"></div><div class="say" role="status"><strong>Scan a prompt</strong><span>On the other phone or computer, open the prompt’s menu, then More, and choose Give to a Friend.</span></div><button class="btn">Cancel</button>`;
+      document.getElementById('overlay-root').append(el);
+      let stop = null;
+      let over = false;
+      const finish = () => {
+        if (over) return;
+        over = true;
+        if (stop) stop();
+        el.remove();
+        me.scanning = null;
+      };
+      me.scanning = finish;
+      el.querySelector('.btn').addEventListener('click', finish);
+      const found = (text) => {
+        if (over) return true;
+        if (!text.trim()) return false;
+        if (text.startsWith('AMBREN1:')) {
+          el.querySelector('.say strong').textContent = 'That code connects a computer';
+          el.querySelector('.say span').textContent = 'Use it in Settings, under Computer.';
+          return false;
+        }
+        app.buzz('done');
+        finish();
+        app.given(text);
+        return true;
+      };
+      window.PVMobile.camera(el.querySelector('video'), found, true).then(
+        (s) => (over ? s() : (stop = s)),
+        (err) => {
+          console.warn(err);
+          if (over) return;
+          finish();
+          app.alert('Can’t use the camera', err && err.name === 'NotAllowedError' ? 'Allow the camera for Ambren: open your phone’s settings, then Apps, Ambren, Permissions.' : 'The camera didn’t start. Close other apps that use it, and try again.');
+        }
+      );
+    }
+
+    /* ---------- the bubble over other apps ---------- */
+
+    const floatHtml = `<div class="settings-row"><div class="lbl">Floating bubble<small>Your favorites over other apps: tap it, then tap a prompt to copy it. Drag it down to put it away until you open Ambren again.</small></div><button class="switch" data-float role="switch" aria-label="Floating bubble"></button></div>`;
+    let floatRow = null;
+
+    function drawFloat() {
+      if (!floatRow) return;
+      floatRow.classList.toggle('on', settings().float);
+      floatRow.setAttribute('aria-checked', String(settings().float));
+    }
+
+    async function pressFloat() {
+      const on = !settings().float;
+      if (on && lock.on) {
+        app.alert('Not while the lock is on', 'The bubble shows your favorites to anyone who holds your phone. Turn off the fingerprint lock first.');
+        return;
+      }
+      try {
+        let r = await api.phone.float(on, false);
+        if (on && !r.on) {
+          if (!(await app.ask({ title: 'Allow the bubble', message: 'Android has to let Ambren appear on top of other apps. Find Ambren in the list that opens, turn it on, and come back.', confirm: 'Open the List' }))) return;
+          r = await api.phone.float(true, true);
+        }
+        settings().float = r.on;
+        if (r.on) hud('It’s there when you leave Ambren', 'check');
+      } catch (err) {
+        app.alert('Couldn’t show the bubble', said(err));
+      }
+      app.save();
+      drawFloat();
+    }
+
+    const me = {
       received,
       arrivals,
       picture,
@@ -193,13 +273,24 @@
       setLock(l) {
         if (l) lock = l;
         tellWidget();
+        // It may have been put away, or Android stopped it.
+        if (settings().float) api.phone.float(true, false).catch(console.error);
       },
+      scan,
+      scanning: null,
+      floatHtml,
+      mountFloat(b) {
+        floatRow = b;
+        drawFloat();
+      },
+      pressFloat,
       mountLock(el) {
         rows = el;
         drawLock();
       },
       pressLock
     };
+    return me;
   }
 
   window.PVPocket = { create };

@@ -58,6 +58,7 @@
   const DOCK_FIRST = ['home', 'all', 'links', 'favorites', 'recent', 'new', 'search', 'settings'];
   // The categories of Settings.
   const SETTINGS_PAGES = ['you', 'writing', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'phone', 'help'];
+  const BUZZES = ['off', 'light', 'normal', 'strong'];
   const DOCK_LEAVES = ['bubble', 'slide', 'fade'];
   const BUBBLES = ['round', 'drop', 'star'];
   // For writing: names of fonts, the styles are in styles.css.
@@ -87,7 +88,14 @@
     settingsPage: 'you', // the category of Settings that was open last
     lastWrite: null, // where you stopped writing: { id, at, when, words }
     battery: true, // fewer effects on battery power
-    buzz: true, // a phone taps back when you copy, pin or hold something
+    buzz: 'normal', // how strongly a phone taps back when you copy, pin or hold something, one of BUZZES
+    oneTap: false, // on a phone, tapping a prompt copies it
+    float: false, // a bubble with your favorites over other apps, on a phone
+    tips: true, // small tips, each once
+    tipsSeen: [], // which ones, and the day of the last one
+    tipDay: '',
+    insertTab: 0, // the tab of Insert that was open last
+    showAbout: false, // the date, words and characters above a prompt
     exchanged: {}, // what this library had in common with each connected device, see exchange.js
     joining: null, // how a phone's things and a computer's come together the first time: { bring, give }
     outbox: {}, // what's on its way to each of them
@@ -696,7 +704,14 @@
       settingsPage: SETTINGS_PAGES.includes(src.settingsPage) ? src.settingsPage : DEFAULT_SETTINGS.settingsPage,
       lastWrite: normalizeLastWrite(src.lastWrite),
       battery: src.battery !== false,
-      buzz: src.buzz !== false,
+      buzz: src.buzz === false ? 'off' : BUZZES.includes(src.buzz) ? src.buzz : DEFAULT_SETTINGS.buzz, // it was a switch before 2.5
+      oneTap: src.oneTap === true,
+      float: src.float === true,
+      tips: src.tips !== false,
+      tipsSeen: (Array.isArray(src.tipsSeen) ? src.tipsSeen : []).filter((id) => typeof id === 'string' && id.length < 20).slice(-40),
+      tipDay: str(src.tipDay).slice(0, 10),
+      insertTab: percent(src.insertTab, 3, 0),
+      showAbout: src.showAbout === true,
       exchanged: normalizeExchanged(src.exchanged),
       joining: src.joining && typeof src.joining === 'object' ? { bring: src.joining.bring !== false, give: src.joining.give !== false } : null,
       outbox: normalizeOutbox(src.outbox),

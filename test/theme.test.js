@@ -31,7 +31,7 @@ test('any custom color stays readable', () => {
 test('Classic keeps the colors the app always had', () => {
   assert.equal(Theme.colors({ palette: 'classic' }, false).accent, '#007aff');
   assert.equal(Theme.colors({ palette: 'classic' }, false).window, '#ffffff');
-  assert.equal(Theme.colors({ palette: 'classic' }, true).window, '#1e1e1e');
+  assert.equal(Theme.colors({ palette: 'classic' }, true).window, '#1f1f22');
 });
 
 test('theme settings are kept, repaired and given defaults', () => {

@@ -23,7 +23,7 @@ fold:[{},lib(),async p=>{await p.screenshot({path:S+'/x1.png'});A.equal(await p.
  // cutting it all away and undoing
  await p.keyboard.press('Delete');A.equal((await one(p,'a')).content,'');await p.keyboard.press('Control+z');A.equal((await one(p,'a')).content,text);
  await caret(p,8);await p.keyboard.press('Control+.');A((await val(p)).includes('Be kind'));
- await p.click('[data-action=more]');await p.click('.menu-item:has-text("Insert…")');await W(p,200);await p.screenshot({path:S+'/x4.png'});await p.click('.menu-item:has-text("Open All")');A.equal(await val(p),text)}],
+ await p.click('[data-action=more]');await p.click('.menu-item:has-text("Insert…")');await W(p,200);await p.screenshot({path:S+'/x4.png'});await p.click('.menu-tabs button:has-text("Text")');await p.click('.menu-item:has-text("Open All")');A.equal(await val(p),text)}],
 lists:[{},lib(),async p=>{A.equal(await p.locator('.box').count(),2);await p.click('.box >> nth=0');A.match(await val(p),/- \[x\] read it/);A.equal(await p.locator('.box >> nth=0').getAttribute('aria-checked'),'true');await p.click('.box >> nth=0');A.equal(await val(p),text);await p.keyboard.press('Control+z');A.match(await val(p),/\[x\] read/);await p.click('.box >> nth=0');
  let v=await val(p);await caret(p,v.indexOf('\nUse'));await p.keyboard.press('Enter');await p.keyboard.type('ship');A.match(await val(p),/- \[x\] test it\n- \[ \] ship\nUse/);await p.keyboard.press('Enter');await p.keyboard.press('Enter');A.match(await val(p),/ship\n\nUse/);
  await caret(p,2);await p.click('[data-action=checklist]');A.match(await val(p),/^- \[ \] Intro\n/);await p.keyboard.press('Control+Shift+L');A.match(await val(p),/^- \[x\] Intro/);await caret(p,6);await p.keyboard.press('Backspace');A.match(await val(p),/^Intro/);

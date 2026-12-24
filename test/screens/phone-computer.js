@@ -79,10 +79,10 @@ const P = (id, title, content, o) => ({ id, title, content, createdAt: T, update
   const menuOf = async (title, tab = 'all') => { while (await ph.evaluate(() => window.PVBack())) await ph.waitForTimeout(250); await ph.tap(`#dock [data-item=${tab}]`); await ph.waitForTimeout(400); const q = await box(title); const u = await touch([[120, q.y + 30]], 600); await ph.waitForTimeout(150); await u(); await ph.waitForTimeout(250); };
   const wid = () => ph.evaluate(() => window.__widget.at(-1));
   // ---- sending to the computer
-  await menuOf('Code review'); await shot(ph, '23-menu'); await ph.locator('.menu-item', { hasText: 'Send to My Computer' }).tap(); await ph.waitForTimeout(900); await shot(ph, '24-sent');
+  await menuOf('Code review'); await ph.tap('.menu-item:has-text("More…")'); await ph.waitForTimeout(250); await shot(ph, '23-menu'); await ph.locator('.menu-item', { hasText: 'Send to My Computer' }).tap(); await ph.waitForTimeout(900); await shot(ph, '24-sent');
   assert.equal(await pc.evaluate(() => window.__lastCopied), 'Review this code. Be strict and kind.'); assert.match(await said(ph), /Ready to paste on your computer/); await shot(pc, '24-pc-got');
   assert.deepEqual((await lib(ph)).settings.outbox, {});
-  await menuOf('Blog outline'); await ph.locator('.menu-item', { hasText: 'Send to My Computer' }).tap(); await ph.waitForTimeout(500); await ph.fill('#fill-value', 'coffee'); await shot(ph, '25-fill-send'); await ph.tap('[data-pane=fill] .dock-main'); await ph.waitForTimeout(900);
+  await menuOf('Blog outline'); await ph.tap('.menu-item:has-text("More…")'); await ph.waitForTimeout(250); await ph.locator('.menu-item', { hasText: 'Send to My Computer' }).tap(); await ph.waitForTimeout(500); await ph.fill('#fill-value', 'coffee'); await shot(ph, '25-fill-send'); await ph.tap('[data-pane=fill] .dock-main'); await ph.waitForTimeout(900);
   assert.match(await pc.evaluate(() => window.__lastCopied), /outline about coffee/);
   off = true; await menuOf('GitHub', 'links'); await ph.locator('.menu-item', { hasText: 'Send to My Computer' }).tap(); await ph.waitForTimeout(900); assert.match(await said(ph), /Waiting for your computer/); assert.equal((await lib(ph)).settings.outbox.computer.length, 1);
   off = false; await ph.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await ph.waitForTimeout(1200); assert.equal(await pc.evaluate(() => window.__lastCopied), 'https://github.com/'); assert.deepEqual((await lib(ph)).settings.outbox, {});
