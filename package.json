@@ -9,6 +9,7 @@
   "scripts": {
     "start": "tauri dev",
     "test": "node --test test/*.test.js",
+    "check": "bash test/screens/run.sh",
     "test:native": "cargo test --manifest-path src-tauri/Cargo.toml",
     "dist": "tauri build",
     "dist:android": "tauri android build --apk --target aarch64",
