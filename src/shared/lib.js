@@ -10,7 +10,8 @@
   'use strict';
 
   const SCHEMA_VERSION = 1;
-  const TRASH_DAYS = 30;
+  const TRASH_DAYS = 30; // unless you choose something else: one of KEEP_DELETED, where 0 is until you delete it
+  const KEEP_DELETED = [7, 30, 90, 0];
   const DAY = 24 * 60 * 60 * 1000;
   const COLORS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'indigo', 'gray'];
   const THEMES = ['system', 'light', 'dark'];
@@ -56,9 +57,12 @@
   };
   const DOCK_FIRST = ['home', 'all', 'links', 'favorites', 'recent', 'new', 'search', 'settings'];
   // The categories of Settings.
-  const SETTINGS_PAGES = ['you', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'phone', 'help'];
+  const SETTINGS_PAGES = ['you', 'writing', 'appearance', 'dock', 'home', 'general', 'sorting', 'sounds', 'voice', 'library', 'phone', 'help'];
   const DOCK_LEAVES = ['bubble', 'slide', 'fade'];
   const BUBBLES = ['round', 'drop', 'star'];
+  // For writing: names of fonts, the styles are in styles.css.
+  const WRITE_FONTS = { standard: 'Standard', system: 'System', serif: 'Serif', mono: 'Typewriter' };
+  const BOTS = ['ChatGPT', 'Claude', 'Gemini', 'Copilot', 'Perplexity', 'Grok', 'DeepSeek', 'Mistral', 'Meta AI'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
   const DEFAULT_SETTINGS = Object.freeze({
     theme: 'system', // light, dark, or what Windows uses
@@ -85,6 +89,7 @@
     battery: true, // fewer effects on battery power
     buzz: true, // a phone taps back when you copy, pin or hold something
     exchanged: {}, // what this library had in common with each connected device, see exchange.js
+    joining: null, // how a phone's things and a computer's come together the first time: { bring, give }
     outbox: {}, // what's on its way to each of them
     arrived: [], // what the computer sent to this phone, until it's been looked at
     got: [], // what came from them lately, so that nothing arrives twice
@@ -129,6 +134,16 @@
     tour: '', // the version whose news was shown
     black: false, // pure black in dark mode
     schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
+    writeFont: 'standard', // the font of prompts, one of WRITE_FONTS
+    writeSize: 16, // and its size
+    roleColors: true, // instructions, context and examples have a color in the margin
+    arrows: true, // -> becomes an arrow
+    tagIdeas: true, // offers tags under a prompt
+    showBots: false, // which chatbot a prompt works best with, in the lists
+    symbols: [], // the ones used last
+    ownRoles: [], // the user's own roles and answer formats to insert
+    ownFormats: [],
+    keepDeleted: TRASH_DAYS, // days that deleted things are kept, one of KEEP_DELETED
     milestones: null // the highest ones reached, { items, copies }; null until first counted
   });
 
@@ -158,13 +173,25 @@
 
   /* ---------- variables ---------- */
 
-  const KINDS = { number: 'number', date: 'date', 'yes/no': 'yesno', 'yes or no': 'yesno', text: 'text' };
+  const KINDS = { number: 'number', date: 'date', 'yes/no': 'yesno', 'yes or no': 'yesno', text: 'text', long: 'long' };
 
-  /** What's between the braces: { name, kind, hint }. Only the kinds above count, so "Note: short" is just a name. */
+  /**
+   * What's between the braces: { name, kind, hint }. Only the kinds above count, so "Note: short" is just a name.
+   * "tone = formal, friendly" has `options`, of which ": several" allows more than one, and "detail: 1-10" is
+   * a slider from `least` to `most`.
+   */
   function parseBlank(inner) {
     const bar = inner.indexOf('|');
     const hint = bar > 0 ? inner.slice(bar + 1).trim() : '';
     const name = (bar > 0 ? inner.slice(0, bar) : inner).trim();
+    const list = /^([^=]*[^=!<>\s])\s*=(?![=>])([^]*,[^]*)$/.exec(name);
+    if (list) {
+      const several = /:\s*(?:several|multiple)\s*$/i;
+      const options = [...new Set(list[2].replace(several, '').split(',').map((o) => o.trim()).filter(Boolean))];
+      if (options.length > 1) return { name: list[1].trim(), kind: several.test(list[2]) ? 'several' : 'choice', hint, options };
+    }
+    const range = /^([^]*\S)\s*:\s*(\d{1,4})\s*[-–]\s*(\d{1,4})$/.exec(name);
+    if (range && Number(range[2]) < Number(range[3])) return { name: range[1], kind: 'slider', hint, least: Number(range[2]), most: Number(range[3]) };
     const colon = name.lastIndexOf(':');
     const kind = colon > 0 ? KINDS[name.slice(colon + 1).trim().toLowerCase()] : undefined;
     return { name: kind ? name.slice(0, colon).trim() : name, kind: kind || 'text', hint };
@@ -182,8 +209,9 @@
       const known = map.get(b.name);
       if (!known) map.set(b.name, b);
       else {
-        if (known.kind === 'text') known.kind = b.kind;
-        known.hint = known.hint || b.hint;
+        const hint = known.hint || b.hint;
+        if (known.kind === 'text') Object.assign(known, b);
+        known.hint = hint;
       }
     }
     return [...map.values()];
@@ -193,9 +221,10 @@
     return extractBlanks(text).map((b) => b.name);
   }
 
-  /** A value as it appears in the text. Dates are kept as 2026-12-31 and written out. */
+  /** A value as it appears in the text. Dates are kept as 2026-12-31 and written out; several choices as lines. */
   function blankText(kind, value) {
     const v = value === undefined || value === null ? '' : String(value);
+    if (kind === 'several') return v.split('\n').filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
     const d = kind === 'date' && /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
     return d ? new Date(+d[1], d[2] - 1, +d[3]).toLocaleDateString([], { dateStyle: 'long' }) : v;
   }
@@ -265,6 +294,9 @@
   /** The text as it's shown when the headings with these indexes are folded. */
   const foldText = (text, folded, bodies) => Writing.fold(str(text), folded, bodies, COMMENTS);
 
+  // The marks of a list with what to do and what not: "✓ Be specific".
+  const DO_DONT = /^([ \t]*(?:[-*+] )?)([✓✗])(?= )/gm;
+
   /** The whole text again: { text, folded }, with the indexes of the folded headings. */
   function unfoldText(shown, bodies) {
     const { text, at } = Writing.unfold(shown, bodies);
@@ -272,11 +304,11 @@
   }
 
   /**
-   * The text cut into pieces for drawing: [{ text, kinds }], where kinds are any of
-   * 'aside', 'blank', 'marked', 'head', 'check', 'done' and 'fold'. `simple` leaves out blanks and comments.
+   * The text cut into pieces for drawing: [{ text, kinds }], where kinds are those in `more`
+   * ([{ kind, from, to }]) and any of 'aside', 'green', 'blue', 'pink', 'blank', 'marked', 'head', 'check', 'done' and 'fold'. `simple` leaves out blanks and comments.
    */
-  function editorParts(text, simple) {
-    const ranges = [];
+  function editorParts(text, simple, more = []) {
+    const ranges = [...more];
     const add = (kind, from, to) => ranges.push({ kind, from, to });
     if (!simple) {
       let at = 0;
@@ -292,13 +324,17 @@
         at += c.text.length;
       }
     }
-    Writing.highlights(text, COMMENTS).forEach((h) => add('marked', h.from, h.to));
+    Writing.highlights(text, COMMENTS).forEach((h) => {
+      add('marked', h.from, h.to);
+      if (h.color !== 'yellow') add(h.color, h.from, h.to);
+    });
     const { headings, checks } = outline(text);
     headings.forEach((h) => add('head', h.from, h.from + h.level));
     checks.forEach((c) => {
       add('check', c.from, c.to);
       if (c.done) add('done', c.to + 1, c.lineEnd);
     });
+    for (const m of text.matchAll(DO_DONT)) add(m[2] === '✓' ? 'yes' : 'no', m.index + m[1].length, m.index + m[1].length + 1);
     for (const m of text.matchAll(Writing.FOLD)) add('fold', m.index, m.index + m[0].length);
     if (!ranges.length) return [{ text, kinds: [] }];
     const starts = new Map();
@@ -320,12 +356,12 @@
     return parts;
   }
 
-  /** Cuts a text at its highlights: [{ text, marked }], without the == signs. */
+  /** Cuts a text at its highlights: [{ text, marked, color }], without the == signs. */
   function splitHighlights(text) {
     const parts = [];
     let last = 0;
-    for (const { from, to } of Writing.highlights(text)) {
-      parts.push({ text: text.slice(last, from), marked: false }, { text: text.slice(from + 2, to - 2), marked: true });
+    for (const { from, to, lead, color } of Writing.highlights(text)) {
+      parts.push({ text: text.slice(last, from), marked: false }, { text: text.slice(from + lead, to - 2), marked: true, color });
       last = to;
     }
     return parts.concat({ text: text.slice(last), marked: false }).filter((p) => p.text);
@@ -356,7 +392,47 @@
     return out;
   }
 
+  /* ---------- pages ---------- */
+
+  /** The pages of a prompt: [{ name, from, start, end }], or [] when it has none. */
+  const pagesOf = (p) => (p.paged ? Writing.pages(p.content) : []);
+
+  /** The text of one page, or of the whole prompt when it has no pages. */
+  function pageText(p, i = 0) {
+    const all = pagesOf(p);
+    const page = all[Math.min(i, all.length - 1)];
+    return page ? p.content.slice(page.start, page.end) : p.content;
+  }
+
+  /** Changes the list of pages: [{ name, text }]. With one page left, the prompt has no pages any more. */
+  function setPages(p, list) {
+    delete p.folded; // the headings have other numbers now
+    if (list.length > 1) {
+      p.paged = true;
+      p.content = Writing.joinPages(list);
+    } else {
+      delete p.paged;
+      p.content = list[0].text;
+    }
+  }
+
+  const pageList = (p) => (p.paged ? pagesOf(p).map((x) => ({ name: x.name, text: p.content.slice(x.start, x.end) })) : [{ name: 'Page 1', text: p.content }]);
+
+  /** The text of all pages, with their names as headings. */
+  const allPages = (p) => (pagesOf(p).length ? pageList(p).map((x) => `## ${x.name}\n\n${x.text.trim()}`).join('\n\n') : p.content);
+
   /* ---------- model ---------- */
+
+  const MOST_SAVED = 30;
+  /** The versions of a prompt that have a name, newest first. */
+  function normalizeSaved(list) {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : [])
+      .filter((v) => v && typeof v === 'object' && str(v.id) && typeof v.text === 'string' && !seen.has(v.id) && seen.add(v.id))
+      .map((v) => ({ id: str(v.id).slice(0, 60), name: str(v.name).trim().slice(0, 60) || 'Version', at: toTime(v.at, 0), title: str(v.title), text: v.text, ...(v.paged ? { paged: true } : {}) }))
+      .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
+      .slice(0, MOST_SAVED);
+  }
 
   function newPrompt(fields, now) {
     const t = typeof now === 'number' ? now : Date.now();
@@ -384,6 +460,17 @@
     };
     const folded = Array.isArray(src.folded) ? [...new Set(src.folded.filter((n) => Number.isInteger(n) && n >= 0))].slice(0, Writing.MOST_FOLDS) : [];
     if (folded.length) item.folded = folded; // the headings whose sections are folded away
+    if (src.kind !== 'link') {
+      if (src.paged === true && Writing.pages(item.content).length) item.paged = true;
+      const saved = normalizeSaved(src.saved);
+      if (saved.length) item.saved = saved;
+      if (str(src.bot).trim()) item.bot = str(src.bot).trim().slice(0, 30); // the chatbot it works best with
+      const { limit } = src;
+      if (limit && Number.isInteger(limit.n) && limit.n > 0) item.limit = { n: Math.min(limit.n, 1e6), by: limit.by === 'tokens' ? 'tokens' : 'words' };
+    }
+    // The devices that this isn't shared with. Every device keeps this to itself, see sync.js.
+    const apart = normalizeApart(src.apart);
+    if (apart.length) item.apart = apart;
     if (src.pinned === true) item.pinned = true; // stays on top of its lists
     if (Number.isFinite(src.order)) item.order = src.order; // its place in the user's own order
     // A link is a library item with an address; its `content` is the user's own note.
@@ -447,12 +534,18 @@
     return Links.LINK_TYPES.filter((t) => counts[t.id]).map((t) => Object.assign({ count: counts[t.id] }, t));
   }
 
+  /** Ids of devices, for what isn't shared with them. */
+  const normalizeApart = (list) => [...new Set((Array.isArray(list) ? list : []).filter((d) => typeof d === 'string' && /^[\w-]{1,60}$/.test(d)))];
+
   function normalizeCategory(c) {
     const src = c && typeof c === 'object' ? c : {};
+    const apart = normalizeApart(src.apart);
     return {
+      ...(apart.length ? { apart } : {}), // see sync.js
       id: str(src.id) || uid(),
       name: str(src.name).trim().slice(0, 60) || 'Untitled',
-      color: COLORS.includes(src.color) ? src.color : 'blue'
+      color: COLORS.includes(src.color) ? src.color : 'blue',
+      ...(src.off === true ? { off: true } : {}) // stays off the phones
     };
   }
 
@@ -576,6 +669,9 @@
     return { id: str(w.id), at: n(w.at), when: n(w.when), words: str(w.words).slice(-160), on: w.on === 'phone' ? 'phone' : 'computer' };
   }
 
+  /** The user's own texts to insert. */
+  const normalizeOwnTexts = (list) => [...new Set((Array.isArray(list) ? list : []).map((t) => str(t).trim().slice(0, 500)).filter(Boolean))].slice(0, 40);
+
   function normalizeSettings(s) {
     const src = s && typeof s === 'object' ? s : {};
     return {
@@ -602,6 +698,7 @@
       battery: src.battery !== false,
       buzz: src.buzz !== false,
       exchanged: normalizeExchanged(src.exchanged),
+      joining: src.joining && typeof src.joining === 'object' ? { bring: src.joining.bring !== false, give: src.joining.give !== false } : null,
       outbox: normalizeOutbox(src.outbox),
       arrived: (Array.isArray(src.arrived) ? src.arrived : []).map(normalizeParcel).filter(Boolean).slice(-MOST_PARCELS),
       got: (Array.isArray(src.got) ? src.got : []).filter((id) => typeof id === 'string' && id && id.length < 60).slice(-40),
@@ -647,6 +744,16 @@
       updates: src.updates !== false,
       welcomed: src.welcomed !== false,
       tour: str(src.tour).slice(0, 12),
+      writeFont: Object.hasOwn(WRITE_FONTS, src.writeFont) ? src.writeFont : DEFAULT_SETTINGS.writeFont,
+      writeSize: Math.max(13, percent(src.writeSize, 24, DEFAULT_SETTINGS.writeSize)),
+      roleColors: src.roleColors !== false,
+      arrows: src.arrows !== false,
+      tagIdeas: src.tagIdeas !== false,
+      showBots: src.showBots === true,
+      symbols: (Array.isArray(src.symbols) ? src.symbols : []).filter((x) => typeof x === 'string' && x && x.length < 4).slice(0, 6),
+      ownRoles: normalizeOwnTexts(src.ownRoles),
+      ownFormats: normalizeOwnTexts(src.ownFormats),
+      keepDeleted: KEEP_DELETED.includes(src.keepDeleted) ? src.keepDeleted : DEFAULT_SETTINGS.keepDeleted,
       milestones: normalizeMilestones(src.milestones)
     };
   }
@@ -686,18 +793,24 @@
     };
   }
 
-  /** Permanently removes prompts that have been in Recently Deleted longer than TRASH_DAYS. */
+  const daysKept = (lib) => (lib && lib.settings && KEEP_DELETED.includes(lib.settings.keepDeleted) ? lib.settings.keepDeleted : TRASH_DAYS);
+
+  /** Permanently removes what has been in Recently Deleted longer than you chose. */
   function purgeTrash(lib, now) {
     const t = typeof now === 'number' ? now : Date.now();
+    const days = daysKept(lib);
+    if (!days) return 0;
     const before = lib.prompts.length;
-    lib.prompts = lib.prompts.filter((p) => !(p.deletedAt && t - p.deletedAt > TRASH_DAYS * DAY));
+    lib.prompts = lib.prompts.filter((p) => !(p.deletedAt && t - p.deletedAt > days * DAY));
     return before - lib.prompts.length;
   }
 
-  function daysLeftInTrash(p, now) {
-    if (!p.deletedAt) return null;
+  /** Null when it isn't deleted, or stays until you delete it. */
+  function daysLeftInTrash(p, now, lib) {
+    const days = daysKept(lib);
+    if (!p.deletedAt || !days) return null;
     const t = typeof now === 'number' ? now : Date.now();
-    return Math.max(0, Math.ceil((p.deletedAt + TRASH_DAYS * DAY - t) / DAY));
+    return Math.max(0, Math.ceil((p.deletedAt + days * DAY - t) / DAY));
   }
 
   function isEmptyPrompt(p) {
@@ -970,13 +1083,13 @@
     const t = p.title.trim();
     if (t) return t;
     if (isLink(p)) return Links.titleFromUrl(p.url);
-    const l = firstLine(shortBlanks(plainText(p.content)));
+    const l = firstLine(shortBlanks(plainText(pageText(p))));
     return l ? (l.length > 80 ? l.slice(0, 80) + '…' : l) : 'New Prompt';
   }
 
   function snippet(p) {
     if (isLink(p)) return (p.description || p.content).replace(/\s+/g, ' ').trim().slice(0, 140);
-    let body = plainText(p.content);
+    let body = plainText(pageText(p));
     if (!p.title.trim()) {
       const lines = body.split('\n');
       const i = lines.findIndex((l) => l.trim());
@@ -1014,7 +1127,7 @@
 
   /** A file name that is safe on Windows, built from the prompt's title, ending in .md. */
   function markdownFileName(p) {
-    let name = (str(p.title).trim() || firstLine(p.content).replace(/^#+\s*/, ''))
+    let name = (str(p.title).trim() || firstLine(pageText(p)).replace(/^#+\s*/, ''))
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -1169,6 +1282,18 @@
   return {
     SCHEMA_VERSION,
     TRASH_DAYS,
+    KEEP_DELETED,
+    WRITE_FONTS,
+    BOTS,
+    MOST_SAVED,
+    normalizeSaved,
+    normalizeOwnTexts,
+    pagesOf,
+    pageText,
+    setPages,
+    pageList,
+    allPages,
+    firstLine,
     COLORS,
     THEMES,
     SORTS,

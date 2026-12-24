@@ -11,7 +11,8 @@
 
   // Goes up when what's shared changes. Two sides with different numbers don't exchange anything:
   // the older one would drop what it doesn't know, and that would look like deleting it.
-  const PROTOCOL = 2; // 2: where you were writing, and what's sent from one to the other
+  // 2: where you were writing, and what's sent from one to the other. 3: pages, named versions, and what stays on one device.
+  const PROTOCOL = 3;
 
   // The settings that belong to the person and not to the device.
   const SHARED = ['name', 'picture', 'rules', 'goal', 'restDays'];
@@ -19,7 +20,7 @@
   const FURTHEST = ['yearSeen', 'recapSeen'];
 
   // Parts of an item that only make sense together.
-  const PARTS = [['title'], ['content', 'folded'], ['categoryId'], ['tags'], ['favorite'], ['pinned'], ['order'], ['archivedAt'], ['kind', 'url'], ['description'], ['rating'], ['icon'], ['linkType', 'typeLocked']];
+  const PARTS = [['title'], ['content', 'folded', 'paged'], ['bot'], ['limit'], ['categoryId'], ['tags'], ['favorite'], ['pinned'], ['order'], ['archivedAt'], ['kind', 'url'], ['description'], ['rating'], ['icon'], ['linkType', 'typeLocked']];
   const TEXT = ['title', 'content', 'url'];
   const TIMES = ['createdAt', 'updatedAt', 'lastUsedAt', 'deletedAt', 'archivedAt'];
 
@@ -54,13 +55,60 @@
     return `${half(0)}.${half(77)}`;
   }
 
-  /** What a library has in common with those on other devices. Prompts without any text aren't in it. */
-  function share(lib) {
+  /* ---------- what stays on one device ----------
+   * An item or a category isn't shared with the devices in its `apart`, and a category that is `off` isn't
+   * shared with any, nor is what's in it. These two marks never leave the device they're on.
+   */
+
+  const isApart = (x, device) => !!device && !!x.apart && x.apart.includes(device);
+
+  /** { items, categories }: the ids of what this library keeps from a device. */
+  function held(lib, device) {
+    const off = new Set(device ? lib.categories.filter((c) => c.off).map((c) => c.id) : []);
+    const items = new Set(lib.prompts.filter((p) => isApart(p, device) || off.has(p.categoryId)).map((p) => p.id));
+    const used = new Set(lib.prompts.filter((p) => !items.has(p.id)).map((p) => p.categoryId));
+    lib.categories.forEach((c) => isApart(c, device) && !used.has(c.id) && off.add(c.id));
+    return { items, categories: off };
+  }
+
+  const setApart = (x, device, on) => {
+    const list = (x.apart || []).filter((d) => d !== device).concat(on ? [device] : []);
+    if (list.length) x.apart = list;
+    else delete x.apart;
+  };
+
+  const without = ({ apart, off, ...x }) => x;
+
+  /** The same link or text has the same name on every device, whatever its id. */
+  const nameOf = (p) => (Lib.isLink(p) ? `link ${Links.linkKey(p.url)}` : `text ${p.title.trim()}\n${p.content.trim()}`);
+  /** What a device tells another one before they come together for the first time. */
+  const names = (lib) => lib.prompts.filter((p) => !Lib.isEmptyPrompt(p)).map((p) => ({ id: p.id, name: p.deletedAt ? '' : mark(nameOf(p)), link: Lib.isLink(p) }));
+
+  /** Keeps everything here from `device`, except what it has too. `there` is its names(). */
+  function keepApart(lib, device, there, categories) {
+    const [ids, known] = [new Set(there.map((x) => x.id)), new Set(there.map((x) => x.name).filter(Boolean))];
+    names(lib).forEach((x) => {
+      if (!ids.has(x.id) && !(x.name && known.has(x.name))) setApart(lib.prompts.find((p) => p.id === x.id), device, true);
+    });
+    const same = new Set(categories.map((c) => c.toLowerCase()));
+    lib.categories.forEach((c) => same.has(c.name.toLowerCase()) || setApart(c, device, true));
+  }
+
+  /** Forgets a device that isn't connected any more. */
+  const forget = (lib, gone) => [...lib.prompts, ...lib.categories].forEach((x) => x.apart && x.apart.filter(gone).forEach((d) => setApart(x, d, false)));
+
+  /**
+   * What a library has in common with the one on `device`, or with any without it. Prompts without any
+   * text aren't in it.
+   */
+  function share(lib, device) {
     const settings = {};
     [...SHARED, ...FURTHEST, 'lastWrite'].forEach((k) => (settings[k] = lib.settings[k]));
+    const { items, categories } = held(lib, device);
+    if (settings.lastWrite && items.has(settings.lastWrite.id)) settings.lastWrite = null;
     return copy({
-      categories: lib.categories,
-      prompts: lib.prompts.filter((p) => !Lib.isEmptyPrompt(p)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+      categories: lib.categories.filter((c) => !categories.has(c.id)).map(without),
+      prompts: lib.prompts.filter((p) => !Lib.isEmptyPrompt(p) && !items.has(p.id)).map(without).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
       days: lib.days,
       dayNotes: lib.dayNotes,
       uses: lib.uses,
@@ -107,6 +155,9 @@
       });
     });
     const time = (k, both) => (base && base[k] === theirs[k] ? mine[k] : base && base[k] === mine[k] ? theirs[k] : both(mine[k], theirs[k]));
+    const saved = mergeSaved(base && base.saved, mine.saved || [], theirs.saved || []);
+    if (saved.length) out.saved = saved;
+    else delete out.saved;
     out.createdAt = time('createdAt', Math.min);
     out.updatedAt = time('updatedAt', Math.max);
     out.lastUsedAt = time('lastUsedAt', later);
@@ -121,6 +172,14 @@
     return out;
   }
 
+  /** Versions with a name: new ones from both sides, without the ones that either side took away. */
+  function mergeSaved(base, mine, theirs) {
+    const [before, other] = [base || [], theirs].map((list) => new Map(list.map((v) => [v.id, v])));
+    const have = new Set(mine.map((v) => v.id));
+    const list = mine.filter((v) => other.has(v.id) || !before.has(v.id)).map((v) => (other.has(v.id) ? choose(before.get(v.id), v, other.get(v.id), true) : v));
+    return Lib.normalizeSaved(list.concat(theirs.filter((v) => !have.has(v.id) && !before.has(v.id))));
+  }
+
   /** Text that was written after the other side deleted the item brings it back. */
   function deleted(base, mine, theirs, newer, time) {
     if (mine.deletedAt && theirs.deletedAt) return time('deletedAt', later);
@@ -133,7 +192,7 @@
   }
 
   /** Has this side done something with an item that's gone for good on the other side? */
-  const touched = (base, item) => !item.deletedAt && [...PARTS, ['deletedAt']].some((keys) => !same(pick(base, keys), pick(item, keys)));
+  const touched = (base, item) => !item.deletedAt && [...PARTS, ['saved'], ['deletedAt']].some((keys) => !same(pick(base, keys), pick(item, keys)));
 
   function mergeCategories(base, mine, theirs, names) {
     const before = new Map((base || []).map((c) => [c.id, c]));
@@ -142,7 +201,9 @@
     // The same name on both sides is the same category, even when each side made its own.
     theirs.forEach((c) => {
       if (have.has(c.id) || before.has(c.id)) return;
-      const twin = mine.find((m) => m.name.toLowerCase() === c.name.toLowerCase() && !other.has(m.id));
+      // One that the other side replaced with its own is gone, so it can't be the twin.
+      const stays = (m) => !other.has(m.id) && !(before.has(m.id) && same(before.get(m.id), m));
+      const twin = mine.find((m) => m.name.toLowerCase() === c.name.toLowerCase() && stays(m));
       if (twin) names.set(c.id, twin.id);
     });
     const merged = new Map();
@@ -228,11 +289,11 @@
 
     // The same link, or the first time the same text, that each side has under an id of its own.
     const twins = new Map();
-    const nameOf = (p) => (p.deletedAt ? null : Lib.isLink(p) ? `link ${Links.linkKey(p.url)}` : base ? null : `text ${p.title.trim()}\n${p.content.trim()}`);
-    const byName = new Map(mine.prompts.filter((p) => !others.has(p.id) && !before.has(p.id)).map((p) => [nameOf(p), p.id]));
+    const twinOf = (p) => (p.deletedAt || (base && !Lib.isLink(p)) ? null : nameOf(p));
+    const byName = new Map(mine.prompts.filter((p) => !others.has(p.id) && !before.has(p.id)).map((p) => [twinOf(p), p.id]));
     const takenUp = new Set();
     renamed.forEach((p) => {
-      const id = !have.has(p.id) && !before.has(p.id) && nameOf(p) && byName.get(nameOf(p));
+      const id = !have.has(p.id) && !before.has(p.id) && twinOf(p) && byName.get(twinOf(p));
       if (id && !takenUp.has(id)) {
         takenUp.add(id);
         twins.set(id, p);
@@ -277,15 +338,16 @@
 
   /**
    * Puts a merged state into the library itself. Items keep being the same objects, because the page
-   * holds on to them. The texts that change are noted in `history`.
+   * holds on to them. The texts that change are noted in `history`. What's kept from `device` stays.
    * Returns what's different: { changed: Set of ids, any }.
    */
-  function apply(lib, state, history, now, lost) {
-    const before = canonical(share(lib));
+  function apply(lib, state, history, now, lost, device) {
+    const before = canonical(share(lib, device));
+    const mineOnly = held(lib, device);
     const changed = new Set();
     const next = new Map(state.prompts.map((p) => [p.id, p]));
     lib.prompts = lib.prompts.filter((p) => {
-      if (next.has(p.id) || Lib.isEmptyPrompt(p)) return true; // one that's still being written stays
+      if (next.has(p.id) || Lib.isEmptyPrompt(p) || mineOnly.items.has(p.id)) return true; // one that's still being written stays
       changed.add(p.id);
       return false;
     });
@@ -295,10 +357,11 @@
       if (!mine) {
         lib.prompts.push(copy(p));
         changed.add(p.id);
-      } else if (!same(mine, p)) {
+      } else if (!same(without(mine), p)) {
         if (history && !Lib.isLink(p)) History.note(history, p.id, { at: mine.updatedAt, title: mine.title, text: mine.content }, { title: p.title, text: p.content }, now);
+        const { apart } = mine; // from another device
         Object.keys(mine).forEach((k) => delete mine[k]);
-        Object.assign(mine, copy(p));
+        Object.assign(mine, copy(p), apart ? { apart } : {});
         changed.add(p.id);
       }
     });
@@ -308,10 +371,70 @@
         if (p) History.aside(history, l.id, { at: p.updatedAt, title: p.title, text: p.content }, l, now);
       });
     }
-    lib.categories = copy(state.categories);
+    // The ones that only this device has stay behind the one they came after.
+    const local = lib.categories;
+    const there = new Set(state.categories.map((c) => c.id));
+    const used = new Set(lib.prompts.filter((p) => mineOnly.items.has(p.id)).map((p) => p.categoryId));
+    const list = state.categories.map((c) => ({ ...copy(c), ...marksOf(local.find((x) => x.id === c.id), device) }));
+    local.forEach((c, i) => {
+      if (there.has(c.id) || !(mineOnly.categories.has(c.id) || used.has(c.id))) return;
+      if (!c.off) setApart(c, device, true);
+      list.splice(i ? list.findIndex((x) => x.id === local[i - 1].id) + 1 || list.length : 0, 0, c);
+    });
+    lib.categories = list;
     ['days', 'dayNotes', 'uses'].forEach((k) => (lib[k] = copy(state[k])));
+    const wrote = lib.settings.lastWrite;
     Object.assign(lib.settings, copy(state.settings));
-    return { changed, any: canonical(share(lib)) !== before };
+    if (wrote && mineOnly.items.has(wrote.id)) lib.settings.lastWrite = latest(wrote, state.settings.lastWrite);
+    return { changed, any: canonical(share(lib, device)) !== before };
+  }
+
+  /** The marks of a category that's shared with `device` now. */
+  function marksOf(c, device) {
+    if (!c) return {};
+    const x = { ...c };
+    setApart(x, device, false);
+    return { ...(x.apart ? { apart: x.apart } : {}), ...(x.off ? { off: true } : {}) };
+  }
+
+  /**
+   * What a device sends about things that are kept from it here: something it hadn't heard of yet, such as
+   * a category that was turned off meanwhile. Its changes are taken over, and it's told that they're gone.
+   * Returns { theirs, changed }: what's left to merge, and the ids that changed here.
+   */
+  function takeBack(lib, base, theirs, device, lost) {
+    const changed = new Set();
+    // When it has something of its own accord, it isn't a secret from it.
+    const ids = new Set(theirs.prompts.map((p) => p.id));
+    lib.prompts.forEach((p) => ids.has(p.id) && setApart(p, device, false));
+    const off = new Set(lib.categories.filter((c) => c.off).map((c) => c.id));
+    const before = new Map(((base && base.prompts) || []).map((p) => [p.id, p]));
+    const prompts = theirs.prompts.filter((t) => {
+      const mine = lib.prompts.find((p) => p.id === t.id);
+      if (!off.has(t.categoryId) && !(mine && off.has(mine.categoryId))) return true;
+      const b = before.get(t.id);
+      if (!mine) {
+        if (b) return true; // deleted here
+        lib.prompts.push(copy(t));
+        changed.add(t.id);
+        return false;
+      }
+      const from = [];
+      const next = mergeItem(b, without(mine), t, from);
+      if (!off.has(next.categoryId)) {
+        mine.categoryId = next.categoryId; // it's out of there, and the rest is up to merge()
+        return true;
+      }
+      if (!same(next, without(mine))) {
+        const { apart } = mine;
+        Object.keys(mine).forEach((k) => delete mine[k]);
+        Object.assign(mine, next, apart ? { apart } : {});
+        lost.push(...from);
+        changed.add(t.id);
+      }
+      return false;
+    });
+    return { theirs: { ...theirs, prompts, categories: theirs.categories.filter((c) => !off.has(c.id)) }, changed };
   }
 
   /* ---------- the exchange ----------
@@ -320,15 +443,21 @@
    * mark. That's why the computer remembers two things: what it answered, and what the phone had sent.
    */
 
-  /** The computer's side. `memory` is what it kept for this device, or null. Returns { state, lost, memory }. */
-  function answer(memory, mine, message, now) {
-    const theirs = normalize(message.state);
+  /**
+   * The computer's side. `memory` is what it kept for this device, or null. Returns { state, lost, memory,
+   * changed }, where `changed` has the ids of what it already changed in the library.
+   */
+  function answer(memory, lib, message, now, device) {
+    const sent = normalize(message.state);
     const known = (memory && [memory.sure, memory.doubt].find((m) => m && m.mark === message.mark)) || null;
     // Below a minute it's not worth the trouble, or just the time it took to get here.
     const off = Number.isFinite(message.now) ? message.now - now : 0;
-    const { state, lost } = merge(known && known.state, mine, theirs, Math.abs(off) < 60000 ? 0 : off);
-    return { state, lost, memory: { sure: { mark: mark(state), state }, doubt: { mark: message.mark, state: theirs } } };
+    const base = known && known.state;
+    const early = [];
+    const { theirs, changed } = takeBack(lib, base, correctClock(base, sent, Math.abs(off) < 60000 ? 0 : off), device, early);
+    const { state, lost } = merge(base, share(lib, device), theirs, 0);
+    return { state, lost: lost.concat(early), changed, memory: { sure: { mark: mark(state), state }, doubt: { mark: message.mark, state: sent } } };
   }
 
-  return { PROTOCOL, SHARED, canonical, mark, share, normalize, merge, apply, answer };
+  return { held, names, keepApart, forget, setApart, isApart, PROTOCOL, SHARED, canonical, mark, share, normalize, merge, apply, answer };
 });

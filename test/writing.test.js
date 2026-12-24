@@ -13,7 +13,7 @@ test('highlights are copied without their signs, and code is left alone', () => 
   assert.equal(PV.displayTitle({ title: '', content: '==Big== news' }), 'Big news');
   assert.equal(PV.snippet({ title: 'T', content: '# Rules\n- [x] be ==kind==' }), 'Rules be kind');
   assert.equal(PV.plainText('%% ==secret== %%\n==Hi=='), 'Hi');
-  assert.deepEqual(PV.splitHighlights('a ==b== c'), [{ text: 'a ', marked: false }, { text: 'b', marked: true }, { text: ' c', marked: false }]);
+  assert.deepEqual(PV.splitHighlights('a ==b== c'), [{ text: 'a ', marked: false }, { text: 'b', marked: true, color: 'yellow' }, { text: ' c', marked: false }]);
 });
 
 test('headings and checklists are found', () => {
