@@ -6,6 +6,10 @@
 
 I created this app to save, organize and copy my AI prompts. It's an app for Windows 11 and Android with a design based on Apple's style: a glass dock, soft animations, and light and dark mode. The app is in English and Spanish.
 
+[![The start of the trailer: a prompt gets lost, a dial unlocks, and Ambren saves it](docs/trailer-preview.webp)](docs/trailer.mp4)
+
+<p align="center"><a href="docs/trailer.mp4">Watch the trailer with sound</a> (47 seconds)</p>
+
 ![The home screen of Ambren](docs/screenshot-light.png)
 
 ## What it does
