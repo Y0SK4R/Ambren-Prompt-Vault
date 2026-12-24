@@ -1,6 +1,22 @@
 <resources>
-    <string name="app_name">"Ambren"</string>
-    <string name="main_activity_title">"Ambren"</string>
-    <string name="widget_name">"Favorites"</string>
-    <string name="widget_about">"Your favorite prompts. One tap copies."</string>
+    <string name="app_name" translatable="false">Ambren</string>
+    <string name="main_activity_title" translatable="false">Ambren</string>
+    <string name="widget_name">Favorites</string>
+    <string name="widget_about">Your favorite prompts. One tap copies.</string>
+    <string name="new_prompt">New prompt</string>
+    <string name="copied">Copied</string>
+    <string name="empty_hint">Give a prompt a star, and it’s here to copy with one tap.</string>
+    <string name="locked_hint">Ambren is locked. Tap to open it.</string>
+    <string name="locked_title">Ambren is locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock Ambren</string>
+    <string name="turn_on_lock">Turn on the lock</string>
+    <string name="turn_off_lock">Turn off the lock</string>
+    <string name="bubble_channel">Floating bubble</string>
+    <string name="bubble_title">Your favorites are in the bubble</string>
+    <string name="bubble_description">Ambren favorites</string>
+    <string name="put_away">Put away</string>
+    <string name="put_away_action">Put Away</string>
+    <string name="open_ambren">Open Ambren</string>
+    <string name="hello_world">Hello World!</string>
 </resources>

@@ -102,6 +102,7 @@ async function main() {
   await page.waitForSelector('#welcome');
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(shots, 'welcome.png') });
+  await page.click('[data-language=en]');
   await page.click('.w-next');
   await page.waitForSelector('#welcome[data-step=terms]');
   await page.waitForTimeout(500);

@@ -3,6 +3,7 @@
  * (up to 15% may be unreadable). Follows ISO/IEC 18004.
  * Loaded as a plain <script> in the renderer (exposes window.PVQr) and via require() in Node.
  */
+if (typeof module === 'object' && module.exports) require('./tongue');
 (function (root, qr) {
   if (typeof module === 'object' && module.exports) module.exports = qr;
   else root.PVQr = qr;
@@ -200,7 +201,7 @@
     if (!m) return '';
     const n = m.length + 8;
     const d = m.map((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : '')).join('')).join('');
-    return `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path fill="#000" d="${d}"/></svg>`;
+    return tr`<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path fill="#000" d="${d}"/></svg>`;
   }
 
   return { make, svg };

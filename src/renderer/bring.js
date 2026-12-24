@@ -29,26 +29,26 @@
         const prompts = on.filter((x) => x.kind === 'prompt').length;
         const links = on.length - prompts;
         const counts = [prompts && plural(prompts, 'prompt'), links && plural(links, 'link')].filter(Boolean).join(' and ');
-        body.querySelector('.bring-sum').textContent = found.length ? `${counts || 'Nothing'} from ${plural(texts.length, 'file')}. Check the names and places, then add them.` : 'There’s no text in there that could be a prompt or a link.';
+        body.querySelector('.bring-sum').textContent = found.length ? tr`${counts || tr('Nothing')} from ${plural(texts.length, 'file')}. Check the names and places, then add them.` : tr('There’s no text in there that could be a prompt or a link.');
         body.querySelector('.bring-list').innerHTML = texts
           .map((file, n) => {
             const mine = found.map((x, i) => [x, i]).filter(([x]) => x.file === n);
             if (!mine.length) return '';
             const parts = mine.length > 1 && mine[0][0].kind === 'prompt';
-            return `<section><h3><span class="clip">${esc(file.name)}</span>${parts || file.whole ? `<button data-whole="${n}">${file.whole ? 'Split it again' : 'Keep as one prompt'}</button>` : ''}</h3><div class="settings-card">${mine.map(row).join('')}</div></section>`;
+            return `<section><h3><span class="clip">${esc(file.name)}</span>${parts || file.whole ? `<button data-whole="${n}">${file.whole ? tr('Split it again') : tr('Keep as one prompt')}</button>` : ''}</h3><div class="settings-card">${mine.map(row).join('')}</div></section>`;
           })
           .join('');
         const add = body.closest('.sheet').querySelector('.btn-primary');
         add.disabled = !on.length;
-        add.textContent = on.length ? `Add ${on.length.toLocaleString()}` : 'Add';
+        add.textContent = on.length ? tr`Add ${on.length.toLocaleString(tr.dates)}` : tr('Add');
       }
 
       function row([x, i]) {
-        const tick = `<button class="tick" role="checkbox" aria-checked="${x.on}" data-tick="${i}" aria-label="Add this">${I.check}</button>`;
-        if (x.kind === 'link') return `<div class="bring-row${x.on ? '' : ' off'}">${tick}<div class="grow"><strong>${esc(x.url)}</strong></div><small>${x.known ? 'You have this already' : 'Link'}</small></div>`;
+        const tick = tr`<button class="tick" role="checkbox" aria-checked="${x.on}" data-tick="${i}" aria-label="Add this">${I.check}</button>`;
+        if (x.kind === 'link') return `<div class="bring-row${x.on ? '' : ' off'}">${tick}<div class="grow"><strong>${esc(x.url)}</strong></div><small>${x.known ? tr('You have this already') : tr('Link')}</small></div>`;
         const p = place(x);
-        return `<div class="bring-row${x.on ? '' : ' off'}">${tick}<div class="grow"><input data-name="${i}" value="${esc(x.title)}" maxlength="120" spellcheck="false" aria-label="Name" /><span>${esc(x.known ? 'You have this already' : x.content.replace(/\s+/g, ' ').slice(0, 150))}</span></div>
-          <button class="select-btn" data-where="${i}" aria-label="Category"><span class="dot c-${p ? p.color : 'gray'}"></span><span class="clip">${esc(p ? p.name : 'No category')}</span>${p && p.fresh ? '<em>new</em>' : ''}${I.chevronDown}</button></div>`;
+        return tr`<div class="bring-row${x.on ? '' : ' off'}">${tick}<div class="grow"><input data-name="${i}" value="${esc(x.title)}" maxlength="120" spellcheck="false" aria-label="Name" /><span>${esc(x.known ? tr('You have this already') : x.content.replace(/\s+/g, ' ').slice(0, 150))}</span></div>
+          <button class="select-btn" data-where="${i}" aria-label="Category"><span class="dot c-${p ? p.color : 'gray'}"></span><span class="clip">${esc(p ? p.name : tr('No category'))}</span>${p && p.fresh ? tr('<em>new</em>') : ''}${I.chevronDown}</button></div>`;
       }
 
       function choosePlace(i, el) {
@@ -61,8 +61,8 @@
         openMenu(
           [
             ...lib().categories.map((c) => ({ label: c.name, dot: c.color, checked: x.categoryId === c.id, action: go({ categoryId: c.id, topic: null }) })),
-            { label: 'No Category', dot: 'gray', checked: !x.categoryId && !x.topic, action: go({ categoryId: null, topic: null }) },
-            { heading: 'New category' },
+            { label: tr('No Category'), dot: 'gray', checked: !x.categoryId && !x.topic, action: go({ categoryId: null, topic: null }) },
+            { heading: tr('New category') },
             ...Object.entries(PACKS).filter(([, p]) => !have.has(p.name)).map(([id, p]) => ({ label: p.name, dot: p.color, checked: x.topic === id, action: go({ categoryId: null, topic: id }) }))
           ],
           el
@@ -72,8 +72,8 @@
       read();
       const answer = await openSheet({
         wide: true,
-        html: `<div class="bring"><h2>Your text files</h2><p class="bring-sum"></p>${unreadable ? `<p class="bring-bad">${plural(unreadable, 'file')} couldn’t be read as text.</p>` : ''}<div class="bring-list"></div></div>`,
-        actions: [{ label: 'Cancel', value: null }, { label: 'Add', value: 'add', primary: true }],
+        html: tr`<div class="bring"><h2>Your text files</h2><p class="bring-sum"></p>${unreadable ? tr`<p class="bring-bad">${plural(unreadable, 'file')} couldn’t be read as text.</p>` : ''}<div class="bring-list"></div></div>`,
+        actions: [{ label: tr('Cancel'), value: null }, { label: tr('Add'), value: 'add', primary: true }],
         onMount(sheet) {
           body = sheet.querySelector('.bring');
           draw();

@@ -33,7 +33,7 @@
       found = await list();
       stream.getTracks().forEach((t) => t.stop());
     }
-    return found.filter((d) => d.deviceId && !['default', 'communications'].includes(d.deviceId)).map((d) => ({ id: d.deviceId, name: d.label || 'Microphone' }));
+    return found.filter((d) => d.deviceId && !['default', 'communications'].includes(d.deviceId)).map((d) => ({ id: d.deviceId, name: d.label || tr('Microphone') }));
   }
 
   /** Records from the microphone until stop() or cancel(). When the chosen one is gone it uses another. */
@@ -116,13 +116,13 @@
     });
 
     function draw(stage) {
-      pane.innerHTML = `<button class="dock-btn round" data-action="voice-cancel" title="Cancel (Esc)" aria-label="Cancel">${I.close}</button>
+      pane.innerHTML = tr`<button class="dock-btn round" data-action="voice-cancel" title="Cancel (Esc)" aria-label="Cancel">${I.close}</button>
         <div class="fill"><div class="voice-words"${now && now.words ? '' : ' hidden'}><span></span></div><div class="dock-field voice ${stage}">${
           stage === 'writing'
-            ? '<span class="voice-label">Writing it down…</span>'
+            ? tr('<span class="voice-label">Writing it down…</span>')
             : `<span class="voice-dot"></span><span class="voice-bars" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span><small>0:00</small>`
         }</div></div>
-        ${stage === 'writing' ? '' : `<button class="dock-main" data-action="voice-done" title="Enter">${I.checkBig}<span>Done</span></button>`}`;
+        ${stage === 'writing' ? '' : tr`<button class="dock-main" data-action="voice-done" title="Enter">${I.checkBig}<span>Done</span></button>`}`;
       if (now && now.words) pane.querySelector('.voice-words span').textContent = now.words;
       dock.setMode('voice');
     }
@@ -169,7 +169,7 @@
           await pause(Math.max(500, took)); // the computer has other things to do too
         }
       } catch (err) {
-        if (listening()) console.warn('Not writing along', err);
+        if (listening()) console.warn(tr('Not writing along'), err);
       }
     }
 
@@ -202,7 +202,7 @@
     /** Is the speech model there? If not, this offers it. */
     async function ready() {
       const status = await api.voice.status();
-      if (!status.supported) hud('This computer’s processor is too old for voice typing', 'warn');
+      if (!status.supported) hud(tr('This computer’s processor is too old for voice typing'), 'warn');
       else if (!status.installed) offer(status);
       return status.supported && status.installed;
     }
@@ -210,7 +210,7 @@
     async function start() {
       if (now) return;
       if (job) {
-        hud('Still writing down your sound file', 'warn');
+        hud(tr('Still writing down your sound file'), 'warn');
         return;
       }
       if (!(await ready())) return;
@@ -227,10 +227,10 @@
         }
         mine.rec = rec;
       } catch (err) {
-        console.warn('No microphone', err);
+        console.warn(tr('No microphone'), err);
         if (now !== mine) return;
         end();
-        hud(err.name === 'NotFoundError' ? 'No microphone found' : 'Can’t use the microphone. Check Windows Settings → Privacy → Microphone', 'warn');
+        hud(err.name === 'NotFoundError' ? tr('No microphone found') : tr('Can’t use the microphone. Check Windows Settings → Privacy → Microphone'), 'warn');
         return;
       }
       if (document.activeElement) document.activeElement.blur();
@@ -265,11 +265,11 @@
       end();
       if (failed) {
         console.error(failed);
-        hud(typeof failed === 'string' ? failed : 'Couldn’t write that down', 'warn');
+        hud(typeof failed === 'string' ? failed : tr('Couldn’t write that down'), 'warn');
         return;
       }
       if (!text && !asked.new && !asked.copy) {
-        hud('Didn’t hear any words', 'warn');
+        hud(tr('Didn’t hear any words'), 'warn');
         return;
       }
       if (mine.spot.use) {
@@ -295,9 +295,9 @@
         try {
           samples = await samplesOf(await file.arrayBuffer());
         } catch (err) {
-          throw 'Can’t read that file. MP3, WAV, M4A and OGG work';
+          throw tr('Can’t read that file. MP3, WAV, M4A and OGG work');
         }
-        if (samples.length > RATE * 3600 * 2) throw 'That’s longer than two hours. Try a shorter part';
+        if (samples.length > RATE * 3600 * 2) throw tr('That’s longer than two hours. Try a shorter part');
         const parts = window.PVSpeech.split(samples, RATE);
         const texts = [];
         let { language } = options();
@@ -311,11 +311,11 @@
           }
         }
         if (mine.cancelled) return null;
-        if (!texts.length) throw 'Didn’t hear any words in that file';
+        if (!texts.length) throw tr('Didn’t hear any words in that file');
         return texts.join(' ');
       } catch (err) {
         console.warn(err);
-        if (!mine.cancelled) hud(typeof err === 'string' ? err : 'Couldn’t write that down', 'warn');
+        if (!mine.cancelled) hud(typeof err === 'string' ? err : tr('Couldn’t write that down'), 'warn');
         return null;
       } finally {
         job = null;
@@ -344,7 +344,7 @@
       try {
         ok = await api.voice.download();
       } catch (err) {
-        hud(typeof err === 'string' ? err : 'Couldn’t download the speech model', 'warn');
+        hud(typeof err === 'string' ? err : tr('Couldn’t download the speech model'), 'warn');
       }
       const { draw: last } = download;
       download = null;
@@ -362,7 +362,7 @@
         const show = (ended) => {
           if (!sheetOpen) return;
           bar.hidden = !download;
-          main.textContent = download ? 'Keep Going in Background' : `Download (${mb} MB)`;
+          main.textContent = download ? tr('Keep Going in Background') : tr`Download (${mb} MB)`;
           if (download) {
             bar.firstElementChild.style.transform = `scaleX(${download.done})`;
             bar.setAttribute('aria-valuenow', Math.round(download.done * 100));
@@ -372,13 +372,13 @@
         show();
       };
       openSheet({
-        html: `<div class="alert-icon voice-icon">${I.mic}</div><h2>Speak instead of typing</h2>
+        html: tr`<div class="alert-icon voice-icon">${I.mic}</div><h2>Speak instead of typing</h2>
           <p>Ambren needs a speech model for this: one download of ${mb} MB. After that it works without internet, and <b>nothing you say leaves your computer</b>.</p>
           <p class="muted">It understands about a hundred languages. You can delete it in Settings at any time.</p>
           <div class="progress" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>`,
         actions: [
-          { label: 'Not Now', value: 'cancel' },
-          { label: `Download (${mb} MB)`, value: 'ok', primary: true }
+          { label: tr('Not Now'), value: 'cancel' },
+          { label: tr`Download (${mb} MB)`, value: 'ok', primary: true }
         ],
         onMount: (sheet) => watch(sheet),
         validate(value, _, sheet) {
@@ -387,7 +387,7 @@
             return true;
           }
           if (download) return true; // keeps going in the background
-          get().then((ok) => ok && hud('Ready. Click Speak and start talking', 'mic'));
+          get().then((ok) => ok && hud(tr('Ready. Click Speak and start talking'), 'mic'));
           watch(sheet);
           return false;
         }

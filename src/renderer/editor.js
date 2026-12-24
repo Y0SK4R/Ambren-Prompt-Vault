@@ -62,8 +62,8 @@
     grip.className = 'para-grip';
     grip.tabIndex = -1;
     grip.hidden = true;
-    grip.title = 'Drag to move this paragraph (Alt+↑ or ↓)';
-    grip.setAttribute('aria-label', 'Move this paragraph');
+    grip.title = tr('Drag to move this paragraph (Alt+↑ or ↓)');
+    grip.setAttribute('aria-label', tr('Move this paragraph'));
     grip.innerHTML = I.grip;
     const lifted = document.createElement('i');
     lifted.className = 'lifted';
@@ -116,13 +116,13 @@
         headings.forEach((h, i) => {
           const folded = !!foldAt(h);
           if (!heads[i] || (!h.folds && !folded)) return;
-          html += `<button class="fold${folded ? ' folded' : ''}" data-fold="${i}" style="top: ${heads[i].offsetTop}px" tabindex="-1" aria-expanded="${!folded}" title="${folded ? 'Show this section' : 'Fold this section'} (Ctrl+.)" aria-label="${folded ? 'Show section' : 'Fold section'}">${I.chevronDown}</button>`;
+          html += `<button class="fold${folded ? ' folded' : ''}" data-fold="${i}" style="top: ${heads[i].offsetTop}px" tabindex="-1" aria-expanded="${!folded}" title="${folded ? tr('Show this section') : tr('Fold this section')} (Ctrl+.)" aria-label="${folded ? tr('Show section') : tr('Fold section')}">${I.chevronDown}</button>`;
         });
         const boxes = at('.w-check');
         checks.forEach((c, i) => {
           const b = boxes[i];
           if (!b) return;
-          html += `<button class="box" role="checkbox" data-check="${i}" aria-checked="${c.done}" aria-label="${esc(field.value.slice(c.to + 1, c.lineEnd)) || 'Item'}" style="top: ${b.offsetTop}px; left: ${b.offsetLeft}px; width: ${b.offsetWidth}px; height: ${b.offsetHeight}px" tabindex="-1"${field.readOnly ? ' disabled' : ''}>${I.check}</button>`;
+          html += `<button class="box" role="checkbox" data-check="${i}" aria-checked="${c.done}" aria-label="${esc(field.value.slice(c.to + 1, c.lineEnd)) || tr('Item')}" style="top: ${b.offsetTop}px; left: ${b.offsetLeft}px; width: ${b.offsetWidth}px; height: ${b.offsetHeight}px" tabindex="-1"${field.readOnly ? ' disabled' : ''}>${I.check}</button>`;
         });
       }
       if (html !== drawnMargin) margin.innerHTML = drawnMargin = html;
@@ -223,7 +223,7 @@
         while (b < value.length && /[\p{L}\p{N}'’-]/u.test(value[b])) b++;
       }
       if (!value.slice(a, b).trim()) {
-        replace(a, b, `${sign}marked words==`, [a + sign.length, a + sign.length + 12]);
+        replace(a, b, tr`${sign}marked words==`, [a + sign.length, a + sign.length + 12]);
         return;
       }
       const marked = value

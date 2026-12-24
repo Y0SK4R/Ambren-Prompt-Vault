@@ -17,17 +17,17 @@
   const SOON = 1500; // after a change
   const RENEWALS = 5; // codes in a row, before you're asked whether you're still there
 
-  const said = (err) => (typeof err === 'string' ? err : (err && err.message) || 'Something went wrong.');
+  const said = (err) => (typeof err === 'string' ? err : (err && err.message) || tr('Something went wrong.'));
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
   /** "just now", "5 minutes ago", or a date. */
   function ago(t) {
     const min = Math.floor((Date.now() - t) / 60000);
-    if (min < 1) return 'just now';
-    if (min < 60) return min === 1 ? 'a minute ago' : `${min} minutes ago`;
+    if (min < 1) return tr('just now');
+    if (min < 60) return min === 1 ? tr('a minute ago') : tr`${min} minutes ago`;
     const h = Math.floor(min / 60);
-    if (h < 24) return h === 1 ? 'an hour ago' : `${h} hours ago`;
-    return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'long' });
+    if (h < 24) return h === 1 ? tr('an hour ago') : tr`${h} hours ago`;
+    return new Date(t).toLocaleDateString(tr.dates, { day: 'numeric', month: 'long' });
   }
 
   /** Forgets what was kept from devices that `gone` says are gone. True when there was something. */
@@ -59,7 +59,7 @@
         const before = devices.filter((d) => d.lost);
         devices = await api.phones.list();
         const erased = before.find((d) => !devices.some((x) => x.id === d.id) && d.id !== found);
-        if (erased) hud(`${erased.name} was erased`, 'check');
+        if (erased) hud(tr`${erased.name} was erased`, 'check');
       } catch (err) {
         console.error(err);
         return;
@@ -102,7 +102,7 @@
       }
       if (news.new) {
         hide();
-        hud(`Connected to ${news.new}`, 'check');
+        hud(tr`Connected to ${news.new}`, 'check');
       }
       look();
     });
@@ -141,27 +141,27 @@
     function draw() {
       if (!box) return;
       const full = connected().length >= 3;
-      box.innerHTML = `<div class="settings-group"><div class="settings-card">
+      box.innerHTML = tr`<div class="settings-group"><div class="settings-card">
           ${
             offer
-              ? `<div class="phone-code"><div class="code">${offer.svg}</div><div><ol><li>Open Ambren on your phone.</li><li>Tap <b>Connect to My Computer</b>.</li><li>Point the camera at this code.</li></ol><p>It works once, and changes by itself every two minutes. Both need to be on the same Wi-Fi. If Windows asks whether Ambren may use the network, choose Allow.</p></div></div>`
+              ? tr`<div class="phone-code"><div class="code">${offer.svg}</div><div><ol><li>Open Ambren on your phone.</li><li>Tap <b>Connect to My Computer</b>.</li><li>Point the camera at this code.</li></ol><p>It works once, and changes by itself every two minutes. Both need to be on the same Wi-Fi. If Windows asks whether Ambren may use the network, choose Allow.</p></div></div>`
               : ''
           }
           <div class="settings-row"><div class="lbl">Connect a phone<small>${
-            trouble ? `<span class="warn">${esc(trouble)}</span>` : full ? 'Three devices are connected, and that’s the most. Disconnect one first.' : 'Your prompts and links are the same on both, over your own Wi-Fi. Nothing goes over the internet.'
-          }</small></div><button class="btn" data-device="${offer ? 'hide' : 'show'}"${full ? ' disabled' : ''}>${offer ? 'Hide Code' : 'Show Code'}</button></div>
+            trouble ? `<span class="warn">${esc(trouble)}</span>` : full ? tr('Three devices are connected, and that’s the most. Disconnect one first.') : tr('Your prompts and links are the same on both, over your own Wi-Fi. Nothing goes over the internet.')
+          }</small></div><button class="btn" data-device="${offer ? 'hide' : 'show'}"${full ? ' disabled' : ''}>${offer ? tr('Hide Code') : tr('Show Code')}</button></div>
         </div></div>
         ${
           connected().length
-            ? `<div class="settings-group"><h3>Connected</h3><div class="settings-card">${connected()
-                .map((d) => `<div class="settings-row"><div class="lbl">${esc(d.name)}<small>${d.old ? `<span class="warn">Update Ambren on this ${d.old}. Until then they wait for each other; nothing is lost.</span>` : d.seen ? `Last up to date ${ago(d.seen)}` : 'Not up to date yet'}</small></div><button class="btn" data-device="lost" data-id="${esc(d.id)}">I Lost It…</button><button class="btn" data-device="drop" data-id="${esc(d.id)}">Disconnect</button></div>`)
+            ? tr`<div class="settings-group"><h3>Connected</h3><div class="settings-card">${connected()
+                .map((d) => tr`<div class="settings-row"><div class="lbl">${esc(d.name)}<small>${d.old ? tr`<span class="warn">Update Ambren on this ${d.old}. Until then they wait for each other; nothing is lost.</span>` : d.seen ? tr`Last up to date ${ago(d.seen)}` : tr('Not up to date yet')}</small></div><button class="btn" data-device="lost" data-id="${esc(d.id)}">I Lost It…</button><button class="btn" data-device="drop" data-id="${esc(d.id)}">Disconnect</button></div>`)
                 .join('')}</div></div>${stays()}`
             : ''
         }${
           devices.some((d) => d.lost)
-            ? `<div class="settings-group"><h3>Lost</h3><div class="settings-card">${devices
+            ? tr`<div class="settings-group"><h3>Lost</h3><div class="settings-card">${devices
                 .filter((d) => d.lost)
-                .map((d) => `<div class="settings-row"><div class="lbl">${esc(d.name)}<small>It’s cut off. If Ambren is opened on it within reach of this computer, everything in it is erased.</small></div><button class="btn" data-device="found" data-id="${esc(d.id)}">I Found It</button></div>`)
+                .map((d) => tr`<div class="settings-row"><div class="lbl">${esc(d.name)}<small>It’s cut off. If Ambren is opened on it within reach of this computer, everything in it is erased.</small></div><button class="btn" data-device="found" data-id="${esc(d.id)}">I Found It</button></div>`)
                 .join('')}</div></div>`
             : ''
         }`;
@@ -172,9 +172,9 @@
       const { categories, prompts } = app.lib();
       if (!categories.length) return '';
       const count = (c) => prompts.filter((p) => p.categoryId === c.id && !p.deletedAt).length;
-      return `<div class="settings-group" id="off-phone"><h3>On your ${connected().length > 1 ? 'phones' : 'phone'}</h3><div class="settings-card">
+      return tr`<div class="settings-group" id="off-phone"><h3>On your ${connected().length > 1 ? tr('phones') : tr('phone')}</h3><div class="settings-card">
         <div class="settings-row"><div class="lbl">Categories<small>Turn one off, and it stays only on this computer.</small></div></div>
-        ${categories.map((c) => `<div class="settings-row"><div class="lbl"><span><span class="dot c-${c.color}"></span>${esc(c.name)}</span><small>${c.off ? 'Only on this computer' : app.plural(count(c), 'prompt')}</small></div><button class="switch${c.off ? '' : ' on'}" data-device="off" data-id="${esc(c.id)}" role="switch" aria-checked="${!c.off}" aria-label="${esc(c.name)} on your phone"></button></div>`).join('')}
+        ${categories.map((c) => tr`<div class="settings-row"><div class="lbl"><span><span class="dot c-${c.color}"></span>${esc(c.name)}</span><small>${c.off ? tr('Only on this computer') : app.plural(count(c), 'prompt')}</small></div><button class="switch${c.off ? '' : ' on'}" data-device="off" data-id="${esc(c.id)}" role="switch" aria-checked="${!c.off}" aria-label="${esc(c.name)} on your phone"></button></div>`).join('')}
       </div></div>`;
     }
 
@@ -184,7 +184,7 @@
         const c = app.lib().categories.find((x) => x.id === b.dataset.id);
         if (!c) return;
         const n = app.lib().prompts.filter((p) => p.categoryId === c.id && !p.deletedAt).length;
-        if (!c.off && !(await app.ask({ title: `Keep “${c.name}” off your ${connected().length > 1 ? 'phones' : 'phone'}?`, message: `${n ? `The category and ${app.plural(n, 'prompt')} in it are` : 'It’s'} taken off your phone the next time it connects. Everything stays on this computer.`, confirm: 'Keep It Here' }))) return;
+        if (!c.off && !(await app.ask({ title: tr`Keep “${c.name}” off your ${connected().length > 1 ? tr('phones') : tr('phone')}?`, message: tr`${n ? tr`The category and ${app.plural(n, 'prompt')} in it are` : tr('It’s')} taken off your phone the next time it connects. Everything stays on this computer.`, confirm: tr('Keep It Here') }))) return;
         if (c.off) delete c.off;
         else c.off = true;
         app.redraw();
@@ -195,7 +195,7 @@
       } else if (what === 'hide') hide();
       else if (what === 'drop') {
         const d = devices.find((x) => x.id === b.dataset.id);
-        const ok = d && (await app.ask({ title: `Disconnect ${d.name}?`, message: 'It keeps the prompts and links it has, but they no longer stay the same as here. To connect it again, scan a new code.', confirm: 'Disconnect', danger: true }));
+        const ok = d && (await app.ask({ title: tr`Disconnect ${d.name}?`, message: tr('It keeps the prompts and links it has, but they no longer stay the same as here. To connect it again, scan a new code.'), confirm: tr('Disconnect'), danger: true }));
         if (!ok) return;
         try {
           await api.phones.drop(d.id, false);
@@ -205,7 +205,7 @@
         await look();
       } else if (what === 'lost') {
         const d = devices.find((x) => x.id === b.dataset.id);
-        const ok = d && (await app.ask({ title: `Lost ${d.name}?`, message: 'First, use the phone’s own Find My Device: it can find, lock and erase the whole phone from anywhere. Ambren cuts the phone off now. It can only erase what Ambren has there, and only if Ambren is opened on it while it’s on your home Wi-Fi.', confirm: 'Cut Off and Erase', danger: true }));
+        const ok = d && (await app.ask({ title: tr`Lost ${d.name}?`, message: tr('First, use the phone’s own Find My Device: it can find, lock and erase the whole phone from anywhere. Ambren cuts the phone off now. It can only erase what Ambren has there, and only if Ambren is opened on it while it’s on your home Wi-Fi.'), confirm: tr('Cut Off and Erase'), danger: true }));
         if (!ok) return;
         await api.phones.drop(d.id, true).catch(console.error);
         await look();
@@ -213,7 +213,7 @@
         found = b.dataset.id;
         await api.phones.drop(found, false).catch(console.error);
         await look();
-        hud('It keeps what it has. Scan a new code to connect it again', 'check');
+        hud(tr('It keeps what it has. Scan a new code to connect it again'), 'check');
       }
     }
 
@@ -221,10 +221,10 @@
     return {
       changed() {},
       targets: () => connected().map((d) => ({ id: d.id, name: d.name })),
-      nameOf: (id) => (devices.find((d) => d.id === id) || { name: 'your phone' }).name,
+      nameOf: (id) => (devices.find((d) => d.id === id) || { name: tr('your phone') }).name,
       async send(id, parcel) {
         await Exchange.send(app, id, parcel);
-        hud('Open Ambren on your phone, and it’s there', 'check');
+        hud(tr('Open Ambren on your phone, and it’s there'), 'check');
       },
       mount(el) {
         box = el;
@@ -247,7 +247,7 @@
     const { api, esc, hud } = app;
     const lib = () => app.lib();
     let to = app.info.computer || ''; // the computer's name
-    let name = 'Phone';
+    let name = tr('Phone');
     let box = null;
     let busy = null; // the exchange that's going on
     let again = false;
@@ -279,13 +279,13 @@
       const row = (key, title, hint) => `<div class="settings-row"><div class="lbl">${title}<small>${hint}</small></div><button class="switch on" data-join="${key}" role="switch" aria-checked="true" aria-label="${title}"></button></div>`;
       const how = { bring: true, give: true };
       const r = await app.sheet({
-        html: `<h2>Bring them together?</h2><p>Both already have something saved.</p>
-          <div class="settings-card join">${row('bring', 'Bring the computer’s to this phone', count(there))}${row('give', 'Bring this phone’s to the computer', count(here))}</div>
+        html: tr`<h2>Bring them together?</h2><p>Both already have something saved.</p>
+          <div class="settings-card join">${row('bring', tr('Bring the computer’s to this phone'), count(there))}${row('give', tr('Bring this phone’s to the computer'), count(here))}</div>
           <p class="join-says"></p>`,
-        actions: [{ label: 'Later', value: null }, { label: 'Continue', value: 'ok', primary: true }],
+        actions: [{ label: tr('Later'), value: null }, { label: tr('Continue'), value: 'ok', primary: true }],
         onMount(el) {
           const says = () => {
-            el.querySelector('.join-says').textContent = `${how.bring && how.give ? 'Both get everything. What’s the same comes once.' : how.bring ? 'What’s on this phone now stays only here.' : how.give ? 'What’s on the computer now stays only there.' : 'Both keep what they have now to themselves.'} What you save from now on is on both. Nothing is deleted, and both make a backup first.`;
+            el.querySelector('.join-says').textContent = tr`${how.bring && how.give ? tr('Both get everything. What’s the same comes once.') : how.bring ? tr('What’s on this phone now stays only here.') : how.give ? tr('What’s on the computer now stays only there.') : tr('Both keep what they have now to themselves.')} What you save from now on is on both. Nothing is deleted, and both make a backup first.`;
           };
           el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-join]');
@@ -309,7 +309,7 @@
       apartNoMore();
       await app.save();
       draw();
-      if (message) app.alert('Not connected any more', message);
+      if (message) app.alert(tr('Not connected any more'), message);
     }
 
     async function erase() {
@@ -331,8 +331,8 @@
         try {
           const how = await Exchange.exchange(app, api.computer.ask);
           if (how === 'erase') await erase();
-          else if (how === 'gone') await leave('Your computer disconnected this phone. Everything that was on it stays here.');
-          else if (how === 'choose') trouble = 'Choose first how your phone and computer come together.';
+          else if (how === 'gone') await leave(tr('Your computer disconnected this phone. Everything that was on it stays here.'));
+          else if (how === 'choose') trouble = tr('Choose first how your phone and computer come together.');
           else {
             at = Date.now();
             localStorage.setItem('exchanged', at);
@@ -344,7 +344,7 @@
           trouble = said(err);
           if (/different versions/.test(trouble) && !warned) {
             warned = true;
-            hud('Update Ambren on both devices', 'warn');
+            hud(tr('Update Ambren on both devices'), 'warn');
           }
         }
         return false;
@@ -354,7 +354,7 @@
         draw();
         if (again) {
           again = false;
-          if (!/^Choose/.test(trouble)) soon();
+          if (!/^(Choose|Elige)/.test(trouble)) soon();
         }
       });
       draw();
@@ -374,7 +374,7 @@
       return new Promise((resolve) => {
         const el = document.createElement('div');
         el.className = 'scan';
-        el.innerHTML = `<video playsinline muted></video><div class="frame"></div><div class="say" role="status"><strong>Scan the code</strong><span>On your computer, open Ambren, then Settings, and choose Phone.</span></div><button class="btn">Cancel</button>`;
+        el.innerHTML = tr`<video playsinline muted></video><div class="frame"></div><div class="say" role="status"><strong>Scan the code</strong><span>On your computer, open Ambren, then Settings, and choose Phone.</span></div><button class="btn">Cancel</button>`;
         document.getElementById('overlay-root').append(el);
         const say = (title, text) => {
           el.querySelector('.say strong').textContent = title;
@@ -404,27 +404,27 @@
           joining = true;
           app.buzz('done');
           el.querySelector('.btn').hidden = true;
-          say('Connecting…', 'Keep Ambren open on your computer.');
+          say(tr('Connecting…'), tr('Keep Ambren open on your computer.'));
           try {
             to = await api.computer.join(code, name);
           } catch (err) {
             finish(false);
-            app.alert('Couldn’t connect', said(err));
+            app.alert(tr('Couldn’t connect'), said(err));
             return;
           }
           apartNoMore();
-          say(`Connected to ${to}`, 'Getting your prompts and links…');
+          say(tr`Connected to ${to}`, tr('Getting your prompts and links…'));
           await app.save();
           const ok = await exchange(true);
           finish(true);
-          if (ok) hud(`Connected to ${to}`, 'check');
-          else if (to) app.alert('Connected, but not up to date yet', /^Choose/.test(trouble) ? 'You haven’t chosen yet how the two come together. Do that in Settings, under Computer.' : `${trouble} It tries again by itself.`);
+          if (ok) hud(tr`Connected to ${to}`, 'check');
+          else if (to) app.alert(tr('Connected, but not up to date yet'), /^(Choose|Elige)/.test(trouble) ? tr('You haven’t chosen yet how the two come together. Do that in Settings, under Computer.') : tr`${trouble} It tries again by itself.`);
           draw();
         }
         const found = (text) => {
           if (over || joining) return true;
           if (!text.startsWith(CODE)) {
-            say('That’s another kind of code', 'On your computer, open Ambren, then Settings, and choose Phone.');
+            say(tr('That’s another kind of code'), tr('On your computer, open Ambren, then Settings, and choose Phone.'));
             return false;
           }
           join(text);
@@ -435,7 +435,7 @@
           (err) => {
             console.warn(err);
             finish(false);
-            app.alert('Can’t use the camera', err && err.name === 'NotAllowedError' ? 'Allow the camera for Ambren: open your phone’s settings, then Apps, Ambren, Permissions.' : 'The camera didn’t start. Close other apps that use it, and try again.');
+            app.alert(tr('Can’t use the camera'), err && err.name === 'NotAllowedError' ? tr('Allow the camera for Ambren: open your phone’s settings, then Apps, Ambren, Permissions.') : tr('The camera didn’t start. Close other apps that use it, and try again.'));
           }
         );
       });
@@ -446,16 +446,16 @@
       const state = !to
         ? ''
         : busy
-          ? 'Comparing with your computer…'
+          ? tr('Comparing with your computer…')
           : trouble
-            ? `${trouble}${/versions|^Choose/.test(trouble) ? '' : ' What you change is passed on as soon as both are on the same Wi-Fi.'}`
-            : `Up to date ${at ? ago(at) : 'soon'}`;
+            ? `${trouble}${/versi[oó]n|^(Choose|Elige)/.test(trouble) ? '' : tr(' What you change is passed on as soon as both are on the same Wi-Fi.')}`
+            : tr`Up to date ${at ? ago(at) : tr('soon')}`;
       box.innerHTML = to
-        ? `<div class="settings-group"><div class="settings-card">
-            <div class="settings-row"><div class="lbl">${esc(to)}<small><i class="link-dot ${trouble ? 'warn' : 'on'}"></i>${esc(state)}</small></div><button class="btn" data-device="now"${busy ? ' disabled' : ''}>${/^Choose/.test(trouble) ? 'Choose…' : 'Update Now'}</button></div>
+        ? tr`<div class="settings-group"><div class="settings-card">
+            <div class="settings-row"><div class="lbl">${esc(to)}<small><i class="link-dot ${trouble ? 'warn' : 'on'}"></i>${esc(state)}</small></div><button class="btn" data-device="now"${busy ? ' disabled' : ''}>${/^(Choose|Elige)/.test(trouble) ? tr('Choose…') : tr('Update Now')}</button></div>
             <div class="settings-row"><div class="lbl">Disconnect<small>What’s on this phone stays here.</small></div><button class="btn" data-device="leave">Disconnect</button></div>
           </div></div>`
-        : `<div class="settings-group"><div class="settings-card">
+        : tr`<div class="settings-group"><div class="settings-card">
             <div class="settings-row"><div class="lbl">Not connected<small>Connect to the Ambren on your computer, and your prompts and links are the same on both. It goes over your own Wi-Fi, not over the internet.</small></div><button class="btn btn-primary" data-device="connect">Connect</button></div>
           </div></div>`;
     }
@@ -468,7 +468,7 @@
         await exchange(true);
       }
       else if (what === 'leave') {
-        if (!(await app.ask({ title: `Disconnect from ${to}?`, message: 'Your prompts and links stay on both, but changes no longer go from one to the other. To connect again, scan a new code.', confirm: 'Disconnect', danger: true }))) return;
+        if (!(await app.ask({ title: tr`Disconnect from ${to}?`, message: tr('Your prompts and links stay on both, but changes no longer go from one to the other. To connect again, scan a new code.'), confirm: tr('Disconnect'), danger: true }))) return;
         await Promise.race([busy, sleep(5000)]);
         await api.computer.leave().catch(console.warn);
         await leave();
@@ -484,8 +484,8 @@
         await busy;
         await exchange();
         if (!to) return; // disconnected meanwhile
-        if (Exchange.waiting(app, id).some((p) => p.id === parcel.id)) hud('Waiting for your computer', 'clock');
-        else hud('Ready to paste on your computer', 'check');
+        if (Exchange.waiting(app, id).some((p) => p.id === parcel.id)) hud(tr('Waiting for your computer'), 'clock');
+        else hud(tr('Ready to paste on your computer'), 'check');
       },
       changed: () => to && soon(),
       mount(el) {

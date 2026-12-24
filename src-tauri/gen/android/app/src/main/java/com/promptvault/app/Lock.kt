@@ -109,7 +109,7 @@ object Lock {
       uncover(activity)
       return
     }
-    prompt(activity, "Unlock Ambren") { if (it) uncover(activity) }
+    prompt(activity, activity.getString(R.string.unlock_title)) { if (it) uncover(activity) }
   }
 
   fun prompt(activity: AppCompatActivity, title: String, then: (Boolean) -> Unit) {

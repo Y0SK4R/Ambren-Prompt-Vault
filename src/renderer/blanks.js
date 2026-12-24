@@ -30,8 +30,8 @@
     const several = blank.kind === 'several';
     const picked = new Set(several ? value.split('\n').filter(Boolean) : value ? [value] : []);
     const own = [...picked].find((v) => !blank.options.includes(v)) || '';
-    box.innerHTML = `<div id="fill-value" class="choices" role="${several ? 'group' : 'radiogroup'}" tabindex="0" aria-label="${esc(blank.name)}">${blank.options
-      .map((o, i) => `<button type="button" tabindex="-1" role="${several ? 'checkbox' : 'radio'}" data-option="${i}"${i < 9 ? ` title="Press ${i + 1}"` : ''}>${esc(o)}</button>`)
+    box.innerHTML = tr`<div id="fill-value" class="choices" role="${several ? 'group' : 'radiogroup'}" tabindex="0" aria-label="${esc(blank.name)}">${blank.options
+      .map((o, i) => `<button type="button" tabindex="-1" role="${several ? 'checkbox' : 'radio'}" data-option="${i}"${i < 9 ? tr` title="Press ${i + 1}"` : ''}>${esc(o)}</button>`)
       .join('')}<input type="text" placeholder="Something else" aria-label="Something else for ${esc(blank.name)}" value="${esc(own)}" /></div>`;
     const list = box.firstElementChild;
     const other = box.querySelector('input');
@@ -117,7 +117,7 @@
     }
     if (kind === 'yesno') {
       field = document.createElement('select');
-      (empty ? ['', 'yes', 'no'] : ['yes', 'no']).forEach((v) => field.add(new Option(v ? v[0].toUpperCase() + v.slice(1) : '', v)));
+      (empty ? ['', 'yes', 'no'] : ['yes', 'no']).forEach((v) => field.add(new Option(v ? tr(v[0].toUpperCase() + v.slice(1)) : '', v)));
     } else if (kind === 'long') {
       field = document.createElement('textarea');
       field.rows = 3;

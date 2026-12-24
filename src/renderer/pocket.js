@@ -10,8 +10,8 @@
 
   const I = window.ICONS;
   const PV = window.PV;
-  const said = (err) => (typeof err === 'string' ? err : (err && err.message) || 'Something went wrong.');
-  const AFTER = [[0, 'At once'], [1, '1 minute'], [5, '5 minutes'], [30, '30 minutes']];
+  const said = (err) => (typeof err === 'string' ? err : (err && err.message) || tr('Something went wrong.'));
+  const AFTER = [[0, tr('At once')], [1, tr('1 minute')], [5, tr('5 minutes')], [30, tr('30 minutes')]];
 
   function create(app) {
     const { api, esc, hud } = app;
@@ -53,8 +53,8 @@
       if (shown === now) return;
       shown = now;
       card.dataset.id = p.id;
-      card.innerHTML = `<div class="what">${p.link ? I.link : I.compose}<div class="grow"><small>From your computer${all.length > 1 ? `, and ${all.length - 1} more` : ''}</small><strong>${esc(p.title)}</strong><span>${esc(p.text.replace(/\s+/g, ' ').slice(0, 160))}</span></div><button class="icon-btn" data-arrived="away" aria-label="Put away">${I.close}</button></div>
-        <div class="do">${p.link ? `<button class="btn" data-arrived="open">${I.openOut}Open</button>` : ''}<button class="btn btn-primary" data-arrived="copy">${I.copy}Copy</button></div>`;
+      card.innerHTML = tr`<div class="what">${p.link ? I.link : I.compose}<div class="grow"><small>From your computer${all.length > 1 ? tr`, and ${all.length - 1} more` : ''}</small><strong>${esc(p.title)}</strong><span>${esc(p.text.replace(/\s+/g, ' ').slice(0, 160))}</span></div><button class="icon-btn" data-arrived="away" aria-label="Put away">${I.close}</button></div>
+        <div class="do">${p.link ? tr`<button class="btn" data-arrived="open">${I.openOut}Open</button>` : ''}<button class="btn btn-primary" data-arrived="copy">${I.copy}Copy</button></div>`;
     }
 
     async function press(e) {
@@ -71,7 +71,7 @@
 
     /* ---------- text from a picture ---------- */
 
-    api.on('reading', () => hud('Reading the text…'));
+    api.on('reading', () => hud(tr('Reading the text…')));
 
     /** `from` is 'camera', 'gallery' or 'shared'. Nothing is saved before it's been looked at. */
     async function picture(from) {
@@ -79,19 +79,19 @@
       try {
         text = await api.phone.picture(from);
       } catch (err) {
-        app.alert('Couldn’t read that picture', said(err));
+        app.alert(tr('Couldn’t read that picture'), said(err));
         return;
       }
       if (text === null) return; // none was chosen
       if (!text.trim()) {
-        app.alert('No text found', 'There’s no text in that picture that can be read. A sharper photo, or one from closer by, may work.');
+        app.alert(tr('No text found'), tr('There’s no text in that picture that can be read. A sharper photo, or one from closer by, may work.'));
         return;
       }
       const r = await app.sheet({
-        html: `<h2>Text from your picture</h2><p>Look it over before it’s saved. The picture isn’t kept.</p>
+        html: tr`<h2>Text from your picture</h2><p>Look it over before it’s saved. The picture isn’t kept.</p>
           <label class="field"><span>Title</span><input class="text-field" id="picture-title" maxlength="200" autocomplete="off" /></label>
           <label class="field"><span>Text</span><textarea class="text-field scroll" id="picture-text"></textarea></label>`,
-        actions: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', primary: true }],
+        actions: [{ label: tr('Cancel'), value: null }, { label: tr('Save'), value: 'ok', primary: true }],
         onMount(sheet) {
           const [title, field] = [sheet.querySelector('#picture-title'), sheet.querySelector('#picture-text')];
           title.value = PV.suggestTitle(text) || '';
@@ -120,7 +120,7 @@
               .map((p) => {
                 const text = PV.plainText(PV.pageText(p)); // the first page
                 const blanks = PV.extractBlanks(text).length > 0;
-                return { id: p.id, title: PV.displayTitle(p), words: blanks ? 'Fill in and copy' : PV.snippet(p), ...(blanks ? {} : { text }) };
+                return { id: p.id, title: PV.displayTitle(p), words: blanks ? tr('Fill in and copy') : PV.snippet(p), ...(blanks ? {} : { text }) };
               })
           );
       if (now === written) return;
@@ -154,7 +154,7 @@
     let lock = { on: false, after: 1, able: true };
     let rows = null;
 
-    const lockHtml = `<div class="settings-group"><h3>Lock</h3><div class="settings-card">
+    const lockHtml = tr`<div class="settings-group"><h3>Lock</h3><div class="settings-card">
         <div class="settings-row"><div class="lbl">Fingerprint lock<small>Asks for your fingerprint, or your phone’s PIN, when Ambren opens. While it’s on, the widget and the list of recent apps show none of your texts.</small></div><button class="switch" data-lock="on" role="switch" aria-label="Fingerprint lock"></button></div>
         <div class="settings-row" data-lock-after><div class="lbl">Ask again after<small>How long Ambren can be out of sight.</small></div><div class="segmented" role="radiogroup" aria-label="Ask again after">${AFTER.map(([n, name]) => `<button data-lock="${n}" role="radio">${name}</button>`).join('')}</div></div>
       </div></div>`;
@@ -175,9 +175,9 @@
       try {
         lock = await api.phone.lock(wanted, turn ? lock.after : Number(b.dataset.lock));
       } catch (err) {
-        app.alert('Couldn’t change the lock', said(err));
+        app.alert(tr('Couldn’t change the lock'), said(err));
       }
-      if (turn && wanted && !lock.able) app.alert('Your phone has no lock yet', 'Set a PIN or fingerprint in your phone’s settings first. Ambren uses that one.');
+      if (turn && wanted && !lock.able) app.alert(tr('Your phone has no lock yet'), tr('Set a PIN or fingerprint in your phone’s settings first. Ambren uses that one.'));
       written = '';
       if (lock.on && settings().float) {
         settings().float = false; // it shows your texts to anyone
@@ -194,7 +194,7 @@
     function scan() {
       const el = document.createElement('div');
       el.className = 'scan';
-      el.innerHTML = `<video playsinline muted></video><div class="frame"></div><div class="say" role="status"><strong>Scan a prompt</strong><span>On the other phone or computer, open the prompt’s menu, then More, and choose Give to a Friend.</span></div><button class="btn">Cancel</button>`;
+      el.innerHTML = tr`<video playsinline muted></video><div class="frame"></div><div class="say" role="status"><strong>Scan a prompt</strong><span>On the other phone or computer, open the prompt’s menu, then More, and choose Give to a Friend.</span></div><button class="btn">Cancel</button>`;
       document.getElementById('overlay-root').append(el);
       let stop = null;
       let over = false;
@@ -211,8 +211,8 @@
         if (over) return true;
         if (!text.trim()) return false;
         if (text.startsWith('AMBREN1:')) {
-          el.querySelector('.say strong').textContent = 'That code connects a computer';
-          el.querySelector('.say span').textContent = 'Use it in Settings, under Computer.';
+          el.querySelector('.say strong').textContent = tr('That code connects a computer');
+          el.querySelector('.say span').textContent = tr('Use it in Settings, under Computer.');
           return false;
         }
         app.buzz('done');
@@ -226,14 +226,14 @@
           console.warn(err);
           if (over) return;
           finish();
-          app.alert('Can’t use the camera', err && err.name === 'NotAllowedError' ? 'Allow the camera for Ambren: open your phone’s settings, then Apps, Ambren, Permissions.' : 'The camera didn’t start. Close other apps that use it, and try again.');
+          app.alert(tr('Can’t use the camera'), err && err.name === 'NotAllowedError' ? tr('Allow the camera for Ambren: open your phone’s settings, then Apps, Ambren, Permissions.') : tr('The camera didn’t start. Close other apps that use it, and try again.'));
         }
       );
     }
 
     /* ---------- the bubble over other apps ---------- */
 
-    const floatHtml = `<div class="settings-row"><div class="lbl">Floating bubble<small>Your favorites over other apps: tap it, then tap a prompt to copy it. Drag it down to put it away until you open Ambren again.</small></div><button class="switch" data-float role="switch" aria-label="Floating bubble"></button></div>`;
+    const floatHtml = tr`<div class="settings-row"><div class="lbl">Floating bubble<small>Your favorites over other apps: tap it, then tap a prompt to copy it. Drag it down to put it away until you open Ambren again.</small></div><button class="switch" data-float role="switch" aria-label="Floating bubble"></button></div>`;
     let floatRow = null;
 
     function drawFloat() {
@@ -245,19 +245,19 @@
     async function pressFloat() {
       const on = !settings().float;
       if (on && lock.on) {
-        app.alert('Not while the lock is on', 'The bubble shows your favorites to anyone who holds your phone. Turn off the fingerprint lock first.');
+        app.alert(tr('Not while the lock is on'), tr('The bubble shows your favorites to anyone who holds your phone. Turn off the fingerprint lock first.'));
         return;
       }
       try {
         let r = await api.phone.float(on, false);
         if (on && !r.on) {
-          if (!(await app.ask({ title: 'Allow the bubble', message: 'Android has to let Ambren appear on top of other apps. Find Ambren in the list that opens, turn it on, and come back.', confirm: 'Open the List' }))) return;
+          if (!(await app.ask({ title: tr('Allow the bubble'), message: tr('Android has to let Ambren appear on top of other apps. Find Ambren in the list that opens, turn it on, and come back.'), confirm: tr('Open the List') }))) return;
           r = await api.phone.float(true, true);
         }
         settings().float = r.on;
-        if (r.on) hud('It’s there when you leave Ambren', 'check');
+        if (r.on) hud(tr('It’s there when you leave Ambren'), 'check');
       } catch (err) {
-        app.alert('Couldn’t show the bubble', said(err));
+        app.alert(tr('Couldn’t show the bubble'), said(err));
       }
       app.save();
       drawFloat();

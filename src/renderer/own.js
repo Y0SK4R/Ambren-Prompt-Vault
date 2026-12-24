@@ -129,16 +129,16 @@
 
   let timer = null;
   const label = (icon, text) => (copyButton.innerHTML = `${icon}<span>${text}</span>`);
-  label(I.copy, 'Copy');
+  label(I.copy, tr('Copy'));
 
   async function copy() {
     const text = PV.fillVariables(PV.plainText(PV.pageText(item, page)), values);
     if (text.trim()) await api.copy(text);
-    label(text.trim() ? I.tick : I.warning, text.trim() ? 'Copied' : 'Empty');
+    label(text.trim() ? I.tick : I.warning, text.trim() ? tr('Copied') : tr('Empty'));
     $('#live').textContent = copyButton.textContent;
     if (text.trim()) send('copied');
     clearTimeout(timer);
-    timer = setTimeout(() => label(I.copy, 'Copy'), 1400);
+    timer = setTimeout(() => label(I.copy, tr('Copy')), 1400);
   }
 
   /** How see-through the window is, and whether it stays on top. */
@@ -151,7 +151,7 @@
     document.documentElement.style.setProperty('--see', `${100 - see}%`);
     document.documentElement.classList.toggle('see', see > 0);
     $('#see').value = see;
-    $('#own-look output').textContent = see ? `${see}%` : 'Off';
+    $('#own-look output').textContent = see ? `${see}%` : tr('Off');
   }
 
   function showLook(on) {
@@ -185,8 +185,8 @@
     }
   };
   $('[data-own=look]').innerHTML = I.sliders;
-  $('[data-own=left]').innerHTML = `${I.left}Left`;
-  $('[data-own=right]').innerHTML = `Right${I.right}`;
+  $('[data-own=left]').innerHTML = tr`${I.left}Left`;
+  $('[data-own=right]').innerHTML = tr`Right${I.right}`;
   $('[data-own=highlight]').innerHTML = I.marker;
   $('[data-own=checklist]').innerHTML = I.checklist;
   $('[data-own=pin]').innerHTML = I.pin;

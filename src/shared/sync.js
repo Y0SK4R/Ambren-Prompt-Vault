@@ -119,7 +119,7 @@
   /** What arrived from another device, made safe to use. */
   function normalize(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    if (!Array.isArray(src.prompts) || !Array.isArray(src.categories)) throw new Error('That isn’t a library.');
+    if (!Array.isArray(src.prompts) || !Array.isArray(src.categories)) throw new Error(tr('That isn’t a library.'));
     return share(Lib.normalizeLibrary({ ...src, days: src.days || {} }));
   }
 

@@ -14,12 +14,12 @@
   function choose(when, p, s, copies, phone) {
     const all = {
       wrote: [
-        ['pages', !p.paged && p.content.length > 2500, 'This prompt is getting long. You can split it into pages.', 'More, then Add a Page']
+        ['pages', !p.paged && p.content.length > 2500, tr('This prompt is getting long. You can split it into pages.'), tr('More, then Add a Page')]
       ],
       copied: [
-        ['star', !p.favorite && p.useCount >= 5, 'You copy this one often. Give it a star, and it’s always quick to find.', phone ? 'It’s in the widget then too' : 'The star is at the top of the prompt'],
-        ['oneTap', phone && !s.oneTap && copies >= 12, 'You can copy a prompt with one tap.', 'Settings, General', 'general'],
-        ['bar', !phone && !!s.hotkey && s.hotkeyOpens === 'bar' && copies >= 12, 'You can find and copy a prompt without leaving what you’re doing.', 'shortcut']
+        ['star', !p.favorite && p.useCount >= 5, tr('You copy this one often. Give it a star, and it’s always quick to find.'), phone ? tr('It’s in the widget then too') : tr('The star is at the top of the prompt')],
+        ['oneTap', phone && !s.oneTap && copies >= 12, tr('You can copy a prompt with one tap.'), tr('Settings, General'), 'general'],
+        ['bar', !phone && !!s.hotkey && s.hotkeyOpens === 'bar' && copies >= 12, tr('You can find and copy a prompt without leaving what you’re doing.'), 'shortcut']
       ]
     };
     return all[when].find(([id, fits]) => fits && !s.tipsSeen.includes(id)) || null;
@@ -52,7 +52,7 @@
       card = document.createElement('div');
       card.className = 'tip';
       card.setAttribute('role', 'status');
-      card.innerHTML = `${I.bulb}<div class="grow"><strong>${app.esc(text)}</strong><small>${app.esc(how === 'shortcut' ? app.shortcut() : how)}</small></div>${place ? '<button class="btn" data-tip="go">Show Me</button>' : ''}<button class="icon-btn" data-tip="away" aria-label="Close">${I.close}</button>`;
+      card.innerHTML = tr`${I.bulb}<div class="grow"><strong>${app.esc(text)}</strong><small>${app.esc(how === 'shortcut' ? app.shortcut() : how)}</small></div>${place ? tr('<button class="btn" data-tip="go">Show Me</button>') : ''}<button class="icon-btn" data-tip="away" aria-label="Close">${I.close}</button>`;
       card.addEventListener('click', (e) => {
         const b = e.target.closest('[data-tip]');
         if (!b) return;

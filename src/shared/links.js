@@ -3,6 +3,7 @@
  * Loaded as a plain <script> in the renderer (exposes window.PVLinks)
  * and via require() in Node.
  */
+if (typeof module === 'object' && module.exports) require('./tongue');
 (function (root, factory) {
   const links = factory();
   if (typeof module === 'object' && module.exports) module.exports = links;
@@ -11,15 +12,15 @@
   'use strict';
 
   const LINK_TYPES = [
-    { id: 'ui', name: 'UI & Components', color: 'purple' },
-    { id: 'animation', name: 'Animation', color: 'pink' },
-    { id: 'design', name: 'Design & Inspiration', color: 'orange' },
-    { id: 'icons', name: 'Icons & Fonts', color: 'yellow' },
-    { id: 'repos', name: 'Repositories', color: 'indigo' },
-    { id: 'ai', name: 'AI Tools', color: 'teal' },
-    { id: 'dev', name: 'Developer Tools', color: 'blue' },
-    { id: 'learning', name: 'Learning', color: 'green' },
-    { id: 'other', name: 'Other', color: 'gray' }
+    { id: 'ui', name: tr('UI & Components'), color: 'purple' },
+    { id: 'animation', name: tr('Animation'), color: 'pink' },
+    { id: 'design', name: tr('Design & Inspiration'), color: 'orange' },
+    { id: 'icons', name: tr('Icons & Fonts'), color: 'yellow' },
+    { id: 'repos', name: tr('Repositories'), color: 'indigo' },
+    { id: 'ai', name: tr('AI Tools'), color: 'teal' },
+    { id: 'dev', name: tr('Developer Tools'), color: 'blue' },
+    { id: 'learning', name: tr('Learning'), color: 'green' },
+    { id: 'other', name: tr('Other'), color: 'gray' }
   ];
 
   /* ---------- addresses ---------- */

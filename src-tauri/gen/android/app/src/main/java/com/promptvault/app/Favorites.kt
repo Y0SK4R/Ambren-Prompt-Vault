@@ -51,7 +51,7 @@ class Favorites : AppWidgetProvider() {
         val id = p.getString("id")
         val row = RemoteViews(context.packageName, R.layout.widget_row)
         row.setTextViewText(R.id.title, p.optString("title"))
-        row.setTextViewText(R.id.words, if (id == copied) "Copied" else p.optString("words"))
+        row.setTextViewText(R.id.words, if (id == copied) context.getString(R.string.copied) else p.optString("words"))
         row.setImageViewResource(R.id.sign, if (id == copied) R.drawable.widget_done else if (p.has("text")) R.drawable.widget_copy else R.drawable.widget_open)
         row.setOnClickFillInIntent(R.id.row, Intent().putExtra("id", id))
         rows.addItem(i.toLong(), row)
@@ -60,7 +60,10 @@ class Favorites : AppWidgetProvider() {
       views.setRemoteAdapter(R.id.list, rows.setViewTypeCount(1).build())
       views.setViewVisibility(R.id.list, if (list.isEmpty()) View.GONE else View.VISIBLE)
       views.setViewVisibility(R.id.none, if (list.isEmpty()) View.VISIBLE else View.GONE)
-      views.setTextViewText(R.id.none, if (locked) "Ambren is locked. Tap to open it." else "Give a prompt a star, and it’s here to copy with one tap.")
+      // The home screen reads the layout in the phone's language, which can be another one.
+      views.setTextViewText(R.id.head, context.getString(R.string.widget_name))
+      views.setContentDescription(R.id.add, context.getString(R.string.new_prompt))
+      views.setTextViewText(R.id.none, context.getString(if (locked) R.string.locked_hint else R.string.empty_hint))
       val changes = PendingIntent.FLAG_UPDATE_CURRENT
       val copy = Intent(context, CopyActivity::class.java)
       views.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(context, 0, copy, changes or PendingIntent.FLAG_MUTABLE))

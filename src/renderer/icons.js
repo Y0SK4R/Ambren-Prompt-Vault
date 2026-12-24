@@ -4,7 +4,13 @@
   const wrap = (body, extra) =>
     `<svg class="icon${extra ? ' ' + extra : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
+  const flag = (body) => `<svg class="flag" viewBox="0 0 60 40" aria-hidden="true">${body}</svg>`;
+
   window.ICONS = {
+    flags: {
+      en: flag('<path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="m0 0 60 40M60 0 0 40"/><path fill="#c8102e" d="M0 0l22.500 15h-4.800L0 3.200zM60 0v0L37.500 15h-4.800L55.200 0zM60 40 37.500 25h4.800L60 36.800zM0 40l22.500-15h4.800L4.800 40z"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/>'),
+      es: flag('<path fill="#aa151b" d="M0 0h60v40H0z"/><path fill="#f1bf00" d="M0 10h60v20H0z"/>')
+    },
     search: wrap('<circle cx="10.5" cy="10.5" r="6.25"/><path d="M15.2 15.2 20 20"/>'),
     compose: wrap(
       '<path d="M12 4.5H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25h10.5a2.25 2.25 0 0 0 2.25-2.25V12"/><path d="M18.1 3.9a1.9 1.9 0 0 1 2.7 2.7l-8.1 8.1-3.4.7.7-3.4z"/>'

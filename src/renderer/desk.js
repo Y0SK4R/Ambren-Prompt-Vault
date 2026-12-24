@@ -20,11 +20,11 @@
 
   function draw() {
     root.innerHTML =
-      button('open', I.home, 'Open', 'Open Ambren') +
-      button('find', I.search, 'Find', 'Find a prompt') +
-      button('new', I.plus, 'New', 'Write a new prompt') +
+      button('open', I.home, tr('Open'), tr('Open Ambren')) +
+      button('find', I.search, tr('Find'), tr('Find a prompt')) +
+      button('new', I.plus, tr('New'), tr('Write a new prompt')) +
       (items.length ? '<i class="dock-sep"></i>' : '') +
-      items.map((p) => `<button class="dock-btn mine" data-copy="${esc(p.id)}" title="Copy “${esc(p.title)}”"><b class="c-${p.color}">${esc([...p.title][0].toUpperCase())}</b><span>${esc(p.title)}</span></button>`).join('');
+      items.map((p) => tr`<button class="dock-btn mine" data-copy="${esc(p.id)}" title="Copy “${esc(p.title)}”"><b class="c-${p.color}">${esc([...p.title][0].toUpperCase())}</b><span>${esc(p.title)}</span></button>`).join('');
     // The window is as big as the dock, with room for its shadow.
     const { width, height } = root.getBoundingClientRect();
     api.desk.fit(Math.ceil(width) + 28, Math.ceil(height) + 28);

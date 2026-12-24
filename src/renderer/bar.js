@@ -52,10 +52,10 @@
   /** The pages of a prompt, to choose one. */
   function drawPages() {
     list.innerHTML = PV.pagesOf(opened)
-      .map((x, i) => `<div class="bar-row" role="option" id="r${i}" data-row="${i}" aria-selected="${i === at}"><span class="dot c-gray"></span><div class="grow"><strong>${esc(x.name)}</strong><span>${esc(PV.plainText(PV.pageText(opened, i)).trim().slice(0, 200) || 'Empty')}</span></div><small>${i ? '' : esc(PV.displayTitle(opened))}</small></div>`)
+      .map((x, i) => `<div class="bar-row" role="option" id="r${i}" data-row="${i}" aria-selected="${i === at}"><span class="dot c-gray"></span><div class="grow"><strong>${esc(x.name)}</strong><span>${esc(PV.plainText(PV.pageText(opened, i)).trim().slice(0, 200) || tr('Empty'))}</span></div><small>${i ? '' : esc(PV.displayTitle(opened))}</small></div>`)
       .join('');
     find.setAttribute('aria-activedescendant', `r${at}`);
-    hints([['Enter', 'Copy this page']]);
+    hints([['Enter', tr('Copy this page')]]);
   }
 
   function draw() {
@@ -70,13 +70,13 @@
         return `<div class="bar-row" role="option" id="r${i}" data-row="${i}" aria-selected="${i === at}"><span class="dot c-${color}"></span><div class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span>${esc(PV.snippet(p) || (link ? p.url : ''))}</span></div><small>${esc(link ? PV.linkType(p.linkType).name : nameOf(p.categoryId) || '')}</small></div>`;
       })
       .join('');
-    if (!found.length) list.innerHTML = `<p class="bar-none">${find.value.trim() ? 'Nothing found' : 'Your prompts will be here'}</p>`;
+    if (!found.length) list.innerHTML = `<p class="bar-none">${find.value.trim() ? tr('Nothing found') : tr('Your prompts will be here')}</p>`;
     find.setAttribute('aria-activedescendant', found.length ? `r${at}` : '');
     const p = found[at];
-    hints(!p ? [] : PV.isLink(p) ? [['Enter', 'Open'], ['Ctrl Enter', 'Show in app']] : [['Enter', PV.pagesOf(p).length ? 'Choose a page' : PV.extractBlanks(p.content).length ? 'Fill in and copy' : 'Copy'], ['Ctrl Enter', 'Show in app']]);
+    hints(!p ? [] : PV.isLink(p) ? [['Enter', tr('Open')], ['Ctrl Enter', tr('Show in app')]] : [['Enter', PV.pagesOf(p).length ? tr('Choose a page') : PV.extractBlanks(p.content).length ? tr('Fill in and copy') : tr('Copy')], ['Ctrl Enter', tr('Show in app')]]);
   }
 
-  const hints = (keys) => (foot.innerHTML = keys.concat([['Esc', filling || opened ? 'Back' : 'Close']]).map(([k, what]) => `<span>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}${what}</span>`).join(''));
+  const hints = (keys) => (foot.innerHTML = keys.concat([['Esc', filling || opened ? tr('Back') : tr('Close')]]).map(([k, what]) => `<span>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}${what}</span>`).join(''));
 
   function move(by) {
     const n = opened ? PV.pagesOf(opened).length : found.length;
@@ -100,7 +100,7 @@
       values[b.name] = window.PVBlanks.start(b, b.kind === 'yesno' ? 'yes' : '');
       box.append(window.PVBlanks.row(b, values[b.name], (v) => (values[b.name] = v)));
     });
-    hints([['Enter', 'Copy'], ['Tab', 'Next']]);
+    hints([['Enter', tr('Copy')], ['Tab', tr('Next')]]);
     box.querySelector('input, select, textarea, button').focus();
   }
 
@@ -130,7 +130,7 @@
   async function copy(p, filled) {
     await api.copy(filled ? PV.fillVariables(text, values) : text);
     send('used', { id: p.id });
-    leave('Copied', I.tick);
+    leave(tr('Copied'), I.tick);
   }
 
   function use(p, inApp) {
@@ -190,7 +190,8 @@
     if (shown) return;
     shown = true;
     document.documentElement.dataset.ready = 'true';
-    api.bar.ready();
+    // After a reload, for another language, it stays put away until it's asked for.
+    if (performance.getEntriesByType('navigation')[0].type !== 'reload') api.bar.ready();
     if (!filling) find.focus();
   });
 

@@ -17,43 +17,43 @@
   const THEMES = ['system', 'light', 'dark'];
   const SORTS = ['updated', 'created', 'title', 'used', 'rating', 'own'];
   const CLICK_FEELS = ['soft', 'crisp', 'deep', 'own'];
-  const KEY_FEELS = { tight: 'Tight', full: 'Full', creamy: 'Creamy', office: 'Quiet Office', typewriter: 'Typewriter' };
+  const KEY_FEELS = { tight: tr('Tight'), full: tr('Full'), creamy: tr('Creamy'), office: tr('Quiet Office'), typewriter: tr('Typewriter') };
   const VOICE_LANGUAGES = {
-    auto: 'Recognize it',
-    en: 'English', nl: 'Dutch', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', pl: 'Polish',
-    sv: 'Swedish', da: 'Danish', no: 'Norwegian', tr: 'Turkish', uk: 'Ukrainian', ru: 'Russian', ar: 'Arabic', hi: 'Hindi',
-    zh: 'Chinese', ja: 'Japanese', ko: 'Korean', id: 'Indonesian'
+    auto: tr('Recognize it'),
+    en: tr('English'), nl: tr('Dutch'), de: tr('German'), fr: tr('French'), es: tr('Spanish'), it: tr('Italian'), pt: tr('Portuguese'), pl: tr('Polish'),
+    sv: tr('Swedish'), da: tr('Danish'), no: tr('Norwegian'), tr: tr('Turkish'), uk: tr('Ukrainian'), ru: tr('Russian'), ar: tr('Arabic'), hi: tr('Hindi'),
+    zh: tr('Chinese'), ja: tr('Japanese'), ko: tr('Korean'), id: tr('Indonesian')
   }; // a choice only makes it faster and surer; "auto" knows many more
   const DOCK_SIDES = ['left', 'bottom', 'right'];
   const REMINDERS = [0, 2, 3, 5, 7];
   const DOCK_RESTS = [3, 5, 10, 30, 0, -1]; // seconds; 0 is only while typing, -1 never
   // The parts of the home screen in their first order. `sized` ones can show fewer or more.
   const HOME_PARTS = {
-    calendar: { name: 'Calendar' },
-    search: { name: 'Search' },
-    writing: { name: 'Continue Writing' },
-    recent: { name: 'Use Again', sized: true },
-    daily: { name: 'Prompt of the Day' },
-    favorites: { name: 'Favorites', sized: true },
-    links: { name: 'Links', sized: true },
-    categories: { name: 'Categories' }
+    calendar: { name: tr('Calendar') },
+    search: { name: tr('Search') },
+    writing: { name: tr('Continue Writing') },
+    recent: { name: tr('Use Again'), sized: true },
+    daily: { name: tr('Prompt of the Day') },
+    favorites: { name: tr('Favorites'), sized: true },
+    links: { name: tr('Links'), sized: true },
+    categories: { name: tr('Categories') }
   };
   const HOME_SIZES = { small: 3, medium: 6, large: 12 };
   // What can be in the dock. `place` ones are somewhere to go, and the highlight slides between them.
   const DOCK_ITEMS = {
-    home: { name: 'Home', place: true },
-    all: { name: 'Prompts', place: true },
-    links: { name: 'Links', place: true },
-    favorites: { name: 'Favorites', place: true },
-    recent: { name: 'Recent', place: true },
-    archive: { name: 'Archive', place: true },
-    trash: { name: 'Deleted', place: true },
-    new: { name: 'New' },
-    search: { name: 'Search' },
-    settings: { name: 'Settings' },
-    speak: { name: 'Speak' },
-    link: { name: 'Add Link' },
-    surprise: { name: 'Surprise' }
+    home: { name: tr('Home'), place: true },
+    all: { name: tr('Prompts'), place: true },
+    links: { name: tr('Links'), place: true },
+    favorites: { name: tr('Favorites'), place: true },
+    recent: { name: tr('Recent'), place: true },
+    archive: { name: tr('Archive'), place: true },
+    trash: { name: tr('Deleted'), place: true },
+    new: { name: tr('New') },
+    search: { name: tr('Search') },
+    settings: { name: tr('Settings') },
+    speak: { name: tr('Speak') },
+    link: { name: tr('Add Link') },
+    surprise: { name: tr('Surprise') }
   };
   const DOCK_FIRST = ['home', 'all', 'links', 'favorites', 'recent', 'new', 'search', 'settings'];
   // The categories of Settings.
@@ -62,7 +62,7 @@
   const DOCK_LEAVES = ['bubble', 'slide', 'fade'];
   const BUBBLES = ['round', 'drop', 'star'];
   // For writing: names of fonts, the styles are in styles.css.
-  const WRITE_FONTS = { standard: 'Standard', system: 'System', serif: 'Serif', mono: 'Typewriter' };
+  const WRITE_FONTS = { standard: tr('Standard'), system: tr('System'), serif: tr('Serif'), mono: tr('Typewriter') };
   const BOTS = ['ChatGPT', 'Claude', 'Gemini', 'Copilot', 'Perplexity', 'Grok', 'DeepSeek', 'Mistral', 'Meta AI'];
   const DEFAULT_HOTKEY = 'CommandOrControl+Shift+Space';
   const DEFAULT_SETTINGS = Object.freeze({
@@ -232,9 +232,9 @@
   /** A value as it appears in the text. Dates are kept as 2026-12-31 and written out; several choices as lines. */
   function blankText(kind, value) {
     const v = value === undefined || value === null ? '' : String(value);
-    if (kind === 'several') return v.split('\n').filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    if (kind === 'several') return v.split('\n').filter(Boolean).join(', ').replace(/, ([^,]*)$/, tr(' and ') + '$1');
     const d = kind === 'date' && /^(\d{4})-(\d\d)-(\d\d)$/.exec(v);
-    return d ? new Date(+d[1], d[2] - 1, +d[3]).toLocaleDateString([], { dateStyle: 'long' }) : v;
+    return d ? new Date(+d[1], d[2] - 1, +d[3]).toLocaleDateString(tr.dates, { dateStyle: 'long' }) : v;
   }
 
   /** Splits text into plain parts and blanks: [{ text }, { text, name, value }]. `value` is '' while empty.
@@ -424,7 +424,7 @@
     }
   }
 
-  const pageList = (p) => (p.paged ? pagesOf(p).map((x) => ({ name: x.name, text: p.content.slice(x.start, x.end) })) : [{ name: 'Page 1', text: p.content }]);
+  const pageList = (p) => (p.paged ? pagesOf(p).map((x) => ({ name: x.name, text: p.content.slice(x.start, x.end) })) : [{ name: tr('Page 1'), text: p.content }]);
 
   /** The text of all pages, with their names as headings. */
   const allPages = (p) => (pagesOf(p).length ? pageList(p).map((x) => `## ${x.name}\n\n${x.text.trim()}`).join('\n\n') : p.content);
@@ -437,7 +437,7 @@
     const seen = new Set();
     return (Array.isArray(list) ? list : [])
       .filter((v) => v && typeof v === 'object' && str(v.id) && typeof v.text === 'string' && !seen.has(v.id) && seen.add(v.id))
-      .map((v) => ({ id: str(v.id).slice(0, 60), name: str(v.name).trim().slice(0, 60) || 'Version', at: toTime(v.at, 0), title: str(v.title), text: v.text, ...(v.paged ? { paged: true } : {}) }))
+      .map((v) => ({ id: str(v.id).slice(0, 60), name: str(v.name).trim().slice(0, 60) || tr('Version'), at: toTime(v.at, 0), title: str(v.title), text: v.text, ...(v.paged ? { paged: true } : {}) }))
       .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
       .slice(0, MOST_SAVED);
   }
@@ -551,7 +551,7 @@
     return {
       ...(apart.length ? { apart } : {}), // see sync.js
       id: str(src.id) || uid(),
-      name: str(src.name).trim().slice(0, 60) || 'Untitled',
+      name: str(src.name).trim().slice(0, 60) || tr('Untitled'),
       color: COLORS.includes(src.color) ? src.color : 'blue',
       ...(src.off === true ? { off: true } : {}) // stays off the phones
     };
@@ -559,7 +559,7 @@
 
   /* ---------- the user's own sorting rules ---------- */
 
-  const RULE_KINDS = { tag: 'Tagged', words: 'Contains', site: 'From site' };
+  const RULE_KINDS = { tag: tr('Tagged'), words: tr('Contains'), site: tr('From site') };
 
   /** [{ by, value, to }]: things tagged / containing / from `value` go to 'cat:<id>' or 'link:<type>'. */
   function normalizeRules(list) {
@@ -626,7 +626,7 @@
   function normalizeClick(c) {
     if (!c || typeof c !== 'object' || typeof c.sound !== 'string') return null;
     if (!c.sound || c.sound.length > 60000 || !/^[A-Za-z0-9+/]+=*$/.test(c.sound)) return null;
-    return { name: str(c.name).slice(0, 60) || 'My sound', sound: c.sound };
+    return { name: str(c.name).slice(0, 60) || tr('My sound'), sound: c.sound };
   }
 
   /** Is this a picture as it's kept, such as "data:image/jpeg;base64,…"? */
@@ -693,6 +693,7 @@
       linkPreviews: typeof src.linkPreviews === 'boolean' ? src.linkPreviews : DEFAULT_SETTINGS.linkPreviews,
       startHome: src.startHome !== false,
       home: normalizeHome(src.home),
+      language: tr.names[src.language] ? src.language : '', // '' until it's known
       name: str(src.name).slice(0, 40),
       picture: isPicture(src.picture) && src.picture.length <= 60000 ? src.picture : '',
       backdrop: src.backdrop === true,
@@ -729,7 +730,7 @@
       voiceLanguage: Object.hasOwn(VOICE_LANGUAGES, src.voiceLanguage) ? src.voiceLanguage : DEFAULT_SETTINGS.voiceLanguage,
       voiceCommands: src.voiceCommands !== false,
       voiceModel: src.voiceModel === 'fast' ? 'fast' : 'accurate',
-      microphone: src.microphone && src.microphone.id ? { id: str(src.microphone.id), name: str(src.microphone.name).slice(0, 80) || 'Microphone' } : null,
+      microphone: src.microphone && src.microphone.id ? { id: str(src.microphone.id), name: str(src.microphone.name).slice(0, 80) || tr('Microphone') } : null,
       round: percent(src.round, 150, DEFAULT_SETTINGS.round),
       glass: percent(src.glass, 100, DEFAULT_SETTINGS.glass),
       magnify: src.magnify !== false,
@@ -1099,7 +1100,7 @@
     if (t) return t;
     if (isLink(p)) return Links.titleFromUrl(p.url);
     const l = firstLine(shortBlanks(plainText(pageText(p))));
-    return l ? (l.length > 80 ? l.slice(0, 80) + '…' : l) : 'New Prompt';
+    return l ? (l.length > 80 ? l.slice(0, 80) + '…' : l) : tr('New Prompt');
   }
 
   function snippet(p) {
@@ -1148,7 +1149,7 @@
       .trim();
     if (name.length > 80) name = name.slice(0, 80).trim();
     name = name.replace(/[. ]+$/, '');
-    if (!name) name = 'Prompt';
+    if (!name) name = tr('Prompt');
     if (RESERVED_NAME_RE.test(name)) name += ' prompt';
     return name + '.md';
   }
@@ -1169,7 +1170,7 @@
   const formats = {};
   const formatted = (d, o) => {
     const key = JSON.stringify(o);
-    return (formats[key] = formats[key] || new Intl.DateTimeFormat([], o)).format(d);
+    return (formats[key] = formats[key] || new Intl.DateTimeFormat(tr.dates, o)).format(d);
   };
 
   /** Apple Notes–style relative date: time today, "Yesterday", weekday, or date. */
@@ -1179,7 +1180,7 @@
     const days = Math.round((startOfDay(n) - startOfDay(ts)) / DAY);
     const d = new Date(ts);
     if (days <= 0) return formatted(d, { hour: 'numeric', minute: '2-digit' });
-    if (days === 1) return 'Yesterday';
+    if (days === 1) return tr('Yesterday');
     if (days < 7) return formatted(d, { weekday: 'long' });
     return formatted(d, { day: 'numeric', month: 'short', year: 'numeric' });
   }
@@ -1229,65 +1230,65 @@
   function createDefaultLibrary(now) {
     const t = typeof now === 'number' ? now : Date.now();
     const cats = {
-      skills: { id: uid(), name: 'Skills', color: 'purple' },
-      instructions: { id: uid(), name: 'Instructions', color: 'blue' },
-      writing: { id: uid(), name: 'Writing', color: 'orange' },
-      coding: { id: uid(), name: 'Coding', color: 'green' }
+      skills: { id: uid(), name: tr('Skills'), color: 'purple' },
+      instructions: { id: uid(), name: tr('Instructions'), color: 'blue' },
+      writing: { id: uid(), name: tr('Writing'), color: 'orange' },
+      coding: { id: uid(), name: tr('Coding'), color: 'green' }
     };
     const prompts = [
       {
-        title: 'Welcome to Ambren',
+        title: tr('Welcome to Ambren'),
         favorite: true,
         tags: ['tips'],
         content:
-          'Ambren keeps all your chatbot prompts in one place.\n\n' +
-          '• Press Ctrl+N to write a new prompt, Ctrl+F to search.\n' +
-          '• Click Copy (or press Ctrl+Enter) to put a prompt on your clipboard, then paste it into ChatGPT, Claude, Gemini or any chatbot.\n' +
-          '• Write {{blanks}} like {{this}} and Ambren asks you to fill them in each time you copy.\n' +
-          '• Press Ctrl+Shift+Space anywhere in Windows to find and copy a prompt in a small bar.\n' +
-          '• Drag prompts down to the dock to file them. Right-click for more options.\n\n' +
-          'You can delete this prompt whenever you like.'
+          tr('Ambren keeps all your chatbot prompts in one place.\n\n') +
+          tr('• Press Ctrl+N to write a new prompt, Ctrl+F to search.\n') +
+          tr('• Click Copy (or press Ctrl+Enter) to put a prompt on your clipboard, then paste it into ChatGPT, Claude, Gemini or any chatbot.\n') +
+          tr('• Write {{blanks}} like {{this}} and Ambren asks you to fill them in each time you copy.\n') +
+          tr('• Press Ctrl+Shift+Space anywhere in Windows to find and copy a prompt in a small bar.\n') +
+          tr('• Drag prompts down to the dock to file them. Right-click for more options.\n\n') +
+          tr('You can delete this prompt whenever you like.')
       },
       {
-        title: 'Explain it simply',
+        title: tr('Explain it simply'),
         categoryId: cats.instructions.id,
         tags: ['learning'],
         content:
-          'Explain {{topic}} to me like I am a smart beginner.\n\n' +
-          '- Start with a one-sentence summary.\n' +
-          '- Use one everyday analogy.\n' +
-          '- Then go one level deeper, with a short example.\n' +
-          '- End with the three things I should remember.'
+          tr('Explain {{topic}} to me like I am a smart beginner.\n\n') +
+          tr('- Start with a one-sentence summary.\n') +
+          tr('- Use one everyday analogy.\n') +
+          tr('- Then go one level deeper, with a short example.\n') +
+          tr('- End with the three things I should remember.')
       },
       {
-        title: 'Senior code reviewer',
+        title: tr('Senior code reviewer'),
         categoryId: cats.coding.id,
         tags: ['review'],
         content:
-          'You are a senior {{language}} engineer reviewing a pull request.\n\n' +
-          'Review the code below for bugs, security problems and readability. ' +
-          'List the most serious issues first. For each one, quote the line, explain the problem in one sentence and show the fix.\n\n' +
-          '```\n{{code}}\n```'
+          tr('You are a senior {{language}} engineer reviewing a pull request.\n\n') +
+          tr('Review the code below for bugs, security problems and readability. ') +
+          tr('List the most serious issues first. For each one, quote the line, explain the problem in one sentence and show the fix.\n\n') +
+          tr('```\n{{code}}\n```')
       },
       {
-        title: 'Rewrite in my voice',
+        title: tr('Rewrite in my voice'),
         categoryId: cats.writing.id,
         tags: ['editing'],
         content:
-          'Rewrite the text below so it sounds {{tone}}. Keep my meaning and any facts exactly the same, ' +
-          'keep it about the same length, and do not add new claims.\n\n{{text}}'
+          tr('Rewrite the text below so it sounds {{tone}}. Keep my meaning and any facts exactly the same, ') +
+          tr('keep it about the same length, and do not add new claims.\n\n{{text}}')
       },
       {
-        title: 'Brainstorm partner skill',
+        title: tr('Brainstorm partner skill'),
         categoryId: cats.skills.id,
         tags: ['thinking'],
         content:
-          'For this conversation, act as my brainstorming partner.\n\n' +
-          'Rules:\n' +
-          '1. Ask me one question at a time.\n' +
-          '2. Build on my answers instead of changing the subject.\n' +
-          '3. When I say "summarize", give me the best ideas so far as a short list.\n\n' +
-          'The topic is: {{topic}}'
+          tr('For this conversation, act as my brainstorming partner.\n\n') +
+          tr('Rules:\n') +
+          tr('1. Ask me one question at a time.\n') +
+          tr('2. Build on my answers instead of changing the subject.\n') +
+          tr('3. When I say "summarize", give me the best ideas so far as a short list.\n\n') +
+          tr('The topic is: {{topic}}')
       }
     ];
     return normalizeLibrary(
