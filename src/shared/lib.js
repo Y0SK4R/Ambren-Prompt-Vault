@@ -135,9 +135,9 @@
     black: false, // pure black in dark mode
     schedule: Theme.DEFAULT_SCHEDULE, // themes that change by the time of day
     writeFont: 'standard', // the font of prompts, one of WRITE_FONTS
-    writeSize: 16, // and its size
+    writeSize: 15, // and its size
     roleColors: true, // instructions, context and examples have a color in the margin
-    arrows: true, // -> becomes an arrow
+    plainWords: [], // words the check leaves alone
     tagIdeas: true, // offers tags under a prompt
     showBots: false, // which chatbot a prompt works best with, in the lists
     symbols: [], // the ones used last
@@ -666,7 +666,7 @@
   function normalizeLastWrite(w) {
     if (!w || typeof w !== 'object' || !w.id) return null;
     const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
-    return { id: str(w.id), at: n(w.at), when: n(w.when), words: str(w.words).slice(-160), on: w.on === 'phone' ? 'phone' : 'computer' };
+    return { id: str(w.id), ...(n(w.page) ? { page: n(w.page) } : {}), at: n(w.at), when: n(w.when), words: str(w.words).slice(-160), on: w.on === 'phone' ? 'phone' : 'computer' };
   }
 
   /** The user's own texts to insert. */
@@ -747,7 +747,7 @@
       writeFont: Object.hasOwn(WRITE_FONTS, src.writeFont) ? src.writeFont : DEFAULT_SETTINGS.writeFont,
       writeSize: Math.max(13, percent(src.writeSize, 24, DEFAULT_SETTINGS.writeSize)),
       roleColors: src.roleColors !== false,
-      arrows: src.arrows !== false,
+      plainWords: [...new Set((Array.isArray(src.plainWords) ? src.plainWords : []).map((w) => str(w).trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 60),
       tagIdeas: src.tagIdeas !== false,
       showBots: src.showBots === true,
       symbols: (Array.isArray(src.symbols) ? src.symbols : []).filter((x) => typeof x === 'string' && x && x.length < 4).slice(0, 6),

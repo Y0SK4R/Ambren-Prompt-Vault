@@ -62,19 +62,20 @@
   const VAGUE_ALL = new RegExp(`\\b(?:${Object.keys(VAGUE).join('|')})\\b`, 'gi');
   const askAbout = (word) => VAGUE[Object.keys(VAGUE).find((k) => new RegExp(`^(?:${k})$`, 'i').test(word))];
 
-  /** What the check panel underlines: [{ kind: 'filler' | 'twice' | 'vague', from, to, word, ask }], in order. */
-  function weak(text) {
+  /** `leave` are words to leave alone. What the check panel underlines: [{ kind: 'filler' | 'twice' | 'vague', from, to, word, ask }], in order. */
+  function weak(text, leave = []) {
     const s = wordsOf(text);
     const all = [];
     for (const m of s.matchAll(FILLER)) all.push({ kind: 'filler', from: m.index, to: m.index + m[0].length, word: m[0] });
     for (const m of s.matchAll(TWICE)) if (!TWICE_IS_FINE.test(m[1])) all.push({ kind: 'twice', from: m.index + m[1].length + m[2].length, to: m.index + m[0].length, word: m[1] });
     for (const m of s.matchAll(VAGUE_ALL)) all.push({ kind: 'vague', from: m.index, to: m.index + m[0].length, word: m[0], ask: askAbout(m[0]) });
     all.sort((a, b) => a.from - b.from || b.to - a.to);
-    return all.filter((x, i) => !i || x.from >= all[i - 1].to);
+    let end = 0;
+    return all.filter((x) => x.from >= end && !(x.kind !== 'twice' && leave.includes(x.word.toLowerCase())) && (end = x.to));
   }
 
   /** The text without the words of one kind. Sentences keep their capital letter, and spaces don't double. */
-  function takeOut(text, kind) {
+  function takeOut(text, kind, leave) {
     let out = '';
     let last = 0;
     let raise = false;
@@ -85,7 +86,7 @@
       }
       out += part;
     };
-    for (const w of weak(text).filter((x) => x.kind === kind)) {
+    for (const w of weak(text, leave).filter((x) => x.kind === kind)) {
       add(text.slice(last, w.from));
       last = w.to;
       if (/^in order to$/i.test(w.word)) {

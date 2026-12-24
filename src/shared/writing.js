@@ -309,5 +309,15 @@
     return { from, to, text: out, select: [a, a + (rows[y][x] || '').length] };
   }
 
-  return { COLORS, pages, joinPages, pageName, roles, paragraphs, moveParagraph, newTable, nextCell, cells, isRow, isRule, mask, highlights, stripHighlights, outline, fold, unfold, hide, idOf, FOLD, CHECK, MOST_FOLDS };
+  /** What turns one text into the other: from where, how much goes, and what comes instead. */
+  function difference(a, b) {
+    const most = Math.min(a.length, b.length);
+    let from = 0;
+    while (from < most && a[from] === b[from]) from++;
+    let end = 0;
+    while (end < most - from && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+    return [from, a.length - end - from, b.slice(from, b.length - end)];
+  }
+
+  return { difference, COLORS, pages, joinPages, pageName, roles, paragraphs, moveParagraph, newTable, nextCell, cells, isRow, isRule, mask, highlights, stripHighlights, outline, fold, unfold, hide, idOf, FOLD, CHECK, MOST_FOLDS };
 });

@@ -2,6 +2,8 @@ package com.promptvault.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -35,6 +37,12 @@ import kotlin.concurrent.thread
 @InvokeArg
 class BuzzArgs {
   var kind: String = "tap"
+}
+
+@InvokeArg
+class CopyArgs {
+  var text: String = ""
+  var html: String = ""
 }
 
 @InvokeArg
@@ -151,6 +159,20 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
   fun ready(invoke: Invoke) {
     val name = Settings.Global.getString(activity.contentResolver, Settings.Global.DEVICE_NAME)
     invoke.resolve(JSObject().put("name", if (name.isNullOrBlank()) Build.MODEL else name).put("room", room).put("lock", lock()))
+  }
+
+  /** Copies a text with its formatting; apps that can't use that get the plain text. */
+  @Command
+  fun copy(invoke: Invoke) {
+    val args = invoke.parseArgs(CopyArgs::class.java)
+    activity.runOnUiThread {
+      try {
+        activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newHtmlText("Ambren", args.text, args.html))
+        invoke.resolve(JSObject())
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: "Couldn’t copy")
+      }
+    }
   }
 
   /* ---------- the lock and the widget ---------- */

@@ -13,6 +13,14 @@
     return `<div class="art-squares">${html}</div>`;
   };
   const NEWS = {
+    '2.4': [
+      { art: `<div class="art-icons">${I.gauge}${I.check}${I.pencil}</div>`, title: 'Check a prompt', text: 'A new panel shows what a strong prompt has and what’s still missing, points out filler and vague words, and keeps an eye on the length you set. Everything happens on your own device.' },
+      { art: `<div class="art-icons">${I.braces}${I.table}${I.person}</div>`, title: 'More to insert', text: 'Blanks can now be choices, a slider or a large box. And there are ready-made roles and answer formats, tables, symbols, four marker colors, and a do and don’t list.' },
+      { art: `<div class="art-icons">${I.duplicate}${I.grip}${I.clock}</div>`, title: 'Room for long prompts', text: 'Give a prompt pages, move a paragraph by its handle, and save a version with a name. In Settings, under Writing, you choose the font and size.' },
+      { art: `<div class="art-icons">${I.window}${I.refresh}${I.phone}</div>`, title: 'You decide what’s shared', text: 'Choose what goes where when a phone connects, and keep a category off your phone. Update Ambren on both: they wait for each other until then.' },
+      { art: `<div class="art-icons">${I.person}${I.crop}${I.tray}</div>`, title: 'And also', text: 'Crop your picture the way you like it, choose how long deleted things stay, and let Ambren try your latest backup once a week.' },
+      { art: `<div class="art-icons">${I.book}${I.check}</div>`, title: 'Ambren is open source', text: 'It falls under the GNU General Public License, version 3: you may use it, share it and change it. It comes without warranty, so keep the daily backup on. What you save stays on your own devices.', act: 'Read the License' }
+    ],
     '2.3': [
       { art: `<div class="art-icons">${I.window}${I.refresh}${I.phone}</div>`, title: 'Ambren on your phone', text: 'The same prompts and links on your Android phone, over your own Wi-Fi. Open Settings, then Phone, and scan the code. Each code works once.' },
       { art: `<div class="art-icons">${I.phone}${I.forward}${I.window}</div>`, title: 'From one to the other', text: 'Send a prompt or link to your phone, or from your phone to here, ready to paste. And continue on one where you stopped writing on the other.' },
@@ -55,11 +63,12 @@
   };
 
   /** Shows the news of a version. Resolves once it's closed. */
-  function show(version, { openSheet, shortcut, seen }) {
-    const pages = newsFor(version, seen);
+  function show(version, { openSheet, shortcut, seen, act }) {
+    const all = newsFor(version, seen);
+    const pages = [...all.filter((p) => !p.act), ...all.filter((p) => p.act)]; // that one comes last
     let at = 0;
     const html = `<div class="tour"><div class="tour-pages">${pages
-      .map((p) => `<section><div class="tour-art">${p.art}</div><h2>${p.title}</h2><p>${p.text.replace('{shortcut}', shortcut || 'The shortcut in Settings')}</p></section>`)
+      .map((p) => `<section><div class="tour-art">${p.art}</div><h2>${p.title}</h2><p>${p.text.replace('{shortcut}', shortcut || 'The shortcut in Settings')}</p>${p.act ? `<button class="btn" data-act>${p.act}</button>` : ''}</section>`)
       .join('')}</div><div class="dots">${pages.map((_, i) => `<button data-page="${i}" aria-label="Page ${i + 1} of ${pages.length}"></button>`).join('')}</div></div>`;
     return openSheet({
       html,
@@ -79,7 +88,10 @@
           at = Math.max(0, Math.min(pages.length - 1, n));
           draw();
         };
-        sheet.addEventListener('click', (e) => e.target.dataset.page && go(Number(e.target.dataset.page)));
+        sheet.addEventListener('click', (e) => {
+          if (e.target.dataset.page) go(Number(e.target.dataset.page));
+          else if (e.target.closest('[data-act]')) act();
+        });
         sheet.addEventListener('keydown', (e) => {
           if (e.key === 'ArrowRight') go(at + 1);
           else if (e.key === 'ArrowLeft') go(at - 1);
@@ -99,7 +111,7 @@
     ['Anywhere', [['{shortcut}', 'Find and copy a prompt'], ['Ctrl F', 'Search'], ['Ctrl N', 'New prompt'], ['Ctrl L', 'Add a link'], ['Ctrl Z', 'Undo'], ['Ctrl M', 'Speak instead of typing'], ['Ctrl ,', 'Settings'], ['?', 'This list']]],
     ['Going places', [['Ctrl H', 'Home'], ['Ctrl 1', 'Prompts'], ['Ctrl 2', 'Links'], ['Ctrl 3', 'Favorites'], ['Ctrl 4', 'Recently used'], ['Alt ←', 'Back'], ['Alt →', 'Forward'], ['↑ ↓', 'Another item']]],
     ['With a prompt or link', [['Ctrl Enter', 'Copy'], ['Space', 'Quick Look'], ['Ctrl O', 'Own window, or open the link'], ['Ctrl D', 'Duplicate'], ['Ctrl E', 'Save as a file'], ['Ctrl Shift A', 'Archive'], ['Delete', 'Delete']]],
-    ['While writing', [['Ctrl Shift H', 'Highlight'], ['Ctrl Shift L', 'Checklist'], ['{{ }}', 'A blank to fill in when you copy']]]
+    ['While writing', [['Ctrl Shift H', 'Highlight'], ['Ctrl Shift L', 'Checklist'], ['Alt ↑', 'Move the paragraph up'], ['Alt ↓', 'Move the paragraph down'], ['Tab', 'Next cell of a table'], ['{{ }}', 'A blank to fill in when you copy']]]
   ];
 
   function shortcuts({ openSheet, shortcut }) {

@@ -59,7 +59,8 @@
       answer: (n, answer) => invoke('phones_answer', { n, answer })
     },
     flushed: () => invoke('app_flushed'),
-    copy: (text) => invoke('clipboard_write', { text }),
+    /** `html` is the same with its formatting, for apps that can use it. */
+    copy: (text, html) => (html && phone ? invoke('phone_copy', { text, html }) : invoke('clipboard_write', { text, html })),
     applySettings: (settings) => invoke('settings_apply', { settings }),
     exportFile: (data) => invoke('data_export', { data }),
     importFile: () => invoke('data_import'),

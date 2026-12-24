@@ -16,7 +16,9 @@
   const copyButton = $('[data-own=copy]');
   const values = {}; // what's filled in for the blanks
   let item = null;
+  let page = 0; // the one you see
   let look = null;
+  let roles = true;
   let editor = null;
   let changes = 0; // counts what was changed here, to recognize news that's older
   let onTop = false;
@@ -29,13 +31,43 @@
 
   const send = (type, more) => api.own.post({ to: 'main', from: id, type, ...more });
 
+  const names = () => PV.pagesOf(item).map((x) => x.name);
+  /** The tabs of its pages. */
+  function drawPages() {
+    const all = names();
+    page = Math.max(0, Math.min(page, all.length - 1));
+    const box = $('#pages');
+    box.hidden = !all.length;
+    box.textContent = '';
+    all.forEach((name, i) => {
+      const b = document.createElement('button');
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', i === page);
+      b.append(document.createElement('span'));
+      b.firstChild.textContent = name;
+      b.addEventListener('click', () => {
+        page = i;
+        drawPages();
+        editor.load();
+        drawBlanks();
+      });
+      box.append(b);
+    });
+  }
+
   function edited() {
     changes++;
     const { value, selectionStart } = editor.field;
     const writing = document.activeElement === editor.field;
-    send('edit', { seen: changes, item: { title: item.title, content: item.content, folded: item.folded, ...(writing ? { at: selectionStart, shown: value.slice(0, selectionStart) } : {}) } });
+    send('edit', { seen: changes, item: { title: item.title, content: item.content, folded: item.folded, paged: item.paged, page, ...(writing ? { at: selectionStart, shown: value.slice(0, selectionStart) } : {}) } });
+    if (names().join('\n') !== shownPages) {
+      shownPages = names().join('\n');
+      drawPages();
+      editor.load();
+    }
     drawBlanks();
   }
+  let shownPages = '';
 
   api.on('own', (m) => {
     if (m.to !== id) return;
@@ -46,6 +78,10 @@
     if (m.type !== 'item') return;
     look = m.look;
     paint();
+    Object.assign(document.documentElement.dataset, { write: m.writing.font });
+    document.documentElement.style.setProperty('--write-size', m.writing.size);
+    const recolor = editor && roles !== m.writing.roles;
+    roles = m.writing.roles;
     if (!item && m.own) wear(m.own); // after that this window decides
     $('#category').innerHTML = m.category ? '<span class="dot"></span><span class="clip"></span>' : '';
     if (m.category) {
@@ -57,11 +93,13 @@
     const same = item && item.content === m.item.content && JSON.stringify(item.folded) === JSON.stringify(m.item.folded);
     item = m.item;
     if (title.value !== item.title) title.value = item.title;
+    shownPages = names().join('\n');
+    drawPages();
     if (first) {
-      editor = window.PVEditor.create($('.editor'), { item: () => item, onEdit: edited, onFold: edited });
+      editor = window.PVEditor.create($('.editor'), { item: () => window.PVEditor.view(item, page), onEdit: edited, onFold: edited, roles: () => roles });
       document.documentElement.dataset.ready = 'true';
       api.window.show();
-    } else if (!same) editor.load();
+    } else if (!same || recolor) editor.load();
     drawBlanks();
   });
 
@@ -71,30 +109,18 @@
 
   /** A field for every blank, below the text. */
   function drawBlanks() {
-    const blanks = PV.extractBlanks(item.content);
+    const blanks = PV.extractBlanks(PV.pageText(item, page));
     const key = JSON.stringify(blanks);
     if (key === drawn) return;
     drawn = key;
     const box = $('#blanks');
     box.textContent = '';
     blanks.forEach((b) => {
-      const row = document.createElement('label');
-      const name = document.createElement('span');
-      name.textContent = name.title = b.name;
-      const field = document.createElement(b.kind === 'yesno' ? 'select' : 'input');
-      if (b.kind === 'yesno') ['', 'yes', 'no'].forEach((v) => field.add(new Option(v ? v[0].toUpperCase() + v.slice(1) : '', v)));
-      else {
-        field.type = b.kind;
-        if (b.kind === 'number') field.step = 'any';
-        field.placeholder = b.hint;
-      }
-      field.className = 'text-field';
-      field.value = values[b.name] || '';
-      field.addEventListener('input', () => (values[b.name] = field.value));
-      field.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') copy();
+      values[b.name] = window.PVBlanks.start(b, values[b.name] || '');
+      const row = window.PVBlanks.row(b, values[b.name], (v) => (values[b.name] = v), true);
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !/^(BUTTON|TEXTAREA)$/.test(e.target.tagName)) copy();
       });
-      row.append(name, field);
       box.append(row);
     });
   }
@@ -106,7 +132,7 @@
   label(I.copy, 'Copy');
 
   async function copy() {
-    const text = PV.fillVariables(PV.plainText(item.content), values);
+    const text = PV.fillVariables(PV.plainText(PV.pageText(item, page)), values);
     if (text.trim()) await api.copy(text);
     label(text.trim() ? I.tick : I.warning, text.trim() ? 'Copied' : 'Empty');
     $('#live').textContent = copyButton.textContent;

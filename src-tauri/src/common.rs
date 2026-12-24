@@ -88,9 +88,15 @@ pub async fn backup_read(core: State<'_, Shared>, folder: String, name: String) 
     backup::read(&backups_in(&core, &folder).join(name))
 }
 
+/// `html` is the same text with its formatting, for apps that can use it. Android has its own way: phone_copy.
 #[tauri::command]
-pub fn clipboard_write(app: AppHandle, text: String) -> Result<(), String> {
-    app.clipboard().write_text(text).map_err(|e| e.to_string())
+pub fn clipboard_write(app: AppHandle, text: String, html: Option<String>) -> Result<(), String> {
+    let clipboard = app.clipboard();
+    match html {
+        Some(html) => clipboard.write_html(html, Some(text)),
+        None => clipboard.write_text(text),
+    }
+    .map_err(|e| e.to_string())
 }
 
 /// Checked again here, because the address may come from an imported file.
