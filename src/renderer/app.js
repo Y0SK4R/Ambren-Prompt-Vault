@@ -65,6 +65,8 @@
   const Days = window.PVDays;
   const Tour = window.PVTour;
   const History = window.PVHistory;
+  const Blanks = window.PVBlanks;
+  const Craft = window.PVCraft;
   const SORT_LABELS = { updated: 'Date Edited', created: 'Date Created', title: 'Title', used: 'Most Used', rating: 'Rating', own: 'Your Own Order' };
 
   /* ============================================================
@@ -169,7 +171,7 @@
     dirty = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, 350);
-    ownMark = '';
+    ownMark = {};
     if (devices) devices.changed();
     tellOwns();
   }
@@ -498,6 +500,7 @@
     const meta = [];
     if (state.view !== `link:${t.id}`) meta.push(`<span class="cat"><span class="dot c-${t.color}"></span>${esc(t.name)}</span>`);
     if (p.rating) meta.push(starsHtml(p.rating));
+    if (hereOnly(p)) meta.push(`<span class="here">${esc(hereOnly(p))}</span>`);
     if (p.tags.length) meta.push(`<span class="tg">${p.tags.map((x) => '#' + esc(x)).join('  ')}</span>`);
     return `${linkIconHtml(p)}<div class="link-row-text">
       <div class="row-title">${flagsHtml(p)}<span class="t">${esc(PV.displayTitle(p))}</span></div>
@@ -511,7 +514,9 @@
     const showCat = cat && state.view !== `cat:${cat.id}`;
     const meta = [];
     if (showCat) meta.push(`<span class="cat"><span class="dot c-${cat.color}"></span>${esc(cat.name)}</span>`);
+    if (settings().showBots && p.bot) meta.push(`<span class="bot">${esc(p.bot)}</span>`);
     if (p.tags.length) meta.push(`<span class="tg">${p.tags.map((t) => '#' + esc(t)).join('  ')}</span>`);
+    if (hereOnly(p)) meta.push(`<span class="here">${esc(hereOnly(p))}</span>`);
     return `<div class="row-title">${flagsHtml(p)}<span class="t">${esc(PV.displayTitle(p))}</span></div>
       <div class="row-sub"><span class="date">${esc(PV.formatDate(dateFor(p)))}</span><span class="snip">${esc(
         PV.snippet(p) || 'No additional text'
@@ -527,7 +532,7 @@
       text = `Nothing matches “${esc(state.query.trim())}”.`;
     } else if (state.view === 'trash') {
       title = 'Nothing Here';
-      text = `Deleted prompts and links stay here for ${PV.TRASH_DAYS} days.`;
+      text = `Deleted prompts and links stay here ${settings().keepDeleted ? `for ${settings().keepDeleted} days` : 'until you empty it'}.`;
     } else if (state.view === 'archive') {
       title = 'Nothing Archived';
       text = 'Archive what you don’t need now but want to keep. Search still finds it.';
@@ -601,7 +606,7 @@
 
   function rowHeight(p) {
     const link = PV.isLink(p);
-    const more = p.tags.length || (link ? p.rating || state.view !== `link:${p.linkType}` : p.categoryId && state.view !== `cat:${p.categoryId}`);
+    const more = p.tags.length || (link ? p.rating || state.view !== `link:${p.linkType}` : p.categoryId && state.view !== `cat:${p.categoryId}`) || hereOnly(p) || (!link && p.bot && settings().showBots);
     const kind = `${link}${!!more}`;
     if (heights[kind]) return heights[kind];
     const el = document.createElement('div');
@@ -799,7 +804,8 @@
   const BACK = `<button class="icon-btn only-slim" data-action="close-page" title="Back" aria-label="Back">${I.back}</button>`;
   const SPEAK = `<button class="speak" data-action="speak" title="Speak instead of typing (Ctrl+M)">${I.mic}<span>Speak</span></button>`;
 
-  const TOOLS = `<button class="icon-btn" data-action="mark" title="Highlight the chosen words (Ctrl+Shift+H)" aria-label="Highlight">${I.marker}</button>
+  const TOOLS = `<button class="icon-btn" data-action="check" title="Check this prompt" aria-label="Check">${I.gauge}</button>
+         <button class="icon-btn" data-action="mark" title="Highlight the chosen words (Ctrl+Shift+H)" aria-label="Highlight">${I.marker}</button>
          <button class="icon-btn" data-action="checklist" title="Checklist (Ctrl+Shift+L)" aria-label="Checklist">${I.checklist}</button>`;
 
   const archiveBanner = (p) =>
@@ -836,26 +842,28 @@
          <button class="icon-btn" data-action="export-md" title="Export as Markdown (Ctrl+E)" aria-label="Export as Markdown">${I.exportDoc}</button>
          <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>`;
 
-    const days = PV.daysLeftInTrash(p);
+    const pages = studio.pagesHtml(p);
+    pagesShown = pageNames(p);
+    els.detail.classList.remove('checking');
     els.detail.innerHTML = `
       <div class="toolbar drag detail-toolbar">${BACK}
         ${trash ? '' : catPickerHtml(p)}
         <div class="spacer"></div>
         ${toolbarRight}
       </div>
+      <aside id="check" aria-label="Check" hidden></aside>
       <div class="detail-scroll"><div class="detail-body">
         ${
           trash
-            ? `<div class="trash-banner">${I.trash}<span class="grow">This prompt will be deleted for good in ${plural(
-                days,
-                'day'
-              )}. Restore it to edit it.</span></div>`
+            ? `<div class="trash-banner">${I.trash}<span class="grow">This prompt ${goneIn(p)}. Restore it to edit it.</span></div>`
             : archiveBanner(p)
         }
-        <div class="meta"><span id="meta">${esc(metaText(p))}</span><span id="stats"></span></div>
+        <div class="meta"><span id="meta">${esc(metaText(p))}</span><span id="stats"></span>${p.bot ? `<button class="bot" data-action="pick-bot" title="The chatbot it works best with"${trash ? ' disabled' : ''}>${esc(p.bot)}</button>` : ''}${hereOnly(p) ? `<button class="here" data-action="share-here" title="Share it with your other device">${esc(hereOnly(p))}</button>` : ''}</div>
         <input class="title-input" id="title-input" placeholder="Title" aria-label="Title" ${trash ? 'readonly' : ''} />
         <button class="suggest" id="suggest" data-action="use-title" title="Use this title" hidden></button>
         <div class="tags-editor" id="tags-editor"></div>
+        <div id="tag-ideas" hidden></div>
+        ${pages}
         <div class="editor"><div class="mirror" aria-hidden="true"></div><textarea class="content-input" id="content-input" aria-label="Prompt" spellcheck="true" ${trash ? 'readonly' : ''}
           placeholder="Write your prompt here…&#10;&#10;Tip: type {{something}} to add a blank you fill in each time you copy."></textarea></div>
       </div></div>`;
@@ -865,6 +873,7 @@
     title.value = p.title;
     renderTags(p);
     editText(p);
+    studio.bind(p);
 
     if (trash) return;
 
@@ -891,12 +900,22 @@
     const { id } = p;
     const item = () => findPrompt(id) || p; // an import or an own window may have replaced it
     const field = $('#content-input');
+    const link = PV.isLink(p);
+    let pages = PV.pagesOf(p).length;
     state.editor = window.PVEditor.create($('.editor'), {
-      item,
-      simple: PV.isLink(p),
+      item: () => (link ? item() : window.PVEditor.view(item(), studio.pageAt(item()))),
+      simple: link,
+      roles: () => settings().roleColors,
+      extra: link ? null : studio.weak,
       onEdit(typed) {
         const now = item();
         state.edited = id;
+        if (studio.newPages(now, pages)) {
+          touch(now);
+          renderList();
+          return;
+        }
+        pages = PV.pagesOf(now).length;
         touch(now);
         logWriting(now);
         markSpot(now, field.value, field.selectionStart);
@@ -934,10 +953,7 @@
       <div class="detail-scroll"><div class="detail-body">
         ${
           trash
-            ? `<div class="trash-banner">${I.trash}<span class="grow">This link will be deleted for good in ${plural(
-                PV.daysLeftInTrash(p),
-                'day'
-              )}. Restore it to edit it.</span></div>`
+            ? `<div class="trash-banner">${I.trash}<span class="grow">This link ${goneIn(p)}. Restore it to edit it.</span></div>`
             : archiveBanner(p)
         }
         <div class="meta" id="meta">${esc(metaText(p))}</div>
@@ -1030,6 +1046,7 @@
       p.tags = PV.uniqueTags(p.tags.concat(parts));
       input.value = '';
       touch(p);
+      studio.tagIdeas(p);
       if (sortByRule(p)) return true; // which drew everything again
       renderTags(p);
       renderNav();
@@ -1068,85 +1085,142 @@
   function renderText(p) {
     if (!state.editor || selected() !== p) return;
     const fill = state.fill && state.fill.id === p.id ? state.fill : null;
-    state.editor.draw(fill && !PV.isLink(p) ? previewHtml(p.content, fill.values, fill.blanks[fill.at].name) : undefined);
+    state.editor.draw(fill && !PV.isLink(p) ? previewHtml(pageText(p), fill.values, fill.blanks[fill.at].name) : undefined);
     const stats = $('#stats');
     if (stats) {
-      const n = PV.textStats(p.content);
-      stats.textContent = `${plural(n.words, 'word')} · ${plural(n.chars, 'character')} · ~${plural(n.tokens, 'token')}`;
+      const n = PV.textStats(pageText(p));
+      stats.classList.toggle('over', Craft.tooLong(pageText(p), p.limit));
+      stats.textContent = `${plural(n.words, 'word')} · ${plural(n.chars, 'character')} · ~${plural(n.tokens, 'token')}${p.limit ? ` · at most ${p.limit.n.toLocaleString()} ${p.limit.by}` : ''}`;
     }
     renderSuggestion(p);
+    if (!PV.isLink(p)) {
+      studio.tagIdeas(p);
+      studio.follow(p);
+    }
   }
 
   /** A title made from the text, offered while there isn't one. */
   function renderSuggestion(p) {
     const b = $('#suggest');
     if (!b) return;
-    const title = p.deletedAt || p.title.trim() ? '' : PV.suggestTitle(p.content);
+    const title = p.deletedAt || p.title.trim() ? '' : PV.suggestTitle(pageText(p));
     b.hidden = !title;
     b.dataset.title = title;
     b.innerHTML = `${I.type.ai}<span>${esc(title)}</span><small>Use as title</small>`;
   }
 
-  /** Puts text where the cursor is, with the part from `from` to `to` selected to type over. */
-  function insertText(text, from, to) {
-    const t = $('#content-input');
-    if (!t || t.readOnly) return;
-    t.focus();
-    const at = t.selectionStart;
-    document.execCommand('insertText', false, text);
-    t.setSelectionRange(at + from, at + to);
-  }
+  const studio = window.PVStudio.create({
+    esc,
+    hud,
+    plural,
+    settings: () => settings(),
+    save: () => scheduleSave(),
+    lib: () => state.lib,
+    find: (id) => findPrompt(id),
+    selected: () => selected(),
+    editor: () => state.editor,
+    menu(items, anchor) {
+      openMenu(items, anchor);
+    },
+    sheet: (o) => openSheet(o),
+    touch,
+    remember: (text, undo) => remember(text, undo),
+    redraw() {
+      renderDetail();
+      renderList();
+    },
+    /** The length goal changed. */
+    counted(p) {
+      renderText(p);
+    },
+    tagged(p) {
+      if (sortByRule(p)) return;
+      renderTags(p);
+      renderNav();
+      renderList();
+    }
+  });
+  /** The page of a prompt that you see, or saw last. */
+  const pageText = (p) => PV.pageText(p, studio.pageAt(p));
 
-  function insertMenuItems() {
-    const t = $('#content-input');
-    const picked = t.value.slice(t.selectionStart, t.selectionEnd);
-    const word = /^[^{}|\n]+$/.test(picked) ? picked.trim() : '';
-    const blank = (label, name, rest, hint) => ({
-      label,
-      hint: `{{…${hint}}}`,
-      action: () => insertText(`{{${word || name}${rest}}}`, 2, 2 + (word || name).length)
-    });
+  const pageNames = (p) => PV.pagesOf(p).map((x) => x.name).join('\n');
+  let pagesShown = ''; // the tabs that are drawn
+
+  const goneIn = (p) => {
+    const days = PV.daysLeftInTrash(p, Date.now(), state.lib);
+    return days === null ? 'stays here until you delete it for good' : `will be deleted for good in ${plural(days, 'day')}`;
+  };
+
+  /** Which chatbot a prompt works best with. */
+  function botItems(p) {
+    const set = (bot) => {
+      if (bot) p.bot = bot;
+      else delete p.bot;
+      touch(p);
+      renderDetail();
+      renderList();
+    };
+    const all = PV.BOTS.includes(p.bot) || !p.bot ? PV.BOTS : [p.bot, ...PV.BOTS];
     return [
-      { heading: 'Blanks' },
-      blank('Text', 'name', '', ''),
-      blank('Number', 'number', ': number', ': number'),
-      blank('Date', 'date', ': date', ': date'),
-      blank('Yes or No', 'question', ': yes/no', ': yes/no'),
-      blank('Text With a Hint', 'name', ' | what to type here', ' | hint'),
-      { sep: true },
-      {
-        label: 'Private Comment',
-        hint: '%% … %%',
-        action: () => {
-          const note = picked.trim() || 'only for you, never copied';
-          insertText(`%% ${note} %%`, 3, 3 + note.length);
-        }
-      },
-      { heading: 'Text' },
-      ...writingItems()
+      { heading: 'Works Best With' },
+      ...all.map((b) => ({ label: b, checked: p.bot === b, action: () => set(b) })),
+      { label: 'Another One…', action: async () => {
+        const name = await studio.askName('Which chatbot?', '', 'Choose');
+        if (name) set(name.slice(0, 30));
+      } },
+      p.bot ? { sep: true } : null,
+      p.bot ? { label: 'No Chatbot', action: () => set('') } : null
     ];
   }
 
-  function writingItems() {
-    const e = state.editor;
-    return [
-      { label: 'Highlight', icon: I.marker, hint: 'Ctrl+Shift+H', action: () => e.highlight() },
-      { label: 'Checklist', icon: I.checklist, hint: 'Ctrl+Shift+L', action: () => e.checklist() },
-      {
-        label: 'Section Heading',
-        hint: '# …',
-        action() {
-          const t = e.field;
-          const at = t.value.lastIndexOf('\n', t.selectionStart - 1) + 1;
-          t.setSelectionRange(at, at);
-          insertText('# ', 2, 2);
-        }
-      },
-      {
-        label: selected().folded ? 'Open All Sections' : 'Fold All Sections',
-        action: () => e.foldAll() || hud('Start a line with # to make a section')
-      }
-    ];
+  const pictureItems = () => [
+    { label: 'Adjust…', icon: I.crop, action: adjustPicture },
+    { label: 'Another Picture…', icon: I.image, action: choosePicture },
+    { label: 'Remove', icon: I.trash, danger: true, action: removePicture }
+  ];
+
+  /* ---------- what's only on this device ---------- */
+
+  /** What the mark says on something that isn't shared with every connected device; '' without one. */
+  function hereOnly(p) {
+    if (!devices) return '';
+    const to = devices.targets();
+    if (!to.length) return '';
+    const cat = findCategory(p.categoryId);
+    const off = to.filter((d) => (cat && cat.off) || window.PVSync.isApart(p, d.id));
+    if (!off.length) return '';
+    return off.length === to.length ? `Only on this ${Mobile.on ? 'phone' : 'computer'}` : `Not on ${off.map((d) => d.name).join(' and ')}`;
+  }
+
+  /** Shares it after all: one, everything in its category, or everything. */
+  function shareItem(p) {
+    if (!p || p.deletedAt || !hereOnly(p)) return null;
+    const cat = findCategory(p.categoryId);
+    const share = (list) => {
+      devices.targets().forEach((d) => list.forEach((x) => window.PVSync.setApart(x, d.id, false)));
+      scheduleSave();
+      renderAll();
+      hud(`Shared with your ${Mobile.on ? 'computer' : 'phone'}`, 'check');
+    };
+    const label = `Share with My ${Mobile.on ? 'Computer' : 'Phone'}`;
+    if (cat && cat.off) return { label: `Share with My Phone…`, icon: I.phone, action: () => openSettings('off-phone') };
+    const apart = state.lib.prompts.filter((x) => !x.deletedAt && hereOnly(x) && !(findCategory(x.categoryId) || {}).off);
+    const same = apart.filter((x) => x.categoryId === p.categoryId && PV.isLink(x) === PV.isLink(p));
+    const icon = Mobile.on ? I.window : I.phone;
+    if (apart.length < 2) return { label, icon, action: () => share([p]) };
+    return {
+      label: `${label}…`,
+      icon,
+      action: (pos) =>
+        openMenu(
+          [
+            { label: 'Only This One', action: () => share([p]) },
+            cat && same.length > 1 && same.length < apart.length ? { label: `Everything in “${short(cat.name)}”`, hint: String(same.length), action: () => share(same) } : null,
+            { label: 'Everything', hint: String(apart.length), action: () => share([...apart, ...state.lib.categories]) }
+          ],
+          pos
+        )
+    };
   }
 
   function updateMeta(p) {
@@ -1262,8 +1336,8 @@
   const HERE = Mobile.on ? 'phone' : 'computer';
 
   /** Remembers the exact spot, to go on from the home screen. `field` may have folded sections. */
-  function markSpot(p, value, at) {
-    settings().lastWrite = { id: p.id, at, words: value.slice(Math.max(0, at - 160), at).replace(window.PVWriting.FOLD, ''), when: Date.now(), on: HERE };
+  function markSpot(p, value, at, page = studio.pageAt(p)) {
+    settings().lastWrite = { id: p.id, ...(p.paged && page ? { page } : {}), at, words: value.slice(Math.max(0, at - 160), at).replace(window.PVWriting.FOLD, ''), when: Date.now(), on: HERE };
   }
 
   const cards = (list) => `<div class="home-cards">${list.map(cardHtml).join('')}</div>`;
@@ -1338,6 +1412,7 @@
   /** Opens what you were writing, with the cursor where you stopped. */
   function continueWriting() {
     const w = settings().lastWrite;
+    if (w) studio.goTo({ id: w.id }, w.page || 0);
     openItem(w && findPrompt(w.id));
     if (!state.editor || !w) return;
     const { field } = state.editor;
@@ -1517,7 +1592,7 @@
     const cat = findCategory(p.categoryId);
     const label = link ? PV.linkType(p.linkType) : cat;
     const values = state.varValues.get(p.id) || {};
-    const note = link ? [p.description, p.content].filter(Boolean).map(esc).join('\n\n') : previewHtml(p.content, values);
+    const note = link ? [p.description, p.content].filter(Boolean).map(esc).join('\n\n') : previewHtml(pageText(p), values);
     return `<div class="peek-head">${link ? linkIconHtml(p) : ''}<div class="grow"><h2>${esc(PV.displayTitle(p))}</h2>
         <div class="meta">${label ? `<span class="cat"><span class="dot c-${label.color}"></span>${esc(label.name)}</span>` : ''}${
           link ? `<span>${esc(Links.hostOf(p.url))}</span>` : ''
@@ -1667,6 +1742,9 @@
       {
         title: p.title.trim() ? `${p.title} copy` : '',
         content: p.content,
+        ...(p.paged ? { paged: true } : {}),
+        ...(p.bot ? { bot: p.bot } : {}),
+        ...(p.limit ? { limit: { ...p.limit } } : {}),
         categoryId: p.categoryId,
         tags: p.tags.slice(),
         favorite: p.favorite
@@ -1896,7 +1974,7 @@
     if (settings().desktopDock === 'off') return;
     const prompts = state.lib.prompts.filter((p) => live(p) && !PV.isLink(p));
     const best = prompts.filter((p) => p.favorite || p.lastUsedAt).sort((a, b) => b.favorite - a.favorite || b.useCount - a.useCount || b.lastUsedAt - a.lastUsedAt);
-    const items = best.slice(0, 4).map((p) => ({ id: p.id, title: PV.displayTitle(p), text: PV.plainText(p.content), color: (findCategory(p.categoryId) || { color: 'gray' }).color }));
+    const items = best.slice(0, 4).map((p) => ({ id: p.id, title: PV.displayTitle(p), text: PV.plainText(pageText(p)), color: (findCategory(p.categoryId) || { color: 'gray' }).color }));
     const message = { to: 'desk', type: 'items', items, look: ownLook() };
     if (!again && JSON.stringify(message) === deskSaid) return;
     deskSaid = JSON.stringify(message);
@@ -1926,6 +2004,9 @@
   }
 
   /** Tells the other windows about their prompts, if something about them changed. */
+  /** How the text of a prompt looks, for its own window. */
+  const writingLook = () => ({ font: settings().writeFont, size: settings().writeSize, roles: settings().roleColors });
+
   function tellOwns() {
     tellDesk();
     owns.forEach((own, id) => {
@@ -1936,8 +2017,8 @@
         return;
       }
       const cat = findCategory(p.categoryId);
-      const { title, content, folded } = p;
-      const message = { to: id, type: 'item', item: { title, content, folded }, own: settings().ownLooks[id] || { see: 0, top: false }, category: cat && { name: cat.name, color: cat.color }, look: ownLook() };
+      const { title, content, folded, paged } = p;
+      const message = { to: id, type: 'item', item: { title, content, folded, paged }, writing: writingLook(), own: settings().ownLooks[id] || { see: 0, top: false }, category: cat && { name: cat.name, color: cat.color }, look: ownLook() };
       const sent = JSON.stringify(message);
       if (sent === own.sent) return;
       own.sent = sent;
@@ -1979,17 +2060,23 @@
     const changed = p.content !== m.item.content || p.title !== m.item.title;
     p.title = m.item.title;
     p.content = m.item.content;
+    if (m.item.paged) p.paged = true;
+    else delete p.paged;
     if (m.item.folded) p.folded = m.item.folded;
     else delete p.folded;
     if (changed) {
       logWriting(p);
-      if (m.item.at != null) markSpot(p, m.item.shown, m.item.at);
+      if (m.item.at != null) markSpot(p, m.item.shown, m.item.at, m.item.page);
       touch(p);
     } else scheduleSave();
     if (document.hidden) flush(); // timers are slow while the window is in the tray
     renderHome();
     renderList();
     if (selected() !== p || !state.editor) return;
+    if (pagesShown !== pageNames(p)) {
+      renderDetail();
+      return;
+    }
     $('#title-input').value = p.title;
     state.editor.load();
     renderText(p);
@@ -1997,6 +2084,25 @@
   }
 
   /* ---------- copying ---------- */
+
+  /** How it's copied: 'markdown' is as it's written. */
+  const FORMS = { markdown: (text) => [text], plain: (text) => [Craft.toPlain(text)], formatted: (text) => [text, Craft.toHtml(text)] };
+
+  /** Copies in another form than usual, or all pages at once. */
+  async function copyAs(p, form, all) {
+    if (!p || p.deletedAt || PV.isLink(p)) return;
+    const text = await textToUse(p, false, 'copy', all);
+    if (text !== null) await finishCopy(p, ...FORMS[form](text));
+  }
+
+  function copyItems(p) {
+    const names = { plain: 'Plain Text', formatted: 'Formatted', markdown: 'Markdown' };
+    return [
+      { heading: PV.pagesOf(p).length ? 'Copy This Page As' : 'Copy As' },
+      ...Object.keys(names).map((f) => ({ label: names[f], icon: I.copy, hint: { plain: 'Without signs', formatted: 'For Word and email', markdown: 'As it’s written' }[f], action: () => copyAs(p, f) })),
+      ...(PV.pagesOf(p).length ? [{ sep: true }, { label: 'Copy All Pages', icon: I.duplicate, action: () => copyAs(p, 'markdown', true) }] : [])
+    ];
+  }
 
   async function copyPrompt(p, raw) {
     if (!p || p.deletedAt) return;
@@ -2009,11 +2115,11 @@
   }
 
   /** What you get when you use an item: the address of a link, or a prompt with its blanks filled in. */
-  async function textToUse(p, raw, verb) {
+  async function textToUse(p, raw, verb, all) {
     if (PV.isLink(p)) return p.url;
-    const text = PV.plainText(p.content);
+    const text = PV.plainText(all ? PV.allPages(p) : pageText(p));
     if (!text.trim()) {
-      hud('This prompt is empty', 'warn');
+      hud(p.paged ? 'This page is empty' : 'This prompt is empty', 'warn');
       return null;
     }
     const blanks = PV.extractBlanks(text);
@@ -2065,7 +2171,7 @@
       hud('This prompt is empty', 'warn');
       return;
     }
-    let text = PV.plainText(p.content);
+    let text = PV.plainText(PV.allPages(p));
     const blanks = PV.extractBlanks(text);
     if (blanks.length && !raw) {
       const values = await fillBlanks(p, blanks, 'export');
@@ -2085,9 +2191,9 @@
     else await alertSheet('Couldn’t save the file', res.error || 'The Markdown file could not be written.');
   }
 
-  async function finishCopy(p, text) {
+  async function finishCopy(p, text, html) {
     try {
-      await api.copy(text);
+      await api.copy(text, html);
     } catch (err) {
       console.error(err);
       hud('Couldn’t copy', 'warn');
@@ -2390,12 +2496,15 @@
   const { previewHtml } = window.PVEditor;
 
   function autosize(t) {
+    const long = t.closest('.blank-field.long');
     t.style.height = 'auto';
-    t.style.height = Math.min(t.scrollHeight, 142) + 'px';
+    t.style.height = Math.min(Math.max(t.scrollHeight, long ? 150 : 0), long ? Math.max(150, window.innerHeight * 0.4) : 142) + 'px';
   }
 
   /** The control for one blank. `change(value)` is called with every change. */
   function blankField(blank, value, change) {
+    if (Blanks.NEW.has(blank.kind)) return Blanks.large(blank, value, change);
+    const words = blank.kind === 'text' || blank.kind === 'long';
     const box = document.createElement('div');
     box.className = `blank-field ${blank.kind}`;
     if (blank.kind === 'yesno') {
@@ -2430,10 +2539,10 @@
       number: `<button type="button" data-step="-1" tabindex="-1" aria-label="Less">${I.minus}</button><button type="button" data-step="1" tabindex="-1" aria-label="More">${I.plus}</button>`,
       date: '<button type="button" data-day="0" tabindex="-1">Today</button><button type="button" data-day="1" tabindex="-1">Tomorrow</button>',
       text: `<button type="button" class="mic" data-action="speak" tabindex="-1" title="Speak (Ctrl+M)" aria-label="Speak">${I.mic}</button>`
-    }[blank.kind];
+    }[words ? 'text' : blank.kind];
     box.innerHTML =
-      (blank.kind === 'text'
-        ? `<textarea id="fill-value" rows="1" placeholder="${slim() ? 'Type here' : 'Leave empty to keep the blank'}" spellcheck="true"></textarea>`
+      (words
+        ? `<textarea id="fill-value" rows="1" placeholder="${blank.kind === 'long' ? 'Type or paste here' : slim() ? 'Type here' : 'Leave empty to keep the blank'}" spellcheck="true"></textarea>`
         : `<input id="fill-value" type="${blank.kind}"${blank.kind === 'number' ? ' step="any" placeholder="0"' : ''} aria-label="${esc(blank.name)}" />`) + extra;
     const field = box.firstElementChild;
     field.value = value;
@@ -2465,7 +2574,7 @@
     return new Promise((resolve) => {
       const pane = dock.pane('fill');
       const saved = state.varValues.get(p.id) || {};
-      const values = Object.fromEntries(blanks.map((b) => [b.name, saved[b.name] || '']));
+      const values = Object.fromEntries(blanks.map((b) => [b.name, Blanks.start(b, saved[b.name] || '')]));
       const fill = { id: p.id, blanks, values, at: 0 };
 
       fill.finish = (result) => {
@@ -2494,10 +2603,10 @@
         pane.innerHTML = `<button class="dock-btn round" data-action="${fill.at ? 'fill-back' : 'fill-cancel'}" title="${fill.at ? 'Back (Shift+Tab)' : 'Cancel (Esc)'}" aria-label="${
           fill.at ? 'Back' : 'Cancel'
         }">${fill.at ? I.back : I.close}</button>
-          <div class="fill">${blank.hint ? `<div class="fill-hint" id="fill-hint">${esc(blank.hint)}</div>` : ''}<div class="dock-field"><em title="${esc(name)}">${esc(name)}</em>${
+          <div class="fill ${blank.kind}">${blank.hint ? `<div class="fill-hint" id="fill-hint">${esc(blank.hint)}</div>` : ''}<div class="dock-field"><em title="${esc(name)}">${esc(name)}</em>${
             blanks.length > 1 ? `<small>${fill.at + 1} of ${blanks.length}</small>` : ''
           }</div></div>
-          <button class="dock-main" data-action="fill-next" title="Enter">${last ? (verb === 'export' ? I.exportDoc + '<span>Export</span>' : verb === 'send' ? (Mobile.on ? I.window : I.phone) + '<span>Send</span>' : I.copy + '<span>Copy</span>') : '<span>Next</span>'}</button>`;
+          <button class="dock-main" data-action="fill-next" title="${blank.kind === 'long' ? 'Ctrl+Enter' : 'Enter'}">${last ? (verb === 'export' ? I.exportDoc + '<span>Export</span>' : verb === 'send' ? (Mobile.on ? I.window : I.phone) + '<span>Send</span>' : I.copy + '<span>Copy</span>') : '<span>Next</span>'}</button>`;
         const box = blankField(blank, values[name], (v) => {
           values[name] = v;
           if (field.tagName === 'TEXTAREA') autosize(field);
@@ -2516,7 +2625,8 @@
         if (mark) mark.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
         field.addEventListener('keydown', (e) => {
           const back = e.key === 'Tab' && e.shiftKey;
-          if ((e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) || (e.key === 'Tab' && !e.shiftKey && !last)) fill.go(1);
+          const enter = e.key === 'Enter' && !e.shiftKey && (blank.kind === 'long' ? e.ctrlKey || e.metaKey : !e.ctrlKey && !e.metaKey);
+          if (enter || (e.key === 'Tab' && !e.shiftKey && !last)) fill.go(1);
           else if (back && fill.at) fill.go(-1);
           else if (e.key === 'Escape') fill.finish(null);
           else {
@@ -2645,9 +2755,41 @@
     renderHome();
   }
 
+  let cropping = false;
+  /** Shows a picture with the round frame around it. Only Save changes yours. */
+  async function cropPicture(from, at) {
+    if (cropping) return false;
+    cropping = true;
+    try {
+      const made = await window.PVCrop.open(openSheet, from, at);
+      if (!made) return false;
+      setPicture(made.picture);
+      api.kept.save('portrait', { image: made.whole, at: made.at }).catch(console.warn);
+      return true;
+    } catch (err) {
+      console.warn('No picture', err);
+      hud('Can’t use that file. Try a JPG or PNG', 'warn');
+      return false;
+    } finally {
+      cropping = false;
+    }
+  }
+
   async function choosePicture() {
-    const picture = await pickPicture(192, true);
-    if (picture) setPicture(picture);
+    const file = await pickFile(PICTURE_FILES);
+    return !!file && cropPicture(file);
+  }
+
+  /** The picture you have, to choose another part of it. */
+  async function adjustPicture() {
+    const kept = await api.kept.load('portrait').catch(() => null);
+    const whole = kept && PV.isPicture(kept.image);
+    return cropPicture(whole ? kept.image : settings().picture, whole ? kept.at : null);
+  }
+
+  function removePicture() {
+    setPicture('');
+    api.kept.save('portrait', null).catch(console.warn);
   }
 
   let backdrop = null; // the picture behind everything
@@ -2717,7 +2859,7 @@
   /** Writes a backup of everything. Resolves to { fallback }, or null when it didn't work anywhere. */
   async function backUp(name = backupName()) {
     await flush();
-    const data = { app: 'Ambren', version: state.info.version, phone: Mobile.on, at: Date.now(), library: state.lib, history, backdrop };
+    const data = { app: 'Ambren', version: state.info.version, phone: Mobile.on, at: Date.now(), library: state.lib, history, backdrop, portrait: settings().picture ? await api.kept.load('portrait').catch(() => null) : null };
     const { backupFolder } = settings();
     for (const folder of backupFolder ? [backupFolder, ''] : ['']) {
       try {
@@ -2736,9 +2878,41 @@
     if (!settings().backup || !settings().welcomed || !state.lib.prompts.length) return;
     if (backedUpAt ? changedAt < backedUpAt || Date.now() - backedUpAt < AGAIN : (await api.backup.list(settings().backupFolder).catch(() => [])).some((f) => f.name === backupName())) {
       backedUpAt = backedUpAt || Date.now();
-      if (Days.key(backedUpAt) === Days.key(Date.now())) return;
+      if (Days.key(backedUpAt) === Days.key(Date.now())) {
+        await tryBackup();
+        return;
+      }
     }
     await backUp();
+    await tryBackup();
+  }
+
+  const WEEK = 7 * 24 * 3600e3;
+  /** Once a week the latest backup is opened, to be sure that it can be. You only hear about it when it can't. */
+  async function tryBackup() {
+    const last = Number(localStorage.getItem('backupTried')) || 0;
+    if (Math.abs(Date.now() - last) < WEEK || state.sheet || state.welcome) return;
+    const opens = async (name) => {
+      const files = (await listBackups()).files.filter((f) => !name || f.name.startsWith(name));
+      if (!files.length) return false;
+      try {
+        const { library } = await api.backup.read(files[0].folder, files[0].name);
+        return PV.normalizeLibrary(library).prompts.length === library.prompts.length;
+      } catch (err) {
+        console.warn('The latest backup doesn’t open', err);
+        return false;
+      }
+    };
+    if (!(await opens())) {
+      const again = (await backUp()) && (await opens(backupName()));
+      if (again) await alertSheet('Your latest backup was broken', 'Ambren opens it once a week to be sure, and this time it couldn’t. It made a new one, and that one opens well. You don’t have to do anything.');
+      else {
+        await alertSheet('Your backups can’t be opened', 'Ambren opens the latest one once a week to be sure, and this time it couldn’t. A new one didn’t help either. Choose another folder in Settings, under Library, and look whether the disk is full.');
+        localStorage.setItem('backupTried', Date.now() - WEEK + 20 * 3600e3); // it's tried again tomorrow
+        return;
+      }
+    }
+    localStorage.setItem('backupTried', Date.now());
   }
 
   async function restoreSheet() {
@@ -2792,6 +2966,7 @@
     try {
       await api.kept.save('history', history);
       if (!other) await api.kept.save('backdrop', PV.isPicture(data.backdrop) ? data.backdrop : null);
+      if (!other) await api.kept.save('portrait', data.portrait && PV.isPicture(data.portrait.image) ? data.portrait : null);
       await api.save(state.lib);
     } catch (err) {
       console.error(err);
@@ -2805,64 +2980,101 @@
 
   /* ---------- earlier versions ---------- */
 
+  /** Gives the prompt as it is now a name, to find it back. */
+  async function nameVersion(p) {
+    if (!p.content.trim() && !p.title.trim()) {
+      hud('This prompt is empty', 'warn');
+      return;
+    }
+    const n = (p.saved || []).length;
+    if (n >= PV.MOST_SAVED) {
+      alertSheet('That’s the most', `A prompt can have ${PV.MOST_SAVED} versions with a name. Remove one in Earlier Versions first.`);
+      return;
+    }
+    const name = await studio.askName('Name of this version', `Version ${n + 1}`, 'Save');
+    if (!name) return;
+    p.saved = PV.normalizeSaved([{ id: PV.uid(), name, at: Date.now(), title: p.title, text: p.content, ...(p.paged ? { paged: true } : {}) }, ...(p.saved || [])]);
+    scheduleSave();
+    hud(`Saved as “${short(name)}”`, 'check');
+  }
+
   function versionsSheet(p) {
     keepHistory();
     const all = History.versions(history[p.id]);
-    if (all.length < 2) {
-      alertSheet('No earlier versions yet', 'From now on, every change to this prompt is kept, and you can go back to any date here.');
+    if (!all.length) all.push({ at: p.updatedAt, title: p.title, text: p.content, from: 0, to: 0 });
+    const saved = () => p.saved || [];
+    if (all.length < 2 && !saved().length) {
+      alertSheet('No earlier versions yet', 'From now on, every change to this prompt is kept, and you can go back to any date here. To keep one with a name, choose Save This Version in its menu.');
       return;
     }
     let at = all.length - 1;
+    let named = null;
     openSheet({
       wide: true,
-      html: `<h2>Earlier versions</h2><p class="v-when"></p>
-        <div class="v-slide"><button class="icon-btn" data-v="-1" title="Earlier" aria-label="Earlier">${I.back}</button><input type="range" min="0" max="${all.length - 1}" value="${at}" aria-label="Version" /><button class="icon-btn" data-v="1" title="Later" aria-label="Later">${I.forward}</button></div>
+      html: `<h2>Earlier versions</h2><div class="v-named"></div><p class="v-when"></p>
+        <div class="v-slide"${all.length < 2 ? ' hidden' : ''}><button class="icon-btn" data-v="-1" title="Earlier" aria-label="Earlier">${I.back}</button><input type="range" min="0" max="${all.length - 1}" value="${at}" aria-label="Version" /><button class="icon-btn" data-v="1" title="Later" aria-label="Later">${I.forward}</button></div>
         <div class="v-text scroll" tabindex="0"><strong></strong><pre></pre></div>`,
       actions: [{ label: 'Cancel', value: null }, { label: 'Use This Version', value: 'use', primary: true }],
       onMount(sheet) {
         const range = $('input', sheet);
+        const names = () => {
+          $('.v-named', sheet).innerHTML = saved()
+            .map((v) => `<span class="${named === v ? 'on' : ''}"><button data-named="${esc(v.id)}" title="${esc(longDate(v.at))}">${I.starFill}<b>${esc(v.name)}</b><small>${esc(PV.formatDate(v.at))}</small></button><button class="gone" data-named-gone="${esc(v.id)}" title="Remove this name" aria-label="Remove ${esc(v.name)}">${I.close}</button></span>`)
+            .join('');
+        };
         const draw = () => {
-          const v = all[at];
-          const now = at === all.length - 1;
+          const v = named || all[at];
+          const now = !named && at === all.length - 1;
           range.value = at;
           range.setAttribute('aria-valuetext', longDate(v.at));
-          $('.v-when', sheet).textContent = `${now ? 'As it is now, since' : 'As it was on'} ${longDate(v.at)}. Version ${at + 1} of ${all.length}.`;
+          $('.v-when', sheet).textContent = named ? `“${v.name}”, from ${longDate(v.at)}.` : `${now ? 'As it is now, since' : 'As it was on'} ${longDate(v.at)}. Version ${at + 1} of ${all.length}.`;
           $('strong', sheet).textContent = v.title || PV.displayTitle({ ...p, title: '', content: v.text });
-          $('pre', sheet).innerHTML = `${esc(v.text.slice(0, v.from))}${v.to > v.from ? `<mark>${esc(v.text.slice(v.from, v.to))}</mark>` : ''}${esc(v.text.slice(v.to))}`;
-          $('.btn-primary', sheet).disabled = now;
+          const { from = 0, to = 0 } = named ? {} : v;
+          $('pre', sheet).innerHTML = `${esc(v.text.slice(0, from))}${to > from ? `<mark>${esc(v.text.slice(from, to))}</mark>` : ''}${esc(v.text.slice(to))}`;
+          $('.btn-primary', sheet).disabled = now || (named && v.text === p.content && v.title === p.title);
           $('[data-v="-1"]', sheet).disabled = !at;
-          $('[data-v="1"]', sheet).disabled = now;
+          $('[data-v="1"]', sheet).disabled = at === all.length - 1;
+          names();
         };
         range.addEventListener('input', () => {
+          named = null;
           at = Number(range.value);
           draw();
         });
         sheet.addEventListener('click', (e) => {
           const b = e.target.closest('[data-v]');
-          if (!b) return;
-          at = Math.max(0, Math.min(all.length - 1, at + Number(b.dataset.v)));
+          const n = e.target.closest('[data-named], [data-named-gone]');
+          if (n && n.dataset.named) named = saved().find((v) => v.id === n.dataset.named);
+          else if (n) {
+            p.saved = saved().filter((v) => v.id !== n.dataset.namedGone);
+            if (!p.saved.length) delete p.saved;
+            if (named && named.id === n.dataset.namedGone) named = null;
+            scheduleSave();
+          } else if (b) {
+            named = null;
+            at = Math.max(0, Math.min(all.length - 1, at + Number(b.dataset.v)));
+          } else return;
           draw();
         });
         draw();
         range.focus();
       },
-      validate: () => at < all.length - 1
-    }).then((r) => r && useVersion(p.id, all[at]));
+      validate: () => !!named || at < all.length - 1
+    }).then((r) => r && useVersion(p.id, named ? { ...named, paged: !!named.paged } : all[at]));
   }
 
   function useVersion(id, v) {
     const p = findPrompt(id);
     if (!p) return;
-    const was = { title: p.title, content: p.content, folded: p.folded };
+    const was = { title: p.title, content: p.content, folded: p.folded, paged: p.paged };
     const set = (to) => {
       const now = findPrompt(id);
       if (!now) return false;
       Object.assign(now, { title: to.title, content: to.content, updatedAt: Date.now() });
-      if (to.folded) now.folded = to.folded;
-      else delete now.folded;
+      ['folded', 'paged'].forEach((k) => (to[k] ? (now[k] = to[k]) : delete now[k]));
       return true;
     };
-    set({ title: v.title, content: v.text });
+    set({ title: v.title, content: v.text, paged: v.paged === undefined ? window.PVWriting.pages(v.text).length > 1 : v.paged });
     remember('Went back to a version', () => set(was));
     scheduleSave();
     renderAll();
@@ -3197,6 +3409,7 @@
     if (PV.isLink(p)) return linkMenuItems(p);
     return [
       { label: 'Copy Prompt', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      { label: 'Copy As…', action: (pos) => openMenu(copyItems(p), pos) },
       sendItem(p),
       PV.extractVariables(p.content).length ? { label: 'Copy Without Filling Blanks', action: () => copyPrompt(p, true) } : null,
       { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
@@ -3209,7 +3422,8 @@
       { label: 'Move to Category…', icon: I.folder, action: (pos) => openMenu(categoryMenuItems(p), pos) },
       addTagItem(p),
       { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
-      history[p.id] ? { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) } : null,
+      history[p.id] || p.saved ? { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) } : null,
+      shareItem(p),
       { sep: true },
       { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) },
       { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
@@ -3267,6 +3481,22 @@
         m.append(row);
         return;
       }
+      if (it.signs) {
+        const row = document.createElement('div');
+        row.className = 'menu-signs';
+        it.signs.forEach((s) => {
+          const b = document.createElement('button');
+          b.textContent = s;
+          b.setAttribute('aria-label', `Insert ${s}`);
+          b.addEventListener('click', () => {
+            closeMenu();
+            it.onPick(s);
+          });
+          row.append(b);
+        });
+        m.append(row);
+        return;
+      }
       if (it.heading) {
         const h = document.createElement('div');
         h.className = 'menu-heading';
@@ -3277,7 +3507,7 @@
       const b = document.createElement('button');
       b.className = 'menu-item' + (it.danger ? ' danger' : '');
       b.setAttribute('role', 'menuitem');
-      const lead = it.checked ? I.check : it.dot ? `<span class="dot c-${it.dot}"></span>` : it.icon || '';
+      const lead = it.checked ? I.check : it.bar ? `<i class="role r-${it.bar}"></i>` : it.dot ? `<span class="dot c-${it.dot}"></span>` : it.icon || '';
       b.innerHTML = `<span class="check">${lead}</span><span class="label">${esc(it.label)}</span>${
         it.hint ? `<span class="hint">${esc(it.hint)}</span>` : ''
       }`;
@@ -3530,7 +3760,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'buzz'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'buzz', 'roleColors', 'tagIdeas', 'showBots'];
   const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
   const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
 
@@ -3558,7 +3788,7 @@
   }
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
-  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.2', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel() });
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.4', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
   /** Ambren's own license, and those of everything in it. The texts are only loaded for this. */
@@ -3626,6 +3856,14 @@
     'New versions': 'update upgrade internet',
     Licenses: 'open source gpl copyright credits legal about',
     'First steps': 'onboarding welcome tutorial setup',
+    'Good to know': 'terms of use license warranty privacy open source gpl',
+    'Font': 'letters typeface text',
+    'Size of the text': 'font letters larger smaller',
+    'Colors in the margin': 'role instructions context example',
+    'Words to leave alone': 'check filler vague',
+    'Tags that may fit': 'suggest suggestions',
+    'Deleted things': 'trash bin recently deleted days',
+    'Categories': 'off phone private apart',
     Position: 'left right bottom',
     'Moving colors': 'background animation gradient',
     'Words while': 'live dictation voice',
@@ -3636,6 +3874,7 @@
   // The categories, in order: [id, name, icon].
   const PAGES = [
     ['you', 'You', 'person'],
+    ['writing', 'Writing', 'pencil'],
     ['appearance', 'Appearance', 'brush'],
     ['dock', 'Dock', 'dock'],
     ['home', 'Home & Calendar', 'home'],
@@ -3647,7 +3886,7 @@
     ['phone', 'Phone', 'phone'],
     ['help', 'Updates & Help', 'refresh']
   ];
-  if (Mobile.on) PAGES.unshift(['phone', 'Computer', 'window'], ...PAGES.splice(0).filter(([id]) => id !== 'phone').map((p) => (p[0] === 'help' ? ['help', 'Updates', 'refresh'] : p)));
+  if (Mobile.on) PAGES.unshift(['phone', 'Computer', 'window'], ...PAGES.splice(0).filter(([id]) => id !== 'phone'));
 
   /** What's only for Windows. A phone keeps it out of sight. */
   const PC_PAGES = ['voice'];
@@ -3655,7 +3894,7 @@
   function trimSettings(body) {
     $$(PC_ROWS, body).forEach((b) => b.closest('.settings-row').classList.add('pc'));
     $('[data-set=export]', body).closest('.settings-group').classList.add('pc');
-    $('[data-set=welcome]', body).closest('.settings-group').classList.add('pc');
+    $('[data-set=shortcuts]', body).closest('.settings-row').classList.add('pc');
     PC_PAGES.forEach((id) => $(`.set-page[data-page=${id}]`, body).classList.add('pc'));
     const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) walk.currentNode.data = walk.currentNode.data
@@ -3701,13 +3940,26 @@
         ${page('you', `
         <div class="settings-group" id="you-group"><div class="settings-card">
           <div class="settings-row you-row"><button class="me large" data-set="picture" title="Choose a picture" aria-label="Choose a picture"></button><div class="lbl">Your picture<small>Next to the greeting on the home screen. It stays on this computer.</small></div>
-            <button class="btn" data-set="picture">Choose…</button><button class="btn" data-set="noPicture">Remove</button></div>
+            <button class="btn" data-set="adjustPicture">Adjust…</button><button class="btn" data-set="picture">Choose…</button><button class="btn" data-set="noPicture">Remove</button></div>
           <div class="settings-row"><div class="lbl">Your name<small>For the greeting. It stays on this computer.</small></div>
             <input class="text-field your-name" data-name maxlength="40" spellcheck="false" autocomplete="off" aria-label="Your name" value="${esc(settings().name)}" /></div>
         </div></div>
         <div class="settings-group"><h3>Looking back</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Your year in numbers<small>What you copied, wrote and saved, and the prompts you used most.</small></div><button class="btn" data-set="year">Show ${new Date().getFullYear()}</button></div>
           <div class="settings-row"><div class="lbl">This month in numbers</div><button class="btn" data-set="month">Show</button></div>
+        </div></div>`)}
+        ${page('writing', `
+        <div class="settings-group"><h3>Text</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Font</div>${choice('writeFont', Object.entries(PV.WRITE_FONTS), 'Font')}</div>
+          ${slider('writeSize', 24, 'Size of the text', ['Small', 'Large'], 13)}
+          <p class="write-sample" aria-hidden="true">Explain it to me in three simple sentences.</p>
+          ${toggle('roleColors', 'Colors in the margin', 'A line that begins with “Instructions:”, “Context:” or “Example:” starts a part with a color of its own next to it.')}
+        </div></div>
+        <div class="settings-group"><h3>Help while writing</h3><div class="settings-card">
+          ${toggle('tagIdeas', 'Tags that may fit', 'Shows a few under the tags of a prompt. One click adds one.')}
+          ${toggle('showBots', 'Chatbot in the list', 'Shows which chatbot a prompt works best with. You choose it in the menu of a prompt.')}
+          <div class="settings-row"><div class="lbl">Words to leave alone<small>Check doesn’t point these out. Put commas between them.</small></div>
+            <input class="text-field" data-plain maxlength="600" spellcheck="false" autocomplete="off" placeholder="just, really" aria-label="Words to leave alone" value="${esc(settings().plainWords.join(', '))}" /></div>
         </div></div>`)}
         ${page('appearance', `
         ${miniature()}
@@ -3843,10 +4095,13 @@
 `)}
         ${page('library', `
         <div class="settings-group" id="backup-group"><h3>Backups</h3><div class="settings-card">
-          ${toggle('backup', 'A backup every day', 'One small file with everything: prompts, links, calendar, settings, earlier versions, pictures and your own sounds. The last seven days stay, and one for every month.')}
+          ${toggle('backup', 'A backup every day', 'One small file with everything: prompts, links, calendar, settings, earlier versions, pictures and your own sounds. The last seven days stay, and one for every month. Once a week Ambren tries whether the latest one opens.')}
           <div class="settings-row"><div class="lbl">Where they go<small class="path" id="backup-where"></small></div><button class="btn" data-set="backupFolder">Choose…</button></div>
           <div class="settings-row"><div class="lbl">Back up now<small id="backup-hint"></small></div><button class="btn" data-set="backupNow">Back Up</button></div>
           <div class="settings-row"><div class="lbl">Go back to a backup<small>What you have now is backed up first.</small></div><button class="btn" data-set="restore">Choose…</button></div>
+        </div></div>
+        <div class="settings-group"><h3>Recently Deleted</h3><div class="settings-card">
+          <div class="settings-row"><div class="lbl">Deleted things stay<small>After that they’re gone for good.</small></div><button class="select-btn" data-set="keepDeleted"></button></div>
         </div></div>
         <div class="settings-group"><h3>Import and export</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Export your prompts<small>Saves your library to a .json file that you can import later, here or somewhere else.</small></div>
@@ -3871,6 +4126,7 @@
           <div class="settings-row"><div class="lbl">First steps<small>The introduction, once more. Nothing you have is changed unless you choose something.</small></div><button class="btn" data-set="welcome">Show</button></div>
           <div class="settings-row"><div class="lbl">What’s new</div><button class="btn" data-set="tour">Show</button></div>
           <div class="settings-row"><div class="lbl">Keyboard shortcuts</div><button class="btn" data-set="shortcuts">Show</button></div>
+          <div class="settings-row"><div class="lbl">Good to know<small>That Ambren is open source, what stays with you and when it goes online.</small></div><button class="btn" data-set="terms">Show</button></div>
           <div class="settings-row"><div class="lbl">Licenses<small>Ambren is free software, made with the work of many others.</small></div><button class="btn" data-set="licenses">Show</button></div>
         </div></div>
         ${aboutHtml}`)}`;
@@ -3903,6 +4159,8 @@
         b.setAttribute('aria-pressed', on);
       });
       drawMe($('.me', body));
+      $('[data-set=adjustPicture]', body).hidden = !s.picture;
+      $('[data-set=keepDeleted]', body).innerHTML = keptFor(s.keepDeleted) + I.chevronDown;
       $('[data-set=noPicture]', body).hidden = !s.picture;
       $('[data-set=noBackdrop]', body).hidden = !s.backdrop;
       const strength = $('#backdrop-strength', body);
@@ -4442,6 +4700,11 @@
         renderHome();
         return;
       }
+      if (e.target.dataset.plain !== undefined) {
+        settings().plainWords = PV.normalizeSettings({ plainWords: e.target.value.split(',') }).plainWords;
+        scheduleSave();
+        return;
+      }
       if (e.target.dataset.ruleValue !== undefined) {
         settings().rules[e.target.closest('.rule').dataset.rule].value = e.target.value;
         scheduleSave();
@@ -4451,6 +4714,7 @@
         const { range } = e.target.dataset;
         if (range === 'strength') setCustom({ strength: e.target.value });
         else paint({ [range]: Number(e.target.value) });
+        if (range === 'writeSize') applyWriting();
         if (range === 'dockSize') dock.size = settings().dockSize;
         if (range === 'backdropStrength') showBackdrop();
       } else if (e.target.dataset.quiet) setQuiet(e.target.value ? { [e.target.dataset.quiet]: e.target.value } : {});
@@ -4519,6 +4783,7 @@
       if (chosen) {
         settings()[chosen.dataset.choose] = chosen.dataset.value;
         if (['dockLeave', 'bubble'].includes(chosen.dataset.choose)) setUpDock();
+        if (chosen.dataset.choose === 'writeFont') applyWriting();
         await apply();
         if (chosen.dataset.choose === 'voiceModel') syncVoice();
         return;
@@ -4643,6 +4908,7 @@
         if (key === 'black') applyTheme(true);
         if (key === 'battery') savePower();
         if (key === 'compact') applyCompact();
+        if (['roleColors', 'tagIdeas', 'showBots'].includes(key)) applyWriting();
         if (key === 'backup' && settings().backup) dailyBackup().then(syncBackup);
         if (key === 'seasonal') seasons.update();
         if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
@@ -4653,7 +4919,13 @@
       else if (key === 'picture') {
         await choosePicture();
         sync();
-      } else if (key === 'noPicture') save({ picture: '' });
+      } else if (key === 'adjustPicture') {
+        await adjustPicture();
+        sync();
+      } else if (key === 'noPicture') {
+        removePicture();
+        sync();
+      }
       else if (key === 'backdrop') {
         await chooseBackdrop();
         sync();
@@ -4674,6 +4946,10 @@
       else if (key === 'travel') await packForTravel();
       else if (key === 'update') pressUpdate();
       else if (key === 'licenses') await showLicenses();
+      else if (key === 'terms') await showTerms();
+      else if (key === 'keepDeleted') {
+        pick(b, PV.KEEP_DELETED.map((n) => ({ label: keptFor(n), checked: settings().keepDeleted === n, action: () => keepDeletedFor(n).then(sync) })));
+      }
       else if (['welcome', 'tour', 'shortcuts'].includes(key)) {
         closeSheets();
         ({ welcome: () => startWelcome(true), tour: () => openTour(), shortcuts: showShortcuts })[key]();
@@ -4687,6 +4963,36 @@
         await api.openDataFolder();
       }
     });
+  }
+
+  const keptFor = (n) => (n ? plural(n, 'day') : 'Until you delete them');
+  /** How long deleted things stay. When some of them would go now, it asks first. */
+  async function keepDeletedFor(n) {
+    const old = n ? state.lib.prompts.filter((p) => p.deletedAt && Date.now() - p.deletedAt > n * 24 * 3600e3).length : 0;
+    if (old && !(await confirmSheet({ title: `Keep them ${plural(n, 'day')}?`, message: `${plural(old, 'item')} ${old === 1 ? 'was' : 'were'} deleted longer ago than that, and ${old === 1 ? 'goes' : 'go'} for good the next time Ambren starts.`, confirm: `Keep ${plural(n, 'Day')}`, danger: true }))) return;
+    settings().keepDeleted = n;
+    scheduleSave();
+  }
+
+  /** The font and size of prompts, and what's shown with them. */
+  function applyWriting(quietly) {
+    const { writeFont, writeSize } = settings();
+    document.documentElement.dataset.write = writeFont;
+    document.documentElement.style.setProperty('--write-size', writeSize);
+    if (quietly) return;
+    renderDetail();
+    renderList();
+    tellOwns();
+  }
+
+  /** What's good to know about Ambren, to read again. */
+  async function showTerms() {
+    const r = await openSheet({
+      wide: true,
+      html: `<h2>Good to know</h2>${window.PVWelcome.termsHtml(Mobile.on)}`,
+      actions: [{ label: 'Read the License', value: 'license', left: true }, { label: 'Done', value: 'ok', primary: true }]
+    });
+    if (r && r.value === 'license') await showLicenses();
   }
 
   const goalLabel = (n) => (n ? (n === 7 ? 'Every day' : plural(n, 'day')) : 'No goal');
@@ -4832,7 +5138,7 @@
   let examples = new Set(); // what the app came with, which better examples may replace
 
   /** `again` is from Settings: then everything that's there stays. */
-  function startWelcome(again) {
+  function startWelcome(again, then) {
     if (state.welcome) return;
     if (!again) examples = new Set(state.lib.prompts.map((p) => p.id));
     if (state.view !== 'home') setView('home');
@@ -4841,6 +5147,23 @@
       plural,
       settings,
       portable: state.info.portable,
+      phone: Mobile.on,
+      again,
+      computer: () => (devices.targets()[0] || {}).name || '',
+      connect: () => devices.connect(),
+      readLicense: showLicenses,
+      drawMe,
+      choosePicture: () => (settings().picture ? adjustPicture() : choosePicture()),
+      lockHtml: pocket ? pocket.lockHtml : '',
+      mountLock: (el) => pocket && pocket.mountLock(el),
+      pressLock: (b) => pocket && pocket.pressLock(b),
+      async chooseFolder() {
+        const folder = await api.backup.chooseFolder();
+        if (!folder) return;
+        settings().backupFolder = folder;
+        scheduleSave();
+      },
+      folderName: () => folderName(settings().backupFolder),
       hotkeyLabel,
       chooseHotkey,
       chooseGoal,
@@ -4863,6 +5186,8 @@
         }
       },
       useStarters(ids) {
+        // The empty categories it came with make room for the ones you choose.
+        if (!again) state.lib.categories = state.lib.categories.filter((c) => state.lib.prompts.some((p) => p.categoryId === c.id));
         examples = new Set(window.PVStarters.apply(PV, state.lib, ids, { instead: again ? new Set() : examples }).concat(again ? [] : [...examples]));
         scheduleSave();
         ensureSelection();
@@ -4904,6 +5229,7 @@
         Object.assign(settings(), { welcomed: true, tour: state.info.version || '', milestones: PV.reachedMilestones(state.lib) });
         scheduleSave();
         setView('home');
+        if (then) then();
         if (skipped) return;
         Intro.assemble();
         setTimeout(confetti, 650);
@@ -5117,7 +5443,10 @@
     'voice-done': () => voice.finish(),
     'voice-cancel': () => voice.cancel(),
     peek: () => togglePeek(),
-    mark: () => state.editor && state.editor.highlight(),
+    mark: () => studio.highlight(),
+    check: () => studio.toggle(),
+    'pick-bot': (el) => openMenu(botItems(selected()), el),
+    'share-here': (el) => openMenu([shareItem(selected())], el),
     checklist: () => state.editor && state.editor.checklist(),
     archive: () => toggleArchive(selected()),
     rate: (el) => {
@@ -5138,7 +5467,7 @@
     'home-arrange': () => openSettings('home-group'),
     'home-picture': (el) =>
       settings().picture
-        ? openMenu([{ label: 'Another Picture…', icon: I.image, action: choosePicture }, { label: 'Remove', icon: I.trash, danger: true, action: () => setPicture('') }], el)
+        ? openMenu(pictureItems(), el)
         : choosePicture(),
     surprise: () => surprise(),
     'use-title': (el) => {
@@ -5197,7 +5526,9 @@
       }
       openMenu(
         [
-          { label: 'Insert…', icon: I.braces, action: (pos) => openMenu(insertMenuItems(), pos) },
+          { label: 'Insert…', icon: I.braces, action: (pos) => openMenu(studio.insertMenu(), pos) },
+          { label: 'Add a Page…', icon: I.duplicate, action: () => studio.addPage(p) },
+          { label: 'Copy As…', icon: I.copy, action: (pos) => openMenu(copyItems(p), pos) },
           sendItem(p),
           { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
           { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
@@ -5207,7 +5538,10 @@
           PV.extractVariables(p.content).length ? { label: 'Export Without Filling Blanks…', pc: true, action: () => exportMarkdown(p, true) } : null,
           { sep: true },
           { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
+          { label: 'Save This Version…', icon: I.star, action: () => nameVersion(p) },
           { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) },
+          { label: 'Works Best With…', icon: I.sparkle, hint: p.bot || '', action: (pos) => openMenu(botItems(p), pos) },
+          shareItem(p),
           { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
           { label: 'Move to Category…', icon: I.folder, action: () => openMenu(categoryMenuItems(p), $('[data-action="pick-category"]') || el) },
           { sep: true },
@@ -5320,6 +5654,11 @@
       if (state.sheet) return;
       const pos = { x: e.clientX, y: e.clientY };
       if (state.peek) return;
+      const main = e.target.closest('[data-action=main]');
+      if (main && selected() && !selected().deletedAt && !PV.isLink(selected())) {
+        openMenu(copyItems(selected()), main);
+        return;
+      }
       if (e.target.closest('#dock')) {
         const names = { left: 'Left', bottom: 'Bottom', right: 'Right' };
         openMenu([{ heading: 'Dock Position' }, ...PV.DOCK_SIDES.map((s) => ({ label: names[s], checked: settings().dock === s, action: () => moveDock(s) })), { sep: true }, { label: 'Dock Settings…', icon: I.gear, action: () => openSettings('dock-group') }], pos);
@@ -5545,12 +5884,15 @@
 
   let devices = null; // the connection, see devices.js
   let pocket = null; // what's only on a phone, see pocket.js
-  let ownMark = ''; // the mark of what's shared of this library, until something changes
+  let ownMark = {}; // the marks of what's shared with each device, until something changes
 
-  /** Takes over what came from another device. `now` is when. */
-  function takeIn(taken, lost, now) {
+  /** Takes over what came from a device. `now` is when, and `already` has what was changed for it before this. */
+  function takeIn(taken, lost, now, device, already = new Set()) {
     keepHistory(); // what was written here since the last save
-    const { changed, any } = window.PVSync.apply(state.lib, taken, history, now, lost);
+    const done = window.PVSync.apply(state.lib, taken, history, now, lost, device);
+    const { changed } = done;
+    const any = done.any || already.size > 0;
+    already.forEach((id) => changed.add(id));
     if (lost.length) historyDirty = true;
     changed.forEach((id) => {
       const p = findPrompt(id);
@@ -5558,7 +5900,7 @@
       if (!p) known.delete(id);
       else if (!PV.isLink(p)) known.set(id, { text: p.content, title: p.title, at: p.updatedAt });
     });
-    ownMark = '';
+    ownMark = {};
     dirty = true;
     if (!any) return;
     settings().milestones = PV.reachedMilestones(state.lib); // they were celebrated where they were reached
@@ -5574,9 +5916,15 @@
       if (!changed.has(p.id)) return;
       const title = $('#title-input');
       if (title.value !== p.title) title.value = p.title;
-      const { field } = state.editor;
+      let { field } = state.editor;
       const at = [field.selectionStart, field.selectionEnd];
-      state.editor.load();
+      const inText = document.activeElement === field;
+      if (pagesShown === pageNames(p)) state.editor.load();
+      else {
+        renderDetail();
+        ({ field } = state.editor);
+        if (inText) field.focus({ preventScroll: true });
+      }
       field.setSelectionRange(...at);
       renderText(p);
       updateMeta(p);
@@ -5593,7 +5941,13 @@
       ask: confirmSheet,
       alert: alertSheet,
       lib: () => state.lib,
-      mark: () => ownMark || (ownMark = window.PVSync.mark(window.PVSync.share(state.lib))),
+      sheet: openSheet,
+      redraw: () => {
+        scheduleSave();
+        renderAll();
+      },
+      plural,
+      mark: (device) => ownMark[device] || (ownMark[device] = window.PVSync.mark(window.PVSync.share(state.lib, device))),
       takeIn,
       received,
       save() {
@@ -5611,7 +5965,7 @@
         state.lib = PV.createDefaultLibrary(Date.now());
         setUpPhone();
         if (api.phone) await api.phone.erase().catch(console.error);
-        await Promise.all([api.save(state.lib), api.kept.save('history', null), api.kept.save('backdrop', null)]);
+        await Promise.all([api.save(state.lib), ...['history', 'backdrop', 'portrait'].map((name) => api.kept.save(name, null))]);
         location.reload();
       }
     });
@@ -5707,10 +6061,12 @@
       if (state.menu) closeMenu();
       else if (devices.scanning) devices.scanning();
       else if (state.sheet) (state.sheet.back || (() => state.sheet.finish(null)))();
+      else if (state.welcome) return state.welcome.back();
       else if (state.fill) state.fill.finish(null);
       else if (state.searching || (state.query && !state.openId)) endSearch();
+      else if (studio.checking && document.documentElement.classList.contains('page-open')) studio.toggle(false);
       else if (closePage()) return true;
-      else if (state.view !== 'home' && !$('.phone-hello')) goTo('home');
+      else if (state.view !== 'home') goTo('home');
       else return false;
       return true;
     };
@@ -5737,11 +6093,11 @@
         applyTheme();
       }
       if (!settings().welcomed) {
-        if (devices.hello) await devices.hello();
-        settings().welcomed = true;
-        scheduleSave();
-        setView('home');
-      } else if (devices.exchange) devices.exchange();
+        await new Promise((done) => startWelcome(false, done));
+      } else {
+        if (devices.exchange) devices.exchange();
+        setTimeout(tourOnce, 900);
+      }
       await takeShared();
       nowAndThen();
     } catch (err) {
@@ -5919,6 +6275,7 @@
       setUpDock();
       showBackdrop();
       document.documentElement.classList.toggle('compact', settings().compact);
+      applyWriting(true);
       watchPower();
       window.PVSound.setOwn(settings().ownClick && settings().ownClick.sound);
       bindEvents();

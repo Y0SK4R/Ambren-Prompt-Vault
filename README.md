@@ -11,15 +11,16 @@ I created this app to save, organize and copy my AI prompts. It's an app for Win
 ## What it does
 
 - **Saves prompts** and sorts them with categories, tags and favorites. One click copies them.
-- **Fills in blanks.** Write `{{topic}}` in a prompt and the app asks for it when you copy.
+- **Fills in blanks.** Write `{{topic}}` in a prompt and the app asks for it when you copy. A blank can also be a list of choices, a slider or a large box.
 - **Saves links** to websites, tools and repositories, and sorts them by itself.
 - **Types what you say**, on your own computer, and shows the words while you speak.
-- **Helps with long prompts:** highlights, checklists, and sections that fold away.
+- **Checks a prompt.** It shows what a strong prompt has, and points out filler and vague words.
+- **Helps with long prompts:** pages, highlights, checklists, tables, and sections that fold away.
 - **Shows your days.** A calendar on the home screen marks every day you copied, wrote or saved something, with a goal for the week.
 - **Works from anywhere.** `Ctrl+Shift+Space` opens a small bar on top of what you're doing: type a few letters, press Enter, and the prompt is copied.
 - **Reads your text files.** Drop `.txt` or `.md` files on it and it finds the prompts in them and sorts them.
 - **Keeps everything safe.** It makes one small backup a day, and every prompt can go back to how it was before.
-- **Comes along on your phone.** The Android app has the same prompts and links, over your own Wi-Fi. You connect it once with a QR code, and send things from one to the other. It reads text from a photo, has a widget and a fingerprint lock.
+- **Comes along on your phone.** The Android app has the same prompts and links, over your own Wi-Fi. You connect it once with a QR code, choose what goes where, and send things from one to the other. It works on its own too. It reads text from a photo, has a widget and a fingerprint lock.
 - **Updates itself.**
 
 There's more in the app itself, like themes, colors that move slowly, a dock that leaves as a star, keyboard sounds and a little snow in December.

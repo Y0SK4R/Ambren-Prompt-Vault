@@ -19,13 +19,15 @@ function device(prompts, categories = []) {
     backups: 0,
     arrived: [],
     broken: false,
+    how: { bring: true, give: true },
     get lib() {
       return lib;
     },
     app: {
       lib: () => lib,
-      mark: () => Sync.mark(Sync.share(lib)),
-      takeIn: (state, lost, now) => Sync.apply(lib, state, null, now, lost),
+      mark: (device) => Sync.mark(Sync.share(lib, device)),
+      choose: async () => d.how,
+      takeIn: (state, lost, now, device) => Sync.apply(lib, state, null, now, lost, device),
       async save() {
         if (d.broken) return false;
         disk = copy(lib);
@@ -223,4 +225,66 @@ test('going back to a backup on the phone reaches the computer, and what’s new
   same(pc, phone);
   assert.deepEqual(pc.lib.prompts.map((p) => p.id).sort(), ['a', 'b', 'new', 'old']);
   assert.deepEqual(['a', 'b'].map((id) => pc.find(id).content), ['Text of a', 'Written meanwhile']);
+});
+
+test('the first time you choose what comes along', async () => {
+  const cats = (id) => [{ id: `w${id}`, name: 'Work', color: 'blue' }, { id: `own${id}`, name: `Own ${id}`, color: 'red' }];
+  for (const [bring, give] of [[true, true], [true, false], [false, true], [false, false]]) {
+    const pc = device([text('p1', { categoryId: 'ownpc' }), text('p2'), text('both', { id: 'x1', title: 'Same', content: 'Same' })], cats('pc'));
+    const phone = device([text('m1', { categoryId: 'ownm' }), text('m2'), text('both', { id: 'x2', title: 'Same', content: 'Same' })], cats('m'));
+    phone.how = { bring, give };
+    pc.lib.settings.lastWrite = { id: 'p2', at: 1, when: T, words: 'T', on: 'computer' };
+    // The connection breaks twice before it works.
+    await assert.rejects(Exchange.exchange(phone.app, async (m) => (m.type === 'meet' ? line(pc)(m) : Promise.reject('cut'))));
+    phone.crash();
+    phone.how = null; // it isn't asked again
+    await assert.rejects(Exchange.exchange(phone.app, line(pc, { cut: true })));
+    pc.crash();
+    pc.lib.prompts.push(Lib.normalizePrompt(text('new'), T));
+    const seen = [];
+    await Exchange.exchange(phone.app, async (m) => (seen.push(m), line(pc)(m)));
+    const on = (d) => d.lib.prompts.map((p) => p.title).sort();
+    const say = JSON.stringify([bring, give]);
+    assert.deepEqual(on(pc), ['Same', ...(give ? ['m1', 'm2'] : []), 'new', 'p1', 'p2'], say);
+    assert.deepEqual(on(phone), ['Same', 'm1', 'm2', 'new', ...(bring ? ['p1', 'p2'] : [])], say);
+    if (!give) assert.ok(!/m1|m2|Own m/.test(JSON.stringify(seen)), 'it never leaves the phone');
+    if (!bring) assert.ok(!/p1|p2|Own pc/.test(JSON.stringify(phone.lib)));
+    assert.equal(phone.lib.categories.filter((c) => c.name === 'Work').length, 1, say + JSON.stringify([phone.lib.categories, pc.lib.categories]));
+    assert.equal(phone.lib.settings.joining, null);
+    assert.equal(await Exchange.exchange(phone.app, line(pc)), 'same', say);
+    // Later it's shared after all.
+    [[pc, 'phone1'], [phone, 'computer']].forEach(([d, from]) => d.lib.prompts.forEach((p) => Sync.setApart(p, from, false)));
+    await Exchange.exchange(phone.app, line(pc));
+    assert.deepEqual(on(phone), on(pc), say);
+    assert.equal(on(pc).length, 6);
+    assert.deepEqual(phone.lib.categories.map((c) => c.name).sort(), ['Own m', 'Own pc', 'Work']);
+  }
+});
+
+test('nothing happens until you chose, and an empty side asks nothing', async () => {
+  const pc = device([text('a')]);
+  const phone = device([text('b')]);
+  phone.how = null;
+  assert.equal(await Exchange.exchange(phone.app, line(pc)), 'choose');
+  assert.deepEqual([pc.lib.prompts.length, phone.lib.prompts.length, pc.backups], [1, 1, 0]);
+  const empty = device([]);
+  assert.equal(await Exchange.exchange(phone.app, line(empty)), 'done');
+  assert.deepEqual(empty.lib.prompts.map((p) => p.id), ['b']);
+});
+
+test('what stays off one phone still goes to another', async () => {
+  const pc = device([text('a'), text('b')]);
+  const one = device([text('m')]);
+  one.how = { bring: false, give: true };
+  const two = device([]);
+  await Exchange.exchange(one.app, line(pc));
+  await Exchange.exchange(two.app, line(pc, { id: 'phone2' }));
+  two.write('a', 'Changed on two', T + 5);
+  await Exchange.exchange(two.app, line(pc, { id: 'phone2' }));
+  await Exchange.exchange(one.app, line(pc));
+  assert.deepEqual([one, two, pc].map((d) => d.lib.prompts.map((p) => p.id).sort().join()), ['m', 'a,b,m', 'a,b,m']);
+  assert.deepEqual(pc.find('a').apart, ['phone1']);
+  assert.equal(two.find('a').apart, undefined);
+  Sync.forget(pc.lib, () => true);
+  assert.equal(pc.find('a').apart, undefined);
 });

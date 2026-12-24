@@ -118,7 +118,7 @@
               .sort((a, b) => (b.lastUsedAt || b.updatedAt) - (a.lastUsedAt || a.updatedAt))
               .slice(0, 40)
               .map((p) => {
-                const text = PV.plainText(p.content);
+                const text = PV.plainText(PV.pageText(p)); // the first page
                 const blanks = PV.extractBlanks(text).length > 0;
                 return { id: p.id, title: PV.displayTitle(p), words: blanks ? 'Fill in and copy' : PV.snippet(p), ...(blanks ? {} : { text }) };
               })

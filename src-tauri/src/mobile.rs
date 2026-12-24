@@ -64,6 +64,12 @@ async fn phone_buzz(android: State<'_, Android>, kind: String) -> Result<Value, 
     android.ask("buzz", json!({ "kind": kind })).await
 }
 
+/// Copies a text together with its formatting, for apps that can use it.
+#[tauri::command]
+async fn phone_copy(android: State<'_, Android>, text: String, html: String) -> Result<Value, String> {
+    android.ask("copy", json!({ "text": text, "html": html })).await
+}
+
 /// Whether what's behind Android's own bars is dark, so that their icons can be read.
 #[tauri::command]
 async fn phone_bars(android: State<'_, Android>, dark: bool) -> Result<Value, String> {
@@ -286,6 +292,7 @@ fn main() {
             phone_ready,
             phone_shared,
             phone_buzz,
+            phone_copy,
             phone_bars,
             phone_lock,
             phone_widget,

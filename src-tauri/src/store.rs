@@ -15,8 +15,8 @@ pub struct Store {
     pub dir: PathBuf,
 }
 
-/// How prompts were before, and the picture behind everything.
-pub const KEPT: [&str; 2] = ["history", "backdrop"];
+/// How prompts were before, the picture behind everything, and the whole of the one next to your name.
+pub const KEPT: [&str; 3] = ["history", "backdrop", "portrait"];
 
 enum Read {
     Missing,
@@ -145,7 +145,7 @@ impl Store {
         }
         for file in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
             let name = file.file_name().to_string_lossy().into_owned();
-            if ["library.", "history.", "backdrop."].iter().any(|n| name.starts_with(n)) {
+            if ["library.", "history.", "backdrop.", "portrait."].iter().any(|n| name.starts_with(n)) {
                 let _ = fs::remove_file(file.path());
             }
         }

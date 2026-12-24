@@ -1,7 +1,7 @@
 /*
  * The text field of a prompt or note. It's an ordinary text field with two layers around it: a
- * mirror behind it that draws colors, and a margin above it with the arrows that fold sections
- * and the boxes of checklists. The field shows folded sections as "⋯"; the item keeps the whole text.
+ * mirror behind it that draws colors, and a margin above it with the arrows that fold sections, the
+ * boxes of checklists, the colors of parts and the handle that moves a paragraph. The field shows folded sections as "⋯"; the item keeps the whole text.
  */
 (function () {
   'use strict';
@@ -11,16 +11,64 @@
   const I = window.ICONS;
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+  const PER_PAGE = 1000; // folded headings are numbered per page
+
+  /** A page of a prompt, or the whole prompt without pages, as { content, folded } to read and to change. */
+  function view(p, at = 0) {
+    const all = PV.pagesOf(p);
+    const n = Math.min(at, all.length - 1);
+    const mine = (x) => Math.floor(x / PER_PAGE) === n;
+    return {
+      get content() {
+        return PV.pageText(p, at);
+      },
+      set content(text) {
+        const page = PV.pagesOf(p)[n];
+        // After a line with a name there's always a new line.
+        if (!page) {
+          p.content = text;
+          return;
+        }
+        const [before, after] = [p.content.slice(0, page.start), p.content.slice(page.end)];
+        p.content = `${before}${before.endsWith('\n') ? '' : '\n'}${text}${after && after[0] !== '\n' ? '\n' : ''}${after}`;
+      },
+      get folded() {
+        return all.length ? (p.folded || []).filter(mine).map((x) => x % PER_PAGE) : p.folded;
+      },
+      set folded(list) {
+        const next = all.length ? (p.folded || []).filter((x) => !mine(x)).concat((list || []).map((x) => x + n * PER_PAGE)) : list || [];
+        if (next.length) p.folded = next;
+        else delete p.folded;
+      }
+    };
+  }
+
   /**
    * item() is what's being edited, { content, folded }. onEdit(typed) is called after its text
    * changed, onFold() after only a section was folded or unfolded. `simple`: no blanks or comments.
+   * roles() says whether parts such as "Context:" get a color, and extra(text) gives more to mark:
+   * [{ kind, from, to }].
    */
-  function create(root, { item, simple, onEdit, onFold }) {
+  function create(root, { item, simple, onEdit, onFold, roles, extra }) {
     const mirror = root.querySelector('.mirror');
     const field = root.querySelector('textarea');
     const margin = document.createElement('div');
     margin.className = 'margin';
     root.append(margin);
+    const line = document.createElement('i'); // where a paragraph goes
+    line.className = 'drop-line';
+    line.hidden = true;
+    const grip = document.createElement('button');
+    grip.className = 'para-grip';
+    grip.tabIndex = -1;
+    grip.hidden = true;
+    grip.title = 'Drag to move this paragraph (Alt+↑ or ↓)';
+    grip.setAttribute('aria-label', 'Move this paragraph');
+    grip.innerHTML = I.grip;
+    const lifted = document.createElement('i');
+    lifted.className = 'lifted';
+    lifted.hidden = true;
+    root.append(lifted, line, grip);
     const scroller = root.closest('.detail-scroll');
     let bodies = []; // the hidden texts of folded sections
     let mine = false; // a change made here, not typed
@@ -43,12 +91,13 @@
       field.inert = preview != null;
       let html = preview;
       if (preview == null) {
-        html = PV.editorParts(field.value, simple)
+        html = PV.editorParts(field.value, simple, extra ? extra(field.value) : [])
           .map(({ text, kinds }) => (kinds.length ? `<mark class="${kinds.map((k) => 'w-' + k).join(' ')}">${esc(text)}</mark>` : esc(text)))
           .join('');
       }
       html += '\u200b';
       if (html !== drawn) mirror.innerHTML = drawn = html;
+      spots = null;
       place();
     }
 
@@ -56,6 +105,11 @@
     function place() {
       let html = '';
       if (!root.classList.contains('filling')) {
+        const parts = !simple && roles && roles() ? W.roles(field.value) : [];
+        if (parts.length) {
+          const at = heights(parts.flatMap((r) => [r.from, r.to]));
+          parts.forEach((r, i) => (html += `<i class="role r-${r.role}" style="top: ${at[2 * i][0]}px; height: ${at[2 * i + 1][1] - at[2 * i][0]}px"></i>`));
+        }
         const { headings, checks } = showing();
         const at = (selector) => Array.from(mirror.querySelectorAll(selector));
         const heads = at('.w-head');
@@ -79,9 +133,8 @@
       const p = item();
       const { text, folded } = PV.unfoldText(field.value, bodies);
       const same = text === p.content;
-      p.content = text;
-      if (folded.length) p.folded = folded;
-      else delete p.folded;
+      if (!same) p.content = text;
+      p.folded = folded;
       draw();
       if (same) onFold();
       else onEdit(typed);
@@ -147,14 +200,20 @@
 
     /* ---------- marking and lists ---------- */
 
-    /** Puts == around the chosen words, or takes it away again. */
-    function highlight() {
+    /** Puts == around the chosen words, or takes it away again. `color` is one of W.COLORS. */
+    function highlight(color = 'yellow') {
+      const sign = color === 'yellow' ? '==' : `==${color}:`;
       if (field.readOnly) return;
       let { selectionStart: a, selectionEnd: b } = field;
       const { value } = field;
       const inside = W.highlights(value).find((h) => h.from <= a && h.to >= b);
       if (inside) {
-        const words = value.slice(inside.from + 2, inside.to - 2);
+        const words = value.slice(inside.from + inside.lead, inside.to - 2);
+        if (inside.color !== color) {
+          const text = `${sign}${words}==`;
+          replace(inside.from, inside.to, text, [inside.from, inside.from + text.length]);
+          return;
+        }
         replace(inside.from, inside.to, words, [inside.from, inside.from + words.length]);
         return;
       }
@@ -164,14 +223,14 @@
         while (b < value.length && /[\p{L}\p{N}'’-]/u.test(value[b])) b++;
       }
       if (!value.slice(a, b).trim()) {
-        replace(a, b, '==marked words==', [a + 2, a + 14]);
+        replace(a, b, `${sign}marked words==`, [a + sign.length, a + sign.length + 12]);
         return;
       }
       const marked = value
         .slice(a, b)
-        .replace(/==/g, '')
+        .replace(/==(?:(?:green|blue|pink):)?/g, '')
         .split('\n')
-        .map((line) => line.replace(/^(\s*(?:#{1,6} |[-*+] (?:\[[ xX]\] )?)?)(.*?)(\s*)$/, (all, lead, words, tail) => (words && words.search(W.FOLD) < 0 ? `${lead}==${words}==${tail}` : all)))
+        .map((line) => line.replace(/^(\s*(?:#{1,6} |[-*+] (?:\[[ xX]\] )?)?)(.*?)(\s*)$/, (all, lead, words, tail) => (words && words.search(W.FOLD) < 0 ? `${lead}${sign}${words}==${tail}` : all)))
         .join('\n');
       replace(a, b, marked, [a, a + marked.length]);
     }
@@ -212,6 +271,116 @@
       return true;
     }
 
+    /* ---------- paragraphs ---------- */
+
+    let spots = null; // where the paragraphs are: [{ from, to, top, bottom }]
+    let held = null; // the one that's being moved: { i, to }
+    const paragraphs = () => {
+      if (spots) return spots;
+      const all = W.paragraphs(field.value);
+      const at = heights(all.flatMap((p) => [p.from, p.to]));
+      return (spots = all.map((p, i) => ({ ...p, top: at[2 * i][0], bottom: at[2 * i + 1][1] })));
+    };
+
+    function showGrip(i) {
+      const p = i >= 0 && paragraphs().length > 1 && !field.readOnly && !root.classList.contains('filling') ? paragraphs()[i] : null;
+      grip.hidden = !p;
+      if (!p) return;
+      grip.dataset.i = i;
+      grip.style.top = `${p.top}px`;
+    }
+
+    function move(i, to) {
+      const m = W.moveParagraph(field.value, i, to);
+      if (!m) return false;
+      const { from } = paragraphs()[i];
+      const { selectionStart: a, selectionEnd: b } = field;
+      const inside = a >= from && b <= paragraphs()[i].to;
+      const at = m.at + (inside ? a - from : 0);
+      replace(m.from, m.to, m.text, [at, at + (inside ? b - a : 0)]);
+      return true;
+    }
+
+    /** Moves the paragraph with the cursor one up (-1) or down (1). */
+    function shift(by) {
+      if (field.readOnly) return;
+      const all = paragraphs();
+      const i = all.findIndex((p) => p.from <= field.selectionStart && p.to >= field.selectionStart);
+      if (i >= 0 && all[i + by]) move(i, i + by);
+    }
+
+    const coarse = window.matchMedia('(pointer: coarse)');
+    root.addEventListener('pointermove', (e) => {
+      if (held || e.pointerType === 'touch') return;
+      const y = e.clientY - root.getBoundingClientRect().top;
+      showGrip(paragraphs().findIndex((p) => y >= p.top - 6 && y <= p.bottom + 6));
+    });
+    root.addEventListener('pointerleave', () => held || coarse.matches || showGrip(-1));
+    // With a finger, the paragraph you're in has the handle.
+    const follow = () => {
+      if (!coarse.matches || held) return;
+      if (document.activeElement !== field) showGrip(-1);
+      else showGrip(paragraphs().findIndex((p) => p.from <= field.selectionStart && p.to >= field.selectionStart));
+    };
+    field.addEventListener('focus', () => setTimeout(follow));
+    field.addEventListener('blur', () => setTimeout(follow, 120));
+    field.addEventListener('keyup', follow);
+    field.addEventListener('pointerup', () => setTimeout(follow));
+
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      e.preventDefault(); // the cursor stays in the text
+      const all = paragraphs();
+      const i = Number(grip.dataset.i);
+      if (!all[i]) return;
+      held = { i, to: i };
+      grip.setPointerCapture(e.pointerId);
+      root.classList.add('moving');
+      lifted.hidden = false;
+      lifted.style.cssText = `top: ${all[i].top}px; height: ${all[i].bottom - all[i].top}px`;
+      let y = e.clientY;
+      let timer = 0;
+      const place = () => {
+        const at = y - root.getBoundingClientRect().top;
+        let gap = all.findIndex((p) => at < (p.top + p.bottom) / 2);
+        if (gap < 0) gap = all.length;
+        held.to = gap > i ? gap - 1 : gap;
+        line.hidden = held.to === i;
+        const edge = gap === 0 ? all[0].top - 6 : gap === all.length ? all[gap - 1].bottom + 6 : (all[gap - 1].bottom + all[gap].top) / 2;
+        line.style.top = `${edge}px`;
+      };
+      const scroll = () => {
+        const box = scroller && scroller.getBoundingClientRect();
+        if (box && y < box.top + 50) scroller.scrollTop -= 9;
+        else if (box && y > box.bottom - 130) scroller.scrollTop += 9;
+        place();
+        timer = requestAnimationFrame(scroll);
+      };
+      const on = (m) => {
+        y = m.clientY;
+      };
+      const end = (m) => {
+        cancelAnimationFrame(timer);
+        grip.removeEventListener('pointermove', on);
+        ['pointerup', 'pointercancel'].forEach((t) => grip.removeEventListener(t, end));
+        y = m.clientY || y;
+        if (m.type === 'pointerup') place();
+        const { to } = held;
+        held = null;
+        root.classList.remove('moving');
+        line.hidden = lifted.hidden = true;
+        if (m.type === 'pointerup' && to !== i) {
+          move(i, to);
+          showGrip(to);
+        }
+      };
+      grip.addEventListener('pointermove', on);
+      ['pointerup', 'pointercancel'].forEach((t) => grip.addEventListener(t, end));
+      scroll();
+    });
+    grip.addEventListener('mousedown', (e) => e.preventDefault()); // or it would select the text you drag over
+    grip.addEventListener('contextmenu', (e) => e.preventDefault());
+
     /* ---------- events ---------- */
 
     field.addEventListener('input', () => read(!mine));
@@ -243,7 +412,11 @@
         if (h) toggleFold(h);
       } else if (mod && e.shiftKey && !e.altKey && k === 'h') highlight();
       else if (mod && e.shiftKey && !e.altKey && k === 'l') checklist();
-      else if (e.key === 'Tab' && !e.shiftKey && !mod && !e.altKey) document.execCommand('insertText', false, '\t');
+      else if (e.altKey && !mod && !e.shiftKey && (k === 'arrowup' || k === 'arrowdown')) shift(k === 'arrowup' ? -1 : 1);
+      else if (e.key === 'Tab' && !mod && !e.altKey && !field.readOnly && W.nextCell(field.value, field.selectionStart, e.shiftKey)) {
+        const c = W.nextCell(field.value, field.selectionStart, e.shiftKey);
+        replace(c.from, c.to, c.text, c.select);
+      } else if (e.key === 'Tab' && !e.shiftKey && !mod && !e.altKey) document.execCommand('insertText', false, '\t');
       else if (mod || e.altKey || field.readOnly || !listKey(e)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -268,7 +441,42 @@
       if (b.dataset.fold) toggleFold(showing().headings[b.dataset.fold]);
       else toggleCheck(showing().checks[b.dataset.check]);
     });
-    new ResizeObserver(place).observe(mirror);
+    new ResizeObserver(() => {
+      spots = null;
+      place();
+    }).observe(mirror);
+
+    /** [top, bottom] of the lines that these places in the text are on. In order of the text it's one walk. */
+    function heights(places) {
+      const base = mirror.getBoundingClientRect().top;
+      const walk = document.createTreeWalker(mirror, NodeFilter.SHOW_TEXT);
+      const spot = document.createRange();
+      let n = walk.nextNode();
+      let start = 0;
+      return places.map((at) => {
+        while (n && at >= start + n.length) {
+          start += n.length;
+          n = walk.nextNode();
+        }
+        if (!n) return [0, 0];
+        const x = at - start;
+        spot.setStart(n, x);
+        spot.setEnd(n, x + 1);
+        let r = spot.getBoundingClientRect();
+        if (n.data[x] === '\n' && x) {
+          // The end of a line is where its last letter is.
+          spot.setStart(n, x - 1);
+          spot.setEnd(n, x);
+          if (n.data[x - 1] !== '\n') r = spot.getBoundingClientRect();
+        }
+        if (!r.height) {
+          spot.selectNode(n);
+          r = spot.getBoundingClientRect();
+          return [r.bottom - 24 - base, r.bottom - base];
+        }
+        return [r.top - base, r.bottom - base];
+      });
+    }
 
     /** Where on the screen a place in the text is. */
     function heightAt(at) {
@@ -293,6 +501,12 @@
       draw,
       highlight,
       checklist,
+      replace,
+      /** Makes the text another one, so that Ctrl+Z takes it back in one go. */
+      change(text) {
+        const [from, cut, put] = W.difference(field.value, text);
+        if (cut || put) replace(from, from + cut, put);
+      },
       fold() {
         const h = headingAtCursor();
         if (h) toggleFold(h);
@@ -301,8 +515,8 @@
       /** Folds every section, or opens them all when some are folded. */
       foldAll() {
         const all = PV.outline(item().content).headings.filter((h) => h.folds).map((h) => h.index);
-        if (item().folded) delete item().folded;
-        else item().folded = all;
+        const p = item();
+        p.folded = p.folded && p.folded.length ? [] : all;
         load();
         onFold();
         return all.length > 0;
@@ -322,10 +536,10 @@
         const html = PV.splitBlanks(h.text, values, text)
           .map((b) => (b.name ? `<mark class="${b.value ? 'filled' : ''}${b.name === now ? ' now' : ''}">${esc(b.value || `{{${b.name}}}`)}</mark>` : esc(b.text)))
           .join('');
-        return h.marked ? `<span class="w-marked">${html}</span>` : html;
+        return h.marked ? `<span class="w-marked w-${h.color}">${html}</span>` : html;
       })
       .join('');
   }
 
-  window.PVEditor = { create, previewHtml };
+  window.PVEditor = { create, previewHtml, view };
 })();

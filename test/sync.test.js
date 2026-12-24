@@ -165,8 +165,8 @@ function world(devices, random) {
     const sent = Sync.share(phone.lib);
     const message = JSON.parse(JSON.stringify({ mark: phone.base && Sync.mark(phone.base), state: sent, now: now + phone.ahead }));
     if (trouble === 'question') return;
-    const { state: s, lost, memory } = Sync.answer(computer.memory[phone.id], Sync.share(computer.lib), message, now);
-    Sync.apply(computer.lib, s, {}, now, lost);
+    const { state: s, lost, memory } = Sync.answer(computer.memory[phone.id], computer.lib, message, now, phone.id);
+    Sync.apply(computer.lib, s, {}, now, lost, phone.id);
     computer.memory[phone.id] = JSON.parse(JSON.stringify(memory));
     if (during) during();
     if (trouble === 'answer') return;
@@ -250,6 +250,61 @@ test('three devices, a bad network and hundreds of changes end the same everywhe
       assert.equal(Sync.mark(p.base), mark, 'and then it’s quiet');
     });
   }
+});
+
+test('a category that stays off the phones comes and goes without losing anything', () => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const random = numbers(seed * 7);
+    const any = (list) => list[Math.floor(random() * list.length)];
+    const { computer, phones, exchange } = world(['p', 'q'], random);
+    phones.forEach((p) => (p.ahead = 0));
+    let now = T;
+    let made = 0;
+    const alive = new Map(); // id: the texts it has had
+    computer.lib.categories.push({ id: 'secret', name: 'Secret', color: 'red' });
+    phones.forEach((p) => exchange(p, now));
+    const off = () => computer.lib.categories.find((c) => c.id === 'secret').off;
+    for (let i = 0; i < 120; i++) {
+      now += Math.floor(random() * 5 * MIN);
+      const r = random();
+      if (r < 0.12) {
+        const c = computer.lib.categories.find((x) => x.id === 'secret');
+        if (c.off) delete c.off;
+        else c.off = true;
+      } else if (r < 0.6) {
+        const { lib } = any([computer, ...phones]);
+        const does = any(['new', 'write', 'move', 'copy']);
+        const p = any(lib.prompts);
+        if (does === 'new') {
+          lib.prompts.push(Lib.newPrompt({ id: `n${made}`, content: `text ${made}`, categoryId: any(lib.categories.map((c) => c.id)) }, now));
+          alive.set(`n${made++}`, 0);
+        } else if (!p) continue;
+        else if (does === 'write') write(p, `written ${made++}`, now);
+        else if (does === 'move') p.categoryId = any(lib.categories.map((c) => c.id));
+        else {
+          p.useCount++;
+          alive.set(p.id, alive.get(p.id) + 1);
+        }
+      } else exchange(any(phones), now, any(['', '', 'question', 'answer']));
+    }
+    for (let i = 0; i < 3; i++) phones.forEach((p) => exchange(p, (now += 1000)));
+    assert.deepEqual(computer.lib.prompts.map((p) => p.id).sort(), [...alive.keys()].sort(), `seed ${seed}: everything is on the computer`);
+    phones.forEach((p) => {
+      assert.deepEqual(Sync.share(p.lib), Sync.share(computer.lib, p.id), `seed ${seed}`);
+      if (off()) assert.ok(!JSON.stringify(p.lib).includes('Secret') && !p.lib.prompts.some((x) => computer.lib.prompts.find((c) => c.id === x.id).categoryId === 'secret'), `seed ${seed}: it’s gone from the phone`);
+    });
+    const counts = (lib) => Object.fromEntries(lib.prompts.map((p) => [p.id, p.useCount]));
+    const c = counts(computer.lib);
+    alive.forEach((n, id) => assert.ok(c[id] >= n, `seed ${seed}: no copy is lost`));
+  }
+});
+
+test('versions with a name come together, and one that’s removed stays away', () => {
+  const v = (id, name = id) => ({ id, name, at: T, title: 't', text: id });
+  const { state: s } = both([text('a', { saved: [v('1'), v('2'), v('3')] })], (_, a) => (a.saved = [v('1', 'renamed'), v('2'), v('4')]), (_, a) => (a.saved = [v('1'), v('3'), v('5')]));
+  assert.deepEqual(find(s, 'a').saved.map((x) => x.name), ['renamed', '4', '5']);
+  const gone = both([text('a', { saved: [v('1')], bot: 'Claude', limit: { n: 5, by: 'words' } })], (_, a) => delete a.saved, (_, a) => delete a.bot).state;
+  assert.deepEqual([find(gone, 'a').saved, find(gone, 'a').bot, find(gone, 'a').limit], [undefined, undefined, { n: 5, by: 'words' }]);
 });
 
 test('where the last words were written goes by when, also when a clock is wrong', () => {

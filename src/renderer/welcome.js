@@ -19,6 +19,13 @@
   const BLANK = 'Explain {{topic}} to me in three simple sentences.';
   const SITE = 'https://www.wikipedia.org';
 
+  /** What's good to know before you start: free and open source, no warranty, and what stays with you. */
+  const termsHtml = (phone) => `<div class="w-terms">
+      <section>${I.book}<div><strong>Free and open source</strong><p>Ambren falls under the GNU General Public License, version 3. You may use it, share it and change it.</p></div></section>
+      <section>${I.warning}<div><strong>No warranty</strong><p>It’s made with care, but without any warranty. Keep the daily backup on, so that you can always go back.</p></div></section>
+      <section>${phone ? I.phone : I.home}<div><strong>Yours stays yours</strong><p>What you save stays on your own devices. Ambren only goes online to look for new versions${phone ? ' and to read the page of a link you save' : ', to read the page of a link you save, and to download the speech model when you ask for it'}. You can turn that off in Settings.</p></div></section>
+      <section>${I.sparkle}<div><strong>Chatbots have their own rules</strong><p>What you paste into a chatbot falls under the terms of that chatbot.</p></div></section></div>`;
+
   /**
    * app has what the steps need: settings(), save(change), look() to repaint, apply() to tell Windows,
    * hear(keys, feel), bring(files) and so on. onDone() is called when the last step ends, or `skipped`.
@@ -48,17 +55,25 @@
     const toggle = (key, label, hint) => row(label, hint, `<button class="switch" data-switch="${key}" role="switch" aria-label="${label}"></button>`);
     const name = () => settings().name.trim();
 
-    const STEPS = [
+    const terms = {
+      id: 'terms',
+      must: true,
+      html: () => `<h1>Good to know</h1>${termsHtml(app.phone)}<button class="w-link" data-w="license">Read the License</button>`
+    };
+    const nameStep = {
+      id: 'name',
+      html: () => `<h1>What’s your name?</h1><p>Just for the greeting on your home screen. Add a picture if you like.</p><button class="me large" data-w="picture" title="Choose a picture" aria-label="Choose a picture"></button><input class="w-name" maxlength="40" placeholder="Your name" spellcheck="false" autocomplete="off" aria-label="Your name" value="${esc(settings().name)}" />`,
+      focus: app.phone ? '' : '.w-name'
+    };
+
+    const PC = [
       {
         id: 'hello',
         next: 'Get Started',
         html: () => `<div class="w-logo">${LOGO}</div><h1>Welcome to Ambren</h1><p>One place for the prompts you use with ChatGPT, Claude and other chatbots, and for the links you want to keep. Find one, copy it, and carry on.</p><p class="w-small">${I.check}Everything stays on this computer. Setting it up takes about two minutes.</p>`
       },
-      {
-        id: 'name',
-        html: () => `<h1>What’s your name?</h1><p>Just for the greeting on your home screen.</p><input class="w-name" maxlength="40" placeholder="Your name" spellcheck="false" autocomplete="off" aria-label="Your name" value="${esc(settings().name)}" />`,
-        focus: '.w-name'
-      },
+      terms,
+      nameStep,
       {
         id: 'uses',
         html: () => `<h1>What will you use it for${name() ? `, ${esc(name())}` : ''}?</h1><p>Pick as many as you like. Each one becomes a category with an example or two.</p>
@@ -106,6 +121,54 @@
       }
     ];
 
+    /* On a phone it starts with one question, and that decides what follows. */
+    const pick = (ids) => PC.filter((s) => ids.includes(s.id));
+    const START = {
+      id: 'start',
+      choose: true,
+      html: () => {
+        const to = app.computer();
+        return `<div class="w-logo">${LOGO}</div><h1>Welcome to Ambren</h1><p>Your prompts and links, always with you.</p><div class="w-ways">
+          <button data-way="${to ? 'tips' : 'connect'}">${I.window}<span><strong>${to ? 'Show Me Around' : 'Connect to My Computer'}</strong><small>${to ? `You’re connected to ${esc(to)}` : 'Have the same prompts and links on both'}</small></span></button>
+          <button data-way="alone">${I.phone}<span><strong>Only on This Phone</strong><small>${to ? 'The steps for a phone on its own' : 'You can always connect later, in Settings'}</small></span></button></div>`;
+      }
+    };
+    const tip = (id, icon, title, text) => ({ id, html: () => `<div class="w-tip tip-${id}">${icon}</div><h1>${title}</h1><p>${text}</p>` });
+    const CONNECTED = [
+      tip('swipe', `<div class="tip-row"><i>${I.copy}</i><b></b><i>${I.star}</i></div>`, 'Swipe to copy', 'In the list, swipe a prompt to the right to copy it. Swipe it to the left for your favorites, or to delete it.'),
+      tip('hold', `<div class="tip-hold">${I.compose}</div>`, 'Hold for more', 'Hold a prompt, a link or a button, and you get everything you can do with it.'),
+      { ...tip('share', `<div class="tip-share">${I.openOut}${I.forward}${I.tray}</div>`, 'Share to Ambren', 'In any other app, choose Share and then Ambren. A link, a text or a screenshot is saved right away.'), next: 'Open Ambren' }
+    ];
+    const ALONE = [
+      terms,
+      nameStep,
+      ...pick(['uses']),
+      {
+        id: 'look',
+        html: () => `<h1>Light or dark?</h1><p>And pick a theme. You see it right away.</p>
+          <div class="settings-card">${row('Appearance', '', seg('theme', [['system', 'Like phone'], ['light', 'Light'], ['dark', 'Dark']], 'Appearance'))}</div>
+          <div class="themes w-themes" role="radiogroup" aria-label="Theme">${Theme.PALETTES.map((t) => `<button class="theme-card" data-palette="${t.id}" role="radio"><span class="theme-art"><i></i><b></b><u></u></span><span>${t.name}</span></button>`).join('')}</div>`
+      },
+      {
+        id: 'safe',
+        html: () => `<h1>Keep it safe</h1><p>A lock for other people, and a backup for yourself.</p><div class="w-lock">${app.lockHtml}</div>
+          <div class="settings-card">${toggle('backup', 'A backup every day', 'One small file with everything in it.')}
+          ${row('Where it goes', '<span class="w-folder"></span>', '<button class="btn" data-w="folder">Choose…</button>')}</div>`
+      },
+      {
+        id: 'try',
+        html: () => `<h1>Try it</h1><p>Write one, copy it, and you know how it works.</p><div class="w-tasks">
+          <section data-task="write"><h2><i></i>Write a prompt</h2><div><textarea class="text-field" rows="3" aria-label="Your first prompt" placeholder="Ask a chatbot for something…"></textarea><span class="w-line"><button class="w-link" data-w="example">Use an example</button><button class="btn" data-w="write">Save</button></span></div></section>
+          <section data-task="copy"><h2><i></i>Copy it</h2><div><div class="w-card"><span></span><button class="btn btn-primary btn-pill" data-w="copy">${I.copy}Copy</button></div><small>Now you could paste it into any chatbot.</small></div></section></div>`
+      },
+      {
+        id: 'done',
+        next: 'Open Ambren',
+        html: () => `<div class="w-logo">${LOGO}</div><h1>${name() ? `You’re all set, ${esc(name())}` : 'You’re all set'}</h1><p>Tap New to write a prompt. In other apps, choose Share and then Ambren to save a link or a text.</p><p class="w-small">Swipe a prompt to copy it. Hold it for more.</p>`
+      }
+    ];
+    let STEPS = app.phone ? [START] : PC;
+
     /* ---------- drawing ---------- */
 
     function draw(from) {
@@ -120,16 +183,18 @@
       if (old && !calm.matches) {
         [...page.children].forEach((el, i) => el.animate([{ opacity: 0, transform: `translateX(${from * 34}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 45, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)', fill: 'backwards' }));
       }
-      $('.dots').innerHTML = STEPS.map((_, i) => `<i${i === at ? ' class="on"' : ''}></i>`).join('');
+      $('.dots').innerHTML = (STEPS.length > 1 ? STEPS : []).map((_, i) => `<i${i === at ? ' class="on"' : ''}></i>`).join('');
       $('.w-back').style.visibility = at ? '' : 'hidden';
-      $('.w-skip').textContent = at ? 'Skip this' : 'Skip setup';
-      $('.w-skip').hidden = at === STEPS.length - 1;
+      $('.w-skip').textContent = at ? (app.phone ? 'Skip' : 'Skip this') : 'Skip setup';
+      $('.w-skip').hidden = !!step.must || (at === STEPS.length - 1 && !step.choose);
+      $('.w-next').hidden = !!step.choose;
       $('.w-next').textContent = step.next || 'Continue';
       if (step.id === 'sounds') lookAtVoice();
       if (step.id === 'try') drawTasks();
+      if (step.id === 'safe' && $('.w-lock').firstElementChild) app.mountLock($('.w-lock'));
       sync();
       const first = step.focus && $(step.focus);
-      (first || $('.w-next')).focus({ preventScroll: true });
+      (first || (step.choose ? $('[data-way]') : $('.w-next'))).focus({ preventScroll: true });
     }
 
     function sync() {
@@ -142,6 +207,8 @@
       $$('[data-switch]').forEach((b) => mark(b, s[b.dataset.switch]));
       $$('[data-palette]').forEach((b) => mark(b, s.palette === b.dataset.palette));
       if ($('[data-w=hotkey]')) $('[data-w=hotkey]').innerHTML = esc(app.hotkeyLabel()) + I.chevronDown;
+      if ($('.me')) app.drawMe($('.me'));
+      if ($('.w-folder')) $('.w-folder').textContent = app.folderName() || 'Inside Ambren. A folder of your own is safer: it stays when you remove Ambren.';
       if ($('[data-w=goal]')) $('[data-w=goal]').innerHTML = (s.goal ? plural(s.goal, 'day') : 'No goal') + I.chevronDown;
     }
 
@@ -167,7 +234,7 @@
 
     function drawTasks() {
       const { write, copy, blank, link } = tried;
-      const done = { write: !!write, copy, blank: !!blank, link: !!link };
+      const done = { write: !!write, copy, ...(app.phone ? {} : { blank: !!blank, link: !!link }) };
       const open = Object.keys(done).find((k) => !done[k]);
       $$('[data-task]').forEach((el) => {
         const { task } = el.dataset;
@@ -199,6 +266,14 @@
       }
       at += by;
       draw(by);
+    }
+
+    /** After the first question on a phone. */
+    async function choose(way) {
+      if (way === 'connect' && !(await app.connect())) return;
+      STEPS = [START, ...(way === 'alone' ? ALONE : CONNECTED)];
+      at = 1;
+      draw(1);
     }
 
     function finish(skipped) {
@@ -237,6 +312,15 @@
       minimize: () => app.window.minimize(),
       toggleMaximize: () => app.window.toggleMaximize(),
       files: async () => addFiles(await app.chooseTexts()),
+      license: () => app.readLicense(),
+      async picture() {
+        await app.choosePicture();
+        if (root.isConnected) sync();
+      },
+      async folder() {
+        await app.chooseFolder();
+        sync();
+      },
       hotkey: (b) => app.chooseHotkey(b, sync),
       goal: (b) => app.chooseGoal(b, sync),
       async voice() {
@@ -263,8 +347,10 @@
     root.addEventListener('click', async (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      const { w, use, key, palette } = b.dataset;
-      if (b.classList.contains('w-next')) go(1);
+      const { w, use, key, palette, way } = b.dataset;
+      if (way) await choose(way);
+      else if (b.dataset.lock) await app.pressLock(b);
+      else if (b.classList.contains('w-next')) go(1);
       else if (b.classList.contains('w-back')) go(-1);
       else if (b.classList.contains('w-skip')) {
         if (!at) finish(true);
@@ -322,8 +408,18 @@
 
     document.body.append(root);
     draw(1);
-    return { get step() { return STEPS[at].id; } };
+    return {
+      get step() {
+        return STEPS[at].id;
+      },
+      /** Back to the step before this one. False at the first. */
+      back() {
+        if (!at) return false;
+        go(-1);
+        return true;
+      }
+    };
   }
 
-  window.PVWelcome = { start };
+  window.PVWelcome = { start, termsHtml };
 })();

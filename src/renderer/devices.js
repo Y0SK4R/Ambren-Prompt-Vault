@@ -3,13 +3,14 @@
  * libraries are exchanged, and the page in Settings. What is exchanged is up to exchange.js.
  *
  * app is the page: exchange.js's { lib, mark, takeIn, save, backUp, received }, and { api, esc, hud, ask, alert,
- * info, redraw() }.
+ * info, sheet, plural, redraw() }.
  */
 (function () {
   'use strict';
 
   const I = window.ICONS;
   const Exchange = window.PVExchange;
+  const Sync = window.PVSync;
   const Mobile = window.PVMobile;
   const CODE = 'AMBREN1:';
   const EVERY = 15000; // while the phone is in use
@@ -27,6 +28,13 @@
     const h = Math.floor(min / 60);
     if (h < 24) return h === 1 ? 'an hour ago' : `${h} hours ago`;
     return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'long' });
+  }
+
+  /** Forgets what was kept from devices that `gone` says are gone. True when there was something. */
+  function forget(lib, gone) {
+    const any = [...lib.prompts, ...lib.categories].some((x) => x.apart && x.apart.some(gone));
+    if (any) Sync.forget(lib, gone);
+    return any;
   }
 
   /* ============================================================
@@ -62,7 +70,8 @@
         delete exchanged[id];
         delete outbox[id];
       });
-      if (gone.length) app.save();
+      const stale = forget(app.lib(), (id) => !connected().some((d) => d.id === id));
+      if (gone.length || stale) app.save();
       draw();
     }
 
@@ -78,7 +87,11 @@
       }
       await api.phones.answer(n, reply);
       const d = devices.find((x) => x.id === asked.device);
-      if (d) d.seen = Date.now();
+      const theirs = asked.message.protocol;
+      if (d) {
+        d.old = theirs === Sync.PROTOCOL ? '' : theirs > Sync.PROTOCOL ? 'computer' : 'phone';
+        if (!d.old) d.seen = Date.now();
+      }
       draw();
     }
 
@@ -141,8 +154,8 @@
         ${
           connected().length
             ? `<div class="settings-group"><h3>Connected</h3><div class="settings-card">${connected()
-                .map((d) => `<div class="settings-row"><div class="lbl">${esc(d.name)}<small>${d.seen ? `Last up to date ${ago(d.seen)}` : 'Not up to date yet'}</small></div><button class="btn" data-device="lost" data-id="${esc(d.id)}">I Lost It…</button><button class="btn" data-device="drop" data-id="${esc(d.id)}">Disconnect</button></div>`)
-                .join('')}</div></div>`
+                .map((d) => `<div class="settings-row"><div class="lbl">${esc(d.name)}<small>${d.old ? `<span class="warn">Update Ambren on this ${d.old}. Until then they wait for each other; nothing is lost.</span>` : d.seen ? `Last up to date ${ago(d.seen)}` : 'Not up to date yet'}</small></div><button class="btn" data-device="lost" data-id="${esc(d.id)}">I Lost It…</button><button class="btn" data-device="drop" data-id="${esc(d.id)}">Disconnect</button></div>`)
+                .join('')}</div></div>${stays()}`
             : ''
         }${
           devices.some((d) => d.lost)
@@ -154,9 +167,29 @@
         }`;
     }
 
+    /** The categories, with a switch for each: on your phones, or only here. */
+    function stays() {
+      const { categories, prompts } = app.lib();
+      if (!categories.length) return '';
+      const count = (c) => prompts.filter((p) => p.categoryId === c.id && !p.deletedAt).length;
+      return `<div class="settings-group" id="off-phone"><h3>On your ${connected().length > 1 ? 'phones' : 'phone'}</h3><div class="settings-card">
+        <div class="settings-row"><div class="lbl">Categories<small>Turn one off, and it stays only on this computer.</small></div></div>
+        ${categories.map((c) => `<div class="settings-row"><div class="lbl"><span><span class="dot c-${c.color}"></span>${esc(c.name)}</span><small>${c.off ? 'Only on this computer' : app.plural(count(c), 'prompt')}</small></div><button class="switch${c.off ? '' : ' on'}" data-device="off" data-id="${esc(c.id)}" role="switch" aria-checked="${!c.off}" aria-label="${esc(c.name)} on your phone"></button></div>`).join('')}
+      </div></div>`;
+    }
+
     async function press(b) {
       const what = b.dataset.device;
-      if (what === 'show') {
+      if (what === 'off') {
+        const c = app.lib().categories.find((x) => x.id === b.dataset.id);
+        if (!c) return;
+        const n = app.lib().prompts.filter((p) => p.categoryId === c.id && !p.deletedAt).length;
+        if (!c.off && !(await app.ask({ title: `Keep “${c.name}” off your ${connected().length > 1 ? 'phones' : 'phone'}?`, message: `${n ? `The category and ${app.plural(n, 'prompt')} in it are` : 'It’s'} taken off your phone the next time it connects. Everything stays on this computer.`, confirm: 'Keep It Here' }))) return;
+        if (c.off) delete c.off;
+        else c.off = true;
+        app.redraw();
+        draw();
+      } else if (what === 'show') {
         renewed = 0;
         await show();
       } else if (what === 'hide') hide();
@@ -221,11 +254,59 @@
     let timer = 0;
     let trouble = '';
     let warned = false;
+    let asking = false; // whether you may be asked how the two come together
+    let choosing = false; // the question is on the screen
+    let cover = null; // the camera, while it's there
     let at = Number(localStorage.getItem('exchanged')) || 0;
+
+    /** Nothing is agreed with a computer any more. */
+    function apartNoMore() {
+      delete lib().settings.exchanged[Exchange.COMPUTER];
+      lib().settings.joining = null;
+      forget(lib(), (id) => id === Exchange.COMPUTER);
+    }
+
+    /** The first time, when both have something: what goes where. Null when it's put off. */
+    async function choose(here, there) {
+      if (!asking) return null;
+      choosing = true;
+      if (cover) cover();
+      const count = (list) => {
+        const links = list.filter((x) => x.link).length;
+        const prompts = list.length - links;
+        return [prompts && app.plural(prompts, 'prompt'), links && app.plural(links, 'link')].filter(Boolean).join(' and ');
+      };
+      const row = (key, title, hint) => `<div class="settings-row"><div class="lbl">${title}<small>${hint}</small></div><button class="switch on" data-join="${key}" role="switch" aria-checked="true" aria-label="${title}"></button></div>`;
+      const how = { bring: true, give: true };
+      const r = await app.sheet({
+        html: `<h2>Bring them together?</h2><p>Both already have something saved.</p>
+          <div class="settings-card join">${row('bring', 'Bring the computer’s to this phone', count(there))}${row('give', 'Bring this phone’s to the computer', count(here))}</div>
+          <p class="join-says"></p>`,
+        actions: [{ label: 'Later', value: null }, { label: 'Continue', value: 'ok', primary: true }],
+        onMount(el) {
+          const says = () => {
+            el.querySelector('.join-says').textContent = `${how.bring && how.give ? 'Both get everything. What’s the same comes once.' : how.bring ? 'What’s on this phone now stays only here.' : how.give ? 'What’s on the computer now stays only there.' : 'Both keep what they have now to themselves.'} What you save from now on is on both. Nothing is deleted, and both make a backup first.`;
+          };
+          el.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-join]');
+            if (!b) return;
+            const on = (how[b.dataset.join] = !how[b.dataset.join]);
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-checked', on);
+            says();
+          });
+          says();
+          return () => how;
+        }
+      });
+      choosing = false;
+      return r && r.data;
+    }
+    app = { ...app, choose };
 
     async function leave(message) {
       to = '';
-      delete lib().settings.exchanged[Exchange.COMPUTER];
+      apartNoMore();
       await app.save();
       draw();
       if (message) app.alert('Not connected any more', message);
@@ -238,7 +319,8 @@
     }
 
     /** Makes this phone and the computer the same. True when it worked. */
-    function exchange() {
+    function exchange(wanted) {
+      if (wanted === true) asking = true;
       if (!to) return Promise.resolve(false);
       if (busy) {
         again = true;
@@ -250,6 +332,7 @@
           const how = await Exchange.exchange(app, api.computer.ask);
           if (how === 'erase') await erase();
           else if (how === 'gone') await leave('Your computer disconnected this phone. Everything that was on it stays here.');
+          else if (how === 'choose') trouble = 'Choose first how your phone and computer come together.';
           else {
             at = Date.now();
             localStorage.setItem('exchanged', at);
@@ -267,10 +350,11 @@
         return false;
       })().finally(() => {
         busy = null;
+        asking = false;
         draw();
         if (again) {
           again = false;
-          soon();
+          if (!/^Choose/.test(trouble)) soon();
         }
       });
       draw();
@@ -283,7 +367,7 @@
     }
 
     document.addEventListener('visibilitychange', () => exchange());
-    setInterval(() => document.hidden || exchange(), EVERY);
+    setInterval(() => document.hidden || choosing || exchange(), EVERY);
 
     /** Scans a code and connects. Resolves to true when that worked. */
     function connect() {
@@ -304,10 +388,16 @@
           over = true;
           if (stop) stop();
           el.remove();
-          me.scanning = null;
+          me.scanning = cover = null;
           resolve(ok);
         };
         me.scanning = () => joining || finish(false);
+        cover = () => {
+          if (stop) stop();
+          stop = null;
+          el.remove();
+          me.scanning = null;
+        };
         el.querySelector('.btn').addEventListener('click', () => me.scanning && me.scanning());
 
         async function join(code) {
@@ -322,13 +412,13 @@
             app.alert('Couldn’t connect', said(err));
             return;
           }
-          delete lib().settings.exchanged[Exchange.COMPUTER];
+          apartNoMore();
           say(`Connected to ${to}`, 'Getting your prompts and links…');
           await app.save();
-          const ok = await exchange();
+          const ok = await exchange(true);
           finish(true);
           if (ok) hud(`Connected to ${to}`, 'check');
-          else if (to) app.alert('Connected, but not up to date yet', `${trouble} It tries again by itself.`);
+          else if (to) app.alert('Connected, but not up to date yet', /^Choose/.test(trouble) ? 'You haven’t chosen yet how the two come together. Do that in Settings, under Computer.' : `${trouble} It tries again by itself.`);
           draw();
         }
         const found = (text) => {
@@ -358,11 +448,11 @@
         : busy
           ? 'Comparing with your computer…'
           : trouble
-            ? `${trouble}${/versions/.test(trouble) ? '' : ' What you change is passed on as soon as both are on the same Wi-Fi.'}`
+            ? `${trouble}${/versions|^Choose/.test(trouble) ? '' : ' What you change is passed on as soon as both are on the same Wi-Fi.'}`
             : `Up to date ${at ? ago(at) : 'soon'}`;
       box.innerHTML = to
         ? `<div class="settings-group"><div class="settings-card">
-            <div class="settings-row"><div class="lbl">${esc(to)}<small><i class="link-dot ${trouble ? 'warn' : 'on'}"></i>${esc(state)}</small></div><button class="btn" data-device="now"${busy ? ' disabled' : ''}>Update Now</button></div>
+            <div class="settings-row"><div class="lbl">${esc(to)}<small><i class="link-dot ${trouble ? 'warn' : 'on'}"></i>${esc(state)}</small></div><button class="btn" data-device="now"${busy ? ' disabled' : ''}>${/^Choose/.test(trouble) ? 'Choose…' : 'Update Now'}</button></div>
             <div class="settings-row"><div class="lbl">Disconnect<small>What’s on this phone stays here.</small></div><button class="btn" data-device="leave">Disconnect</button></div>
           </div></div>`
         : `<div class="settings-group"><div class="settings-card">
@@ -373,31 +463,16 @@
     async function press(b) {
       const what = b.dataset.device;
       if (what === 'connect') await connect();
-      else if (what === 'now') await exchange();
+      else if (what === 'now') {
+        await busy;
+        await exchange(true);
+      }
       else if (what === 'leave') {
         if (!(await app.ask({ title: `Disconnect from ${to}?`, message: 'Your prompts and links stay on both, but changes no longer go from one to the other. To connect again, scan a new code.', confirm: 'Disconnect', danger: true }))) return;
         await Promise.race([busy, sleep(5000)]);
         await api.computer.leave().catch(console.warn);
         await leave();
       }
-    }
-
-    /** The first time: connect, or begin with nothing. Resolves when that's decided. */
-    function hello() {
-      return new Promise((resolve) => {
-        const el = document.createElement('div');
-        el.className = 'phone-hello';
-        el.innerHTML = `${I.compose}<h1>Welcome to Ambren</h1><p>Your prompts and links, always with you. Connect to your computer to have the same ones here.</p>
-          <button class="btn btn-primary" data-hello="connect">Connect to My Computer</button><button class="btn" data-hello="alone">Use on Its Own</button>`;
-        document.getElementById('overlay-root').append(el);
-        el.addEventListener('click', async (e) => {
-          const b = e.target.closest('[data-hello]');
-          if (!b || (b.dataset.hello === 'connect' && !(await connect()))) return;
-          el.classList.add('closing');
-          setTimeout(() => el.remove(), 260);
-          resolve();
-        });
-      });
     }
 
     const me = {
@@ -419,15 +494,15 @@
       },
       unmount: () => (box = null),
       press,
-      hello,
       exchange,
+      connect,
       called: (n) => (name = n || name)
     };
     return me;
   }
 
   /** What a browser without the app has: nothing to connect. */
-  const none = { changed() {}, mount() {}, unmount() {}, press() {}, targets: () => [], nameOf: () => '' };
+  const none = { connect: async () => false, changed() {}, mount() {}, unmount() {}, press() {}, targets: () => [], nameOf: () => '' };
 
   window.PVDevices = { create: (app) => (app.api.computer ? phone(app) : app.api.phones ? computer(app) : none) };
 })();
