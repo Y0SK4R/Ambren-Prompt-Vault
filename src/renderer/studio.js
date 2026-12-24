@@ -13,7 +13,7 @@
   const I = window.ICONS;
   const $ = (sel, root) => (root || document).querySelector(sel);
 
-  const COLOR_NAMES = { yellow: 'Yellow', green: 'Green', blue: 'Blue', pink: 'Pink' };
+  const COLOR_NAMES = { yellow: tr('Yellow'), green: tr('Green'), blue: tr('Blue'), pink: tr('Pink') };
 
   function create(app) {
     const { esc, plural, menu, sheet, hud } = app;
@@ -58,8 +58,8 @@
 
     async function askName(title, value, label) {
       const r = await sheet({
-        html: `<h2>${esc(title)}</h2><input class="text-field name-field" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Name" value="${esc(value)}" />`,
-        actions: [{ label: 'Cancel', value: null }, { label, value: 'ok', primary: true }],
+        html: tr`<h2>${esc(title)}</h2><input class="text-field name-field" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Name" value="${esc(value)}" />`,
+        actions: [{ label: tr('Cancel'), value: null }, { label, value: 'ok', primary: true }],
         onMount(el) {
           const input = $('input', el);
           setTimeout(() => input.select());
@@ -73,7 +73,7 @@
 
     async function addPage(p) {
       const list = PV.pageList(p);
-      const name = await askName('Name of the new page', `Page ${list.length + 1}`, 'Add Page');
+      const name = await askName(tr('Name of the new page'), tr`Page ${list.length + 1}`, tr('Add Page'));
       if (!name) return;
       const at = pageAt(p);
       list.splice(at + 1, 0, { name, text: '' });
@@ -91,16 +91,16 @@
       };
       menu(
         [
-          { label: 'Rename…', icon: I.pencil, action: async () => {
-            const to = await askName('Name of this page', name, 'Rename');
+          { label: tr('Rename…'), icon: I.pencil, action: async () => {
+            const to = await askName(tr('Name of this page'), name, tr('Rename'));
             if (!to) return;
             list[i] = { ...list[i], name: to };
             setPages(p, list, i);
           } },
-          i ? { label: 'Move Left', icon: I.back, action: () => move(-1) } : null,
-          i < list.length - 1 ? { label: 'Move Right', icon: I.forward, action: () => move(1) } : null,
+          i ? { label: tr('Move Left'), icon: I.back, action: () => move(-1) } : null,
+          i < list.length - 1 ? { label: tr('Move Right'), icon: I.forward, action: () => move(1) } : null,
           { sep: true },
-          { label: 'Delete Page', icon: I.trash, danger: true, action: () => setPages(p, list.filter((_, x) => x !== i), Math.max(0, i - 1), `“${name}” deleted`) }
+          { label: tr('Delete Page'), icon: I.trash, danger: true, action: () => setPages(p, list.filter((_, x) => x !== i), Math.max(0, i - 1), tr`“${name}” deleted`) }
         ],
         anchor
       );
@@ -110,9 +110,9 @@
       const all = PV.pagesOf(p);
       if (!all.length) return '';
       const at = pageAt(p);
-      return `<div class="pages" role="tablist" aria-label="Pages">${all
-        .map((x, i) => `<button role="tab" data-page="${i}" aria-selected="${i === at}" tabindex="${i === at ? 0 : -1}"${i === at ? ' title="Click for more"' : ''}><span>${esc(x.name)}</span></button>`)
-        .join('')}${p.deletedAt ? '' : `<button class="add" data-page="add" title="Add a page" aria-label="Add a page">${I.plus}</button>`}</div>`;
+      return tr`<div class="pages" role="tablist" aria-label="Pages">${all
+        .map((x, i) => `<button role="tab" data-page="${i}" aria-selected="${i === at}" tabindex="${i === at ? 0 : -1}"${i === at ? tr(' title="Click for more"') : ''}><span>${esc(x.name)}</span></button>`)
+        .join('')}${p.deletedAt ? '' : tr`<button class="add" data-page="add" title="Add a page" aria-label="Add a page">${I.plus}</button>`}</div>`;
     }
 
     function bindPages(p) {
@@ -186,7 +186,7 @@
     async function ownText(key, title, example) {
       const r = await sheet({
         html: `<h2>${title}</h2><textarea class="text-field own-text" rows="4" maxlength="500" placeholder="${esc(example)}" aria-label="${title}"></textarea>`,
-        actions: [{ label: 'Cancel', value: null }, { label: 'Add and Insert', value: 'ok', primary: true }],
+        actions: [{ label: tr('Cancel'), value: null }, { label: tr('Add and Insert'), value: 'ok', primary: true }],
         onMount(el) {
           const t = $('textarea', el);
           t.focus();
@@ -210,15 +210,15 @@
             own.length ? { sep: true } : null,
             ...all.map((x) => ({ label: x.name, action: () => insertLine(x.text) })),
             { sep: true },
-            { label: 'Add Your Own…', icon: I.plus, action: () => ownText(key, title, example) },
-            own.length ? { label: 'Remove One of Yours…', icon: I.trash, action: (p) => menu(own.map((t) => ({ label: short(t), icon: I.trash, action() {
+            { label: tr('Add Your Own…'), icon: I.plus, action: () => ownText(key, title, example) },
+            own.length ? { label: tr('Remove One of Yours…'), icon: I.trash, action: (p) => menu(own.map((t) => ({ label: short(t), icon: I.trash, action() {
               settings()[key] = own.filter((x) => x !== t);
               app.save();
-              app.remember('Removed one of yours', () => {
+              app.remember(tr('Removed one of yours'), () => {
                 settings()[key] = PV.normalizeOwnTexts([...settings()[key], t]);
                 return true;
               });
-              hud('Removed one of yours', 'trash', true);
+              hud(tr('Removed one of yours'), 'trash', true);
             } })), p) } : null
           ],
           pos
@@ -229,11 +229,11 @@
       const [COLUMNS, ROWS] = [6, 7];
       let size = [3, 3];
       const r = await sheet({
-        html: `<h2>Table</h2><p class="table-size"></p><div class="table-grid" role="grid">${Array.from({ length: COLUMNS * ROWS }, (_, i) => `<button data-c="${(i % COLUMNS) + 1}" data-r="${Math.floor(i / COLUMNS) + 1}" aria-label="${(i % COLUMNS) + 1} by ${Math.floor(i / COLUMNS) + 1}"></button>`).join('')}</div>`,
-        actions: [{ label: 'Cancel', value: null }, { label: 'Insert', value: 'ok', primary: true }],
+        html: tr`<h2>Table</h2><p class="table-size"></p><div class="table-grid" role="grid">${Array.from({ length: COLUMNS * ROWS }, (_, i) => tr`<button data-c="${(i % COLUMNS) + 1}" data-r="${Math.floor(i / COLUMNS) + 1}" aria-label="${(i % COLUMNS) + 1} by ${Math.floor(i / COLUMNS) + 1}"></button>`).join('')}</div>`,
+        actions: [{ label: tr('Cancel'), value: null }, { label: tr('Insert'), value: 'ok', primary: true }],
         onMount(el, submit) {
           const draw = () => {
-            $('.table-size', el).textContent = `${plural(size[0], 'column')}, ${plural(size[1], 'row')} under the names. Tab goes to the next cell.`;
+            $('.table-size', el).textContent = tr`${plural(size[0], 'column')}, ${plural(size[1], 'row')} under the names. Tab goes to the next cell.`;
             el.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('on', b.dataset.c <= size[0] && b.dataset.r <= size[1]));
           };
           const grid = $('.table-grid', el);
@@ -267,7 +267,7 @@
       const blank = (label, name, rest, hint) => ({
         label,
         hint: `{{…${hint}}}`,
-        action: () => insert(`{{${word || name}${rest}}}`, 2, 2 + (word || name).length)
+        action: () => insert(`{{${word || tr(name)}${rest}}}`, 2, 2 + (word || tr(name)).length)
       });
       const e = app.editor();
       const part = (name, words) => ({ label: name, bar: name.toLowerCase(), action: () => insertBlock(`${name}: ${words}`, name.length + 2, name.length + 2 + words.length) });
@@ -280,39 +280,39 @@
           },
           tabs: [
             {
-              name: 'Blanks',
+              name: tr('Blanks'),
               items: [
-                blank('Text', 'name', '', ''),
-                blank('Choices', 'tone', ' = formal, friendly, funny', ' = a, b'),
-                blank('Several Choices', 'topics', ' = one, two, three: several', ' = a, b: several'),
-                blank('Number', 'number', ': number', ': number'),
-                blank('Date', 'date', ': date', ': date'),
-                blank('Yes or No', 'question', ': yes/no', ': yes/no'),
-                blank('Slider', 'detail', ': 1-10', ': 1-10'),
-                blank('Long Text', 'text', ': long', ': long'),
-                blank('Text With a Hint', 'name', ' | what to type here', ' | hint')
+                blank(tr('Text'), 'name', '', ''),
+                blank(tr('Choices'), 'tone', ' = formal, friendly, funny', ' = a, b'),
+                blank(tr('Several Choices'), 'topics', ' = one, two, three: several', ' = a, b: several'),
+                blank(tr('Number'), 'number', ': number', ': number'),
+                blank(tr('Date'), 'date', ': date', ': date'),
+                blank(tr('Yes or No'), 'question', ': yes/no', ': yes/no'),
+                blank(tr('Slider'), 'detail', ': 1-10', ': 1-10'),
+                blank(tr('Long Text'), 'text', ': long', ': long'),
+                blank(tr('Text With a Hint'), 'name', tr(' | what to type here'), tr(' | hint'))
               ]
             },
             {
-              name: 'Ready-Made',
+              name: tr('Ready-Made'),
               items: [
-                { label: 'Role…', icon: I.person, action: textsMenu('ownRoles', Craft.ROLES, 'Your own role', 'You are a…') },
-                { label: 'Answer Format…', icon: I.list, action: textsMenu('ownFormats', Craft.FORMATS, 'Your own answer format', 'Answer in…') },
-                { label: 'Do and Don’t', icon: I.check, action: () => insertBlock(Craft.DO_DONT, 6, 6) },
-                { label: 'Table…', icon: I.table, action: table },
+                { label: tr('Role…'), icon: I.person, action: textsMenu('ownRoles', Craft.ROLES, tr('Your own role'), tr('You are a…')) },
+                { label: tr('Answer Format…'), icon: I.list, action: textsMenu('ownFormats', Craft.FORMATS, tr('Your own answer format'), tr('Answer in…')) },
+                { label: tr('Do and Don’t'), icon: I.check, action: () => insertBlock(Craft.DO_DONT, 6, 6) },
+                { label: tr('Table…'), icon: I.table, action: table },
                 { sep: true },
-                part('Instructions', 'what to do'),
-                part('Context', 'what it should know'),
-                part('Example', 'what a good answer looks like')
+                part(tr('Instructions'), tr('what to do')),
+                part(tr('Context'), tr('what it should know')),
+                part(tr('Example'), tr('what a good answer looks like'))
               ]
             },
             {
-              name: 'Text',
+              name: tr('Text'),
               items: [
-                { label: 'Highlight…', icon: I.marker, action: (pos) => menu(W.COLORS.map((c) => ({ label: COLOR_NAMES[c], dot: c, hint: c === color ? 'Ctrl+Shift+H' : '', action: () => highlight(c) })), pos) },
-                { label: 'Checklist', icon: I.checklist, hint: 'Ctrl+Shift+L', action: () => e.checklist() },
+                { label: tr('Highlight…'), icon: I.marker, action: (pos) => menu(W.COLORS.map((c) => ({ label: COLOR_NAMES[c], dot: c, hint: c === color ? 'Ctrl+Shift+H' : '', action: () => highlight(c) })), pos) },
+                { label: tr('Checklist'), icon: I.checklist, hint: 'Ctrl+Shift+L', action: () => e.checklist() },
                 {
-                  label: 'Section Heading',
+                  label: tr('Section Heading'),
                   icon: I.compose,
                   hint: '# …',
                   action() {
@@ -322,24 +322,24 @@
                   }
                 },
                 {
-                  label: 'Private Comment',
+                  label: tr('Private Comment'),
                   icon: I.eye,
                   hint: '%% … %%',
                   action: () => {
-                    const note = picked.trim() || 'only for you, never copied';
+                    const note = picked.trim() || tr('only for you, never copied');
                     insert(`%% ${note} %%`, 3, 3 + note.length);
                   }
                 },
                 { sep: true },
-                { label: 'Page…', icon: I.duplicate, action: () => addPage(app.selected()) },
+                { label: tr('Page…'), icon: I.duplicate, action: () => addPage(app.selected()) },
                 {
-                  label: app.selected().folded ? 'Open All Sections' : 'Fold All Sections',
+                  label: app.selected().folded ? tr('Open All Sections') : tr('Fold All Sections'),
                   icon: I.chevronDown,
-                  action: () => e.foldAll() || hud('Start a line with # to make a section')
+                  action: () => e.foldAll() || hud(tr('Start a line with # to make a section'))
                 }
               ]
             },
-            { name: 'Symbols', items: [{ signs: symbols(), onPick: useSymbol }] }
+            { name: tr('Symbols'), items: [{ signs: symbols(), onPick: useSymbol }] }
           ]
         }
       ];
@@ -362,7 +362,7 @@
       const box = $('#tag-ideas');
       if (!box || app.selected() !== p) return;
       const list = p.deletedAt || !settings().tagIdeas || p.tags.length > 5 ? [] : Craft.tagIdeas(app.lib(), p);
-      const html = list.map((t) => `<button data-tag-idea="${esc(t)}" title="Add this tag">${I.plus}${esc(t)}</button>`).join('');
+      const html = list.map((t) => tr`<button data-tag-idea="${esc(t)}" title="Add this tag">${I.plus}${esc(t)}</button>`).join('');
       if (box.innerHTML !== html) box.innerHTML = html;
       box.hidden = !html;
       box.onclick = (e) => {
@@ -421,28 +421,28 @@
       const parts = Craft.strong(PV.pageText(p, pageAt(p)));
       const some = (list) => esc(names(list).slice(0, 4).join(', ')) + (names(list).length > 4 ? '…' : '');
       const words = [
-        filler.length ? `<div class="k-row"><div><b class="u-filler">Filler words</b><small>${some(filler)}</small></div><button class="btn" data-k="filler">Take Out</button></div>` : '',
-        twice.length ? `<div class="k-row"><div><b class="u-twice">Twice in a row</b><small>${some(twice)}</small></div><button class="btn" data-k="twice">Take Out</button></div>` : '',
-        often.length ? `<div class="k-row"><div><b>Used often</b><small>${often.map((o) => `${esc(o.word)} (${o.n} times)`).join(', ')}</small></div></div>` : '',
+        filler.length ? tr`<div class="k-row"><div><b class="u-filler">Filler words</b><small>${some(filler)}</small></div><button class="btn" data-k="filler">Take Out</button></div>` : '',
+        twice.length ? tr`<div class="k-row"><div><b class="u-twice">Twice in a row</b><small>${some(twice)}</small></div><button class="btn" data-k="twice">Take Out</button></div>` : '',
+        often.length ? tr`<div class="k-row"><div><b>Used often</b><small>${often.map((o) => tr`${esc(o.word)} (${o.n} times)`).join(', ')}</small></div></div>` : '',
         ...names(vague).slice(0, 6).map((w) => {
           const x = vague.find((v) => v.word.toLowerCase() === w);
-          return `<button class="k-row k-vague" data-k-at="${x.from}" data-k-to="${x.to}" title="Show it in the text"><div><b class="u-vague">${esc(w)}</b><small>${esc(x.ask)}</small></div></button>`;
+          return tr`<button class="k-row k-vague" data-k-at="${x.from}" data-k-to="${x.to}" title="Show it in the text"><div><b class="u-vague">${esc(w)}</b><small>${esc(x.ask)}</small></div></button>`;
         })
       ].join('');
       const typing = box.contains(document.activeElement) && document.activeElement.dataset.k === 'limit';
       if (typing) return; // it's drawn again when you leave the field
       const kept = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.k : '';
       const top = box.scrollTop;
-      box.innerHTML = `<div class="k-head"><h2 tabindex="-1">Check</h2><button class="icon-btn" data-k="close" title="Close" aria-label="Close">${I.close}</button></div>
+      box.innerHTML = tr`<div class="k-head"><h2 tabindex="-1">Check</h2><button class="icon-btn" data-k="close" title="Close" aria-label="Close">${I.close}</button></div>
         <h3>Length</h3>
-        <p class="k-count${over ? ' over' : ''}">${plural(n.words, 'word')} · ~${plural(n.tokens, 'token')}${over ? `, ${(n[by] - limit.n).toLocaleString()} over` : ''}</p>
+        <p class="k-count${over ? ' over' : ''}">${plural(n.words, 'word')} · ~${plural(n.tokens, 'token')}${over ? tr`, ${(n[by] - limit.n).toLocaleString(tr.dates)} over` : ''}</p>
         <div class="k-goal"><label>At most<input class="text-field" type="number" min="1" max="1000000" inputmode="numeric" placeholder="No goal" data-k="limit" value="${limit ? limit.n : ''}" /></label>
-          <div class="segmented" role="radiogroup" aria-label="Count">${['words', 'tokens'].map((x) => `<button data-k="${x}" role="radio" class="${by === x ? 'on' : ''}" aria-checked="${by === x}">${x === 'words' ? 'Words' : 'Tokens'}</button>`).join('')}</div></div>
+          <div class="segmented" role="radiogroup" aria-label="Count">${['words', 'tokens'].map((x) => `<button data-k="${x}" role="radio" class="${by === x ? 'on' : ''}" aria-checked="${by === x}">${x === 'words' ? tr('Words') : tr('Tokens')}</button>`).join('')}</div></div>
         <h3>A strong prompt has</h3>
-        ${parts.map((x) => `<div class="k-row k-part${x.there ? ' there' : ''}"><i>${x.there ? I.check : ''}</i><div><b>${x.name}</b><small>${x.there ? 'Found' : x.about}</small></div>${x.there ? '' : `<button class="btn" data-k-add="${x.id}">Add</button>`}</div>`).join('')}
+        ${parts.map((x) => `<div class="k-row k-part${x.there ? ' there' : ''}"><i>${x.there ? I.check : ''}</i><div><b>${x.name}</b><small>${x.there ? tr('Found') : x.about}</small></div>${x.there ? '' : tr`<button class="btn" data-k-add="${x.id}">Add</button>`}</div>`).join('')}
         <h3>Words</h3>
-        ${words || `<p class="k-fine">${text.trim() ? 'Nothing to point out.' : 'Write something first.'}</p>`}
-        <p class="k-note">These are hints, not rules. Words are checked in English.</p>`;
+        ${words || `<p class="k-fine">${text.trim() ? tr('Nothing to point out.') : tr('Write something first.')}</p>`}
+        <p class="k-note">These are hints, not rules. Words are checked in English and Spanish.</p>`;
       box.scrollTop = top;
       if (kept) (box.querySelector(`[data-k="${kept}"]`) || $('h2', box)).focus({ preventScroll: true });
     }

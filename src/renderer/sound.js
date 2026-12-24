@@ -129,7 +129,7 @@
       // Let go of the sound device afterwards.
       mine.timer = setTimeout(() => playing === mine && close(), LENGTH * 1000);
     } catch (err) {
-      console.warn('No opening sound', err);
+      console.warn(tr('No opening sound'), err);
     }
   }
 
@@ -391,7 +391,7 @@
         source.start(clicks.currentTime + delay);
       });
     } catch (err) {
-      console.warn('No click sound', err);
+      console.warn(tr('No click sound'), err);
     }
   }
 

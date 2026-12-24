@@ -13,47 +13,50 @@
     return `<div class="art-squares">${html}</div>`;
   };
   const NEWS = {
+    '2.6': [
+      { art: `<div class="art-icons">${I.flags.en}${I.flags.es}</div>`, title: tr('Ambren en español'), text: tr('The whole app is now in Spanish too. Choose the flag in Settings, under General. What you wrote yourself stays as it is, and each device has its own language.') }
+    ],
     '2.5': [
-      { art: `<div class="art-icons">${I.ellipsis}${I.braces}${I.info}</div>`, title: 'Calmer to work in', text: 'The menu of a prompt is shorter: the rest is under More. Insert is a panel with tabs. And the date and the number of words wait behind one small button.' },
-      { art: `<div class="art-icons">${I.copy}${I.star}${I.phone}</div>`, title: 'Quicker on your phone', text: 'Let one tap copy a prompt, and put your favorites in a bubble over other apps. Both are in Settings, under General, and off until you want them.' },
-      { art: `<div class="art-icons">${I.qr}${I.camera}${I.person}</div>`, title: 'Give a prompt to a friend', text: 'It’s in the menu of a prompt, under More. They scan the code on your screen: on their phone, New and then Scan a Prompt.' },
-      { art: `<div class="art-icons">${I.undo}${I.bulb}${I.brush}</div>`, title: 'And also', text: 'Undo in more places, a softer dark mode, small tips that come only once, and you choose how strongly your phone vibrates.' }
+      { art: `<div class="art-icons">${I.ellipsis}${I.braces}${I.info}</div>`, title: tr('Calmer to work in'), text: tr('The menu of a prompt is shorter: the rest is under More. Insert is a panel with tabs. And the date and the number of words wait behind one small button.') },
+      { art: `<div class="art-icons">${I.copy}${I.star}${I.phone}</div>`, title: tr('Quicker on your phone'), text: tr('Let one tap copy a prompt, and put your favorites in a bubble over other apps. Both are in Settings, under General, and off until you want them.') },
+      { art: `<div class="art-icons">${I.qr}${I.camera}${I.person}</div>`, title: tr('Give a prompt to a friend'), text: tr('It’s in the menu of a prompt, under More. They scan the code on your screen: on their phone, New and then Scan a Prompt.') },
+      { art: `<div class="art-icons">${I.undo}${I.bulb}${I.brush}</div>`, title: tr('And also'), text: tr('Undo in more places, a softer dark mode, small tips that come only once, and you choose how strongly your phone vibrates.') }
     ],
     '2.4': [
-      { art: `<div class="art-icons">${I.gauge}${I.check}${I.pencil}</div>`, title: 'Check a prompt', text: 'A new panel shows what a strong prompt has and what’s still missing, points out filler and vague words, and keeps an eye on the length you set. Everything happens on your own device.' },
-      { art: `<div class="art-icons">${I.braces}${I.table}${I.person}</div>`, title: 'More to insert', text: 'Blanks can now be choices, a slider or a large box. And there are ready-made roles and answer formats, tables, symbols, four marker colors, and a do and don’t list.' },
-      { art: `<div class="art-icons">${I.duplicate}${I.grip}${I.clock}</div>`, title: 'Room for long prompts', text: 'Give a prompt pages, move a paragraph by its handle, and save a version with a name. In Settings, under Writing, you choose the font and size.' },
-      { art: `<div class="art-icons">${I.window}${I.refresh}${I.phone}</div>`, title: 'You decide what’s shared', text: 'Choose what goes where when a phone connects, and keep a category off your phone. Update Ambren on both: they wait for each other until then.' },
-      { art: `<div class="art-icons">${I.person}${I.crop}${I.tray}</div>`, title: 'And also', text: 'Crop your picture the way you like it, choose how long deleted things stay, and let Ambren try your latest backup once a week.' },
-      { art: `<div class="art-icons">${I.book}${I.check}</div>`, title: 'Ambren is open source', text: 'It falls under the GNU General Public License, version 3: you may use it, share it and change it. It comes without warranty, so keep the daily backup on. What you save stays on your own devices.', act: 'Read the License' }
+      { art: `<div class="art-icons">${I.gauge}${I.check}${I.pencil}</div>`, title: tr('Check a prompt'), text: tr('A new panel shows what a strong prompt has and what’s still missing, points out filler and vague words, and keeps an eye on the length you set. Everything happens on your own device.') },
+      { art: `<div class="art-icons">${I.braces}${I.table}${I.person}</div>`, title: tr('More to insert'), text: tr('Blanks can now be choices, a slider or a large box. And there are ready-made roles and answer formats, tables, symbols, four marker colors, and a do and don’t list.') },
+      { art: `<div class="art-icons">${I.duplicate}${I.grip}${I.clock}</div>`, title: tr('Room for long prompts'), text: tr('Give a prompt pages, move a paragraph by its handle, and save a version with a name. In Settings, under Writing, you choose the font and size.') },
+      { art: `<div class="art-icons">${I.window}${I.refresh}${I.phone}</div>`, title: tr('You decide what’s shared'), text: tr('Choose what goes where when a phone connects, and keep a category off your phone. Update Ambren on both: they wait for each other until then.') },
+      { art: `<div class="art-icons">${I.person}${I.crop}${I.tray}</div>`, title: tr('And also'), text: tr('Crop your picture the way you like it, choose how long deleted things stay, and let Ambren try your latest backup once a week.') },
+      { art: `<div class="art-icons">${I.book}${I.check}</div>`, title: tr('Ambren is open source'), text: tr('It falls under the GNU General Public License, version 3: you may use it, share it and change it. It comes without warranty, so keep the daily backup on. What you save stays on your own devices.'), act: tr('Read the License') }
     ],
     '2.3': [
-      { art: `<div class="art-icons">${I.window}${I.refresh}${I.phone}</div>`, title: 'Ambren on your phone', text: 'The same prompts and links on your Android phone, over your own Wi-Fi. Open Settings, then Phone, and scan the code. Each code works once.' },
-      { art: `<div class="art-icons">${I.phone}${I.forward}${I.window}</div>`, title: 'From one to the other', text: 'Send a prompt or link to your phone, or from your phone to here, ready to paste. And continue on one where you stopped writing on the other.' },
-      { art: `<div class="art-icons">${I.camera}${I.image}${I.star}</div>`, title: 'Made for a phone', text: 'Take a photo of text and it becomes a prompt. Put your favorite prompts on the home screen, and lock Ambren with your fingerprint.' }
+      { art: `<div class="art-icons">${I.window}${I.refresh}${I.phone}</div>`, title: tr('Ambren on your phone'), text: tr('The same prompts and links on your Android phone, over your own Wi-Fi. Open Settings, then Phone, and scan the code. Each code works once.') },
+      { art: `<div class="art-icons">${I.phone}${I.forward}${I.window}</div>`, title: tr('From one to the other'), text: tr('Send a prompt or link to your phone, or from your phone to here, ready to paste. And continue on one where you stopped writing on the other.') },
+      { art: `<div class="art-icons">${I.camera}${I.image}${I.star}</div>`, title: tr('Made for a phone'), text: tr('Take a photo of text and it becomes a prompt. Put your favorite prompts on the home screen, and lock Ambren with your fingerprint.') }
     ],
     '2.2': [
-      { art: `<div class="art-icons">${I.person}${I.brush}${I.dock}${I.gear}</div>`, title: 'Settings without the scrolling', text: 'They now cover the whole window, with a category for everything. Search looks through all of them at once.' },
-      { art: `<div class="art-icons">${I.person}${I.image}${I.pin}</div>`, title: 'Make it yours', text: 'Add your own picture next to the greeting, and one behind everything. Pin prompts to the top, or sort by “Your Own Order” and drag them where you like. In Settings you choose which buttons are in the dock.' },
-      { art: `<div class="art-icons">${I.tray}${I.clock}${I.undo}</div>`, title: 'Nothing gets lost', text: 'Every day, Ambren makes one small backup with everything in it. And each prompt remembers how it was: choose Earlier Versions in its menu to go back to any date.' },
-      { art: `<div class="art-icons">${I.speaker}${I.mic}${I.sparkle}</div>`, title: 'And also', text: 'Clicks only sound on what you can click. Voice typing is done much sooner, with a faster speech model if you want it. There’s a compact view, and your year in numbers.' }
+      { art: `<div class="art-icons">${I.person}${I.brush}${I.dock}${I.gear}</div>`, title: tr('Settings without the scrolling'), text: tr('They now cover the whole window, with a category for everything. Search looks through all of them at once.') },
+      { art: `<div class="art-icons">${I.person}${I.image}${I.pin}</div>`, title: tr('Make it yours'), text: tr('Add your own picture next to the greeting, and one behind everything. Pin prompts to the top, or sort by “Your Own Order” and drag them where you like. In Settings you choose which buttons are in the dock.') },
+      { art: `<div class="art-icons">${I.tray}${I.clock}${I.undo}</div>`, title: tr('Nothing gets lost'), text: tr('Every day, Ambren makes one small backup with everything in it. And each prompt remembers how it was: choose Earlier Versions in its menu to go back to any date.') },
+      { art: `<div class="art-icons">${I.speaker}${I.mic}${I.sparkle}</div>`, title: tr('And also'), text: tr('Clicks only sound on what you can click. Voice typing is done much sooner, with a faster speech model if you want it. There’s a compact view, and your year in numbers.') }
     ],
     '2.1': [
-      { art: '<div class="art-name"><s>Prompt Vault</s><b>Ambren</b></div>', title: 'A new name', text: 'Prompt Vault is now called Ambren, after Dominican amber, which keeps what’s inside it safe for millions of years. Everything you saved is still here.' },
-      { art: `<div class="art-icons">${I.sparkle}${I.star}${I.sliders}</div>`, title: 'More color, more life', text: 'Soft colors drift behind the home screen, the dock takes on the colors behind it, and a light follows your mouse. Cards grow into the page you open.' },
-      { art: `<div class="art-icons">${I.home}${I.forward}${I.star}</div>`, title: 'The dock leaves your way', text: 'It can turn into a round bubble, a drop or a star, slide away like a drawer, or fade. You find it in Settings, under Dock. Its soft pop is under Sounds.' },
-      { art: `<div class="art-bar"><div>${I.mic}<b>New prompt. Write a…</b></div><p class="on"><i></i>Copy that.</p></div>`, title: 'See your words as you speak', text: 'Voice typing shows what it hears before you’re done. Start with “new prompt” to write a new one, and end with “copy that” to copy it.' }
+      { art: '<div class="art-name"><s>Prompt Vault</s><b>Ambren</b></div>', title: tr('A new name'), text: tr('Prompt Vault is now called Ambren, after Dominican amber, which keeps what’s inside it safe for millions of years. Everything you saved is still here.') },
+      { art: `<div class="art-icons">${I.sparkle}${I.star}${I.sliders}</div>`, title: tr('More color, more life'), text: tr('Soft colors drift behind the home screen, the dock takes on the colors behind it, and a light follows your mouse. Cards grow into the page you open.') },
+      { art: `<div class="art-icons">${I.home}${I.forward}${I.star}</div>`, title: tr('The dock leaves your way'), text: tr('It can turn into a round bubble, a drop or a star, slide away like a drawer, or fade. You find it in Settings, under Dock. Its soft pop is under Sounds.') },
+      { art: tr`<div class="art-bar"><div>${I.mic}<b>New prompt. Write a…</b></div><p class="on"><i></i>Copy that.</p></div>`, title: tr('See your words as you speak'), text: tr('Voice typing shows what it hears before you’re done. Start with “new prompt” to write a new one, and end with “copy that” to copy it.') }
     ],
     '2.0': [
-      { art: squares(), title: 'A new calendar', text: 'Every square is a day, darker when you did more. Click it, or scroll over it, for the whole year. You can set a goal for the week and add a note to a day.' },
+      { art: squares(), title: tr('A new calendar'), text: tr('Every square is a day, darker when you did more. Click it, or scroll over it, for the whole year. You can set a goal for the week and add a note to a day.') },
       {
-        art: `<div class="art-bar"><div>${I.search}<b>summ|</b></div><p class="on"><i></i>Summarize an article</p><p><i></i>Notes to a summary</p></div>`,
-        title: 'Find a prompt from anywhere',
-        text: '{shortcut} now opens a small bar on top of what you’re doing. Type a few letters, press Enter, and the prompt is copied. In Settings you can let the shortcut open the whole app again.'
+        art: tr`<div class="art-bar"><div>${I.search}<b>summ|</b></div><p class="on"><i></i>Summarize an article</p><p><i></i>Notes to a summary</p></div>`,
+        title: tr('Find a prompt from anywhere'),
+        text: tr('{shortcut} now opens a small bar on top of what you’re doing. Type a few letters, press Enter, and the prompt is copied. In Settings you can let the shortcut open the whole app again.')
       },
-      { art: `<div class="art-icons">${I.back}${I.forward}${I.keyboard}${I.search}</div>`, title: 'Getting around', text: 'Arrows at the top take you back and forward. Press ? to see every shortcut. And Settings has a search field.' },
-      { art: `<div class="art-files"><b>.txt</b><b>.md</b>${I.forward}<p><i></i><i></i><i></i></p></div>`, title: 'Bring your text files', text: 'Drop text files on the window. Ambren finds the prompts in them, names them and puts them in the right category. You check them first.' },
-      { art: `<div class="art-icons">${I.qr}${I.window}${I.usb}${I.refresh}</div>`, title: 'And also', text: 'QR codes for links, a small dock on your desktop, see-through prompt windows that come back where they were, a copy of the app for a USB stick, and updates that install themselves.' }
+      { art: `<div class="art-icons">${I.back}${I.forward}${I.keyboard}${I.search}</div>`, title: tr('Getting around'), text: tr('Arrows at the top take you back and forward. Press ? to see every shortcut. And Settings has a search field.') },
+      { art: `<div class="art-files"><b>.txt</b><b>.md</b>${I.forward}<p><i></i><i></i><i></i></p></div>`, title: tr('Bring your text files'), text: tr('Drop text files on the window. Ambren finds the prompts in them, names them and puts them in the right category. You check them first.') },
+      { art: `<div class="art-icons">${I.qr}${I.window}${I.usb}${I.refresh}</div>`, title: tr('And also'), text: tr('QR codes for links, a small dock on your desktop, see-through prompt windows that come back where they were, a copy of the app for a USB stick, and updates that install themselves.') }
     ]
   };
 
@@ -74,12 +77,12 @@
     const pages = [...all.filter((p) => !p.act), ...all.filter((p) => p.act)]; // that one comes last
     let at = 0;
     const html = `<div class="tour"><div class="tour-pages">${pages
-      .map((p) => `<section><div class="tour-art">${p.art}</div><h2>${p.title}</h2><p>${p.text.replace('{shortcut}', shortcut || 'The shortcut in Settings')}</p>${p.act ? `<button class="btn" data-act>${p.act}</button>` : ''}</section>`)
-      .join('')}</div><div class="dots">${pages.map((_, i) => `<button data-page="${i}" aria-label="Page ${i + 1} of ${pages.length}"></button>`).join('')}</div></div>`;
+      .map((p) => `<section><div class="tour-art">${p.art}</div><h2>${p.title}</h2><p>${p.text.replace('{shortcut}', shortcut || tr('The shortcut in Settings'))}</p>${p.act ? `<button class="btn" data-act>${p.act}</button>` : ''}</section>`)
+      .join('')}</div><div class="dots">${pages.map((_, i) => tr`<button data-page="${i}" aria-label="Page ${i + 1} of ${pages.length}"></button>`).join('')}</div></div>`;
     let wanted = false; // the button on the last page
     return openSheet({
       html,
-      actions: [{ label: 'Skip', value: null }, { label: 'Next', value: 'next', primary: true }],
+      actions: [{ label: tr('Skip'), value: null }, { label: tr('Next'), value: 'next', primary: true }],
       onMount(sheet) {
         const draw = () => {
           sheet.querySelector('.tour-pages').style.transform = `translateX(${-100 * at}%)`;
@@ -88,7 +91,7 @@
             s.classList.toggle('on', i === at);
           });
           sheet.querySelectorAll('.dots button').forEach((d, i) => d.setAttribute('aria-current', i === at));
-          sheet.querySelector('.btn-primary').textContent = at === pages.length - 1 ? 'Done' : 'Next';
+          sheet.querySelector('.btn-primary').textContent = at === pages.length - 1 ? tr('Done') : tr('Next');
           sheet.querySelector('.btn:not(.btn-primary):not([data-act])').style.visibility = at === pages.length - 1 ? 'hidden' : '';
         };
         const go = (n) => {
@@ -118,10 +121,10 @@
   }
 
   const KEYS = [
-    ['Anywhere', [['{shortcut}', 'Find and copy a prompt'], ['Ctrl F', 'Search'], ['Ctrl N', 'New prompt'], ['Ctrl L', 'Add a link'], ['Ctrl Z', 'Undo'], ['Ctrl M', 'Speak instead of typing'], ['Ctrl ,', 'Settings'], ['?', 'This list']]],
-    ['Going places', [['Ctrl H', 'Home'], ['Ctrl 1', 'Prompts'], ['Ctrl 2', 'Links'], ['Ctrl 3', 'Favorites'], ['Ctrl 4', 'Recently used'], ['Alt ←', 'Back'], ['Alt →', 'Forward'], ['↑ ↓', 'Another item']]],
-    ['With a prompt or link', [['Ctrl Enter', 'Copy'], ['Space', 'Quick Look'], ['Ctrl O', 'Own window, or open the link'], ['Ctrl D', 'Duplicate'], ['Ctrl E', 'Save as a file'], ['Ctrl Shift A', 'Archive'], ['Delete', 'Delete']]],
-    ['While writing', [['Ctrl Shift H', 'Highlight'], ['Ctrl Shift L', 'Checklist'], ['Alt ↑', 'Move the paragraph up'], ['Alt ↓', 'Move the paragraph down'], ['Tab', 'Next cell of a table'], ['{{ }}', 'A blank to fill in when you copy']]]
+    [tr('Anywhere'), [['{shortcut}', tr('Find and copy a prompt')], ['Ctrl F', tr('Search')], ['Ctrl N', tr('New prompt')], ['Ctrl L', tr('Add a link')], ['Ctrl Z', tr('Undo')], ['Ctrl M', tr('Speak instead of typing')], ['Ctrl ,', tr('Settings')], ['?', tr('This list')]]],
+    [tr('Going places'), [['Ctrl H', tr('Home')], ['Ctrl 1', tr('Prompts')], ['Ctrl 2', tr('Links')], ['Ctrl 3', tr('Favorites')], ['Ctrl 4', tr('Recently used')], ['Alt ←', tr('Back')], ['Alt →', tr('Forward')], ['↑ ↓', tr('Another item')]]],
+    [tr('With a prompt or link'), [['Ctrl Enter', tr('Copy')], [tr('Space'), tr('Quick Look')], ['Ctrl O', tr('Own window, or open the link')], ['Ctrl D', tr('Duplicate')], ['Ctrl E', tr('Save as a file')], ['Ctrl Shift A', tr('Archive')], [tr('Delete', 'key'), tr('Delete')]]],
+    [tr('While writing'), [['Ctrl Shift H', tr('Highlight')], ['Ctrl Shift L', tr('Checklist')], ['Alt ↑', tr('Move the paragraph up')], ['Alt ↓', tr('Move the paragraph down')], ['Tab', tr('Next cell of a table')], ['{{ }}', tr('A blank to fill in when you copy')]]]
   ];
 
   function shortcuts({ openSheet, shortcut }) {
@@ -129,8 +132,8 @@
     const line = ([k, what]) => (k === '{shortcut}' ? (shortcut ? `<div><span>${what}</span><span>${keys(shortcut.replace(/ \+ /g, ' '))}</span></div>` : '') : `<div><span>${what}</span><span>${keys(k)}</span></div>`);
     return openSheet({
       wide: true,
-      html: `<h2>Keyboard shortcuts</h2><div class="keys">${KEYS.map(([name, list]) => `<section><h3>${name}</h3>${list.map(line).join('')}</section>`).join('')}</div>`,
-      actions: [{ label: 'Done', value: 'ok', primary: true }]
+      html: tr`<h2>Keyboard shortcuts</h2><div class="keys">${KEYS.map(([name, list]) => `<section><h3>${name}</h3>${list.map(line).join('')}</section>`).join('')}</div>`,
+      actions: [{ label: tr('Done'), value: 'ok', primary: true }]
     });
   }
 

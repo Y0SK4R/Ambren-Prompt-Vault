@@ -64,6 +64,12 @@ async fn phone_buzz(android: State<'_, Android>, kind: String, how: String) -> R
     android.ask("buzz", json!({ "kind": kind, "how": how })).await
 }
 
+/// The app's language, "en" or "es". Android keeps it, and the widget takes it.
+#[tauri::command]
+async fn phone_language(android: State<'_, Android>, language: String) -> Result<Value, String> {
+    android.ask("language", json!({ "language": language })).await
+}
+
 /// The bubble over other apps. Returns { on }; `ask` opens Android's page to allow it when that's needed.
 #[tauri::command]
 async fn phone_float(android: State<'_, Android>, on: bool, ask: bool) -> Result<Value, String> {
@@ -298,6 +304,7 @@ fn main() {
             phone_ready,
             phone_shared,
             phone_buzz,
+            phone_language,
             phone_float,
             phone_copy,
             phone_bars,

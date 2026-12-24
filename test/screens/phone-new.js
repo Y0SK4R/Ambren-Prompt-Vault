@@ -10,12 +10,12 @@ const TEXTS = ['Schrijf één e-mail à la carte 🚀 voor {{name = Zoë, Åsa}}
     const shot = (n) => p.screenshot({ path: `new-${colorScheme}-${n}.png` }), W = (n) => p.waitForTimeout(n), back = async () => { await p.evaluate(() => window.PVBack()); await W(350); };
     await p.addInitScript(() => {
       window.__buzz = []; window.__float = []; window.__may = false; let lock = { on: false, after: 1, able: true };
-      window.__api = { phones: null, info: async () => ({ version: '2.5.0', computer: '' }), computer: { join: async () => 'PC', ask: async () => { throw new Error('no'); }, leave: async () => {} },
-        phone: { ready: async () => ({ name: 'S24', room: '32,0,20,0,0', lock }), shared: async () => ({}), buzz: async (k, how) => void window.__buzz.push(k + ' ' + how), bars: async () => {}, lock: async (on, after) => (lock = { on, after, able: true }), widget: async () => {}, used: async () => ({}), picture: async () => null, erase: async () => {},
+      window.__api = { phones: null, info: async () => ({ version: '2.6.0', computer: '' }), computer: { join: async () => 'PC', ask: async () => { throw new Error('no'); }, leave: async () => {} },
+        phone: { ready: async () => ({ name: 'S24', room: '32,0,20,0,0', lock }), shared: async () => ({}), buzz: async (k, how) => void window.__buzz.push(k + ' ' + how), language: async (l) => void (window.__language = l), bars: async () => {}, lock: async (on, after) => (lock = { on, after, able: true }), widget: async () => {}, used: async () => ({}), picture: async () => null, erase: async () => {},
           float: async (on, ask) => { window.__float.push([on, ask]); if (ask) window.__may = true; return { on: on && window.__may && !lock.on }; } } };
       if (!localStorage['prompt-vault-library']) localStorage.setItem('prompt-vault-library', JSON.stringify({ version: 1, categories: [], days: {}, prompts: [
         { id: 'a', title: 'Plain', content: 'Just text', favorite: true }, { id: 'b', title: 'Blank', content: 'Go to {{place}}' }, { id: 'c', title: 'Empty', content: '' }, { id: 'l', kind: 'link', title: 'Site', content: '', url: 'https://example.com/' }
-      ].map((x, i) => ({ createdAt: Date.now() - 9e6, updatedAt: Date.now() - i * 1e6, ...x })), settings: { welcomed: true, intro: false, tour: '2.5.0', startHome: true, buzz: true, tips: false } }));
+      ].map((x, i) => ({ createdAt: Date.now() - 9e6, updatedAt: Date.now() - i * 1e6, ...x })), settings: { welcomed: true, intro: false, tour: '2.6.0', startHome: true, buzz: true, tips: false } }));
     });
     await p.goto(`http://localhost:${server.address().port}/renderer/index.html`); await p.waitForSelector('[data-ready=true]'); await W(600);
     const lib = async () => { await W(600); return p.evaluate(() => JSON.parse(localStorage['prompt-vault-library'])); };

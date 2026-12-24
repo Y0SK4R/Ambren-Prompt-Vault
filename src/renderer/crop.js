@@ -49,10 +49,10 @@
     fit();
 
     const r = await openSheet({
-      html: `<h2>Your picture</h2><p>Drag it to the part you like.</p>
+      html: tr`<h2>Your picture</h2><p>Drag it to the part you like.</p>
         <div class="crop" tabindex="0" role="application" aria-label="Picture. Arrow keys move it, plus and minus zoom"><canvas></canvas><i></i></div>
         <div class="slider crop-zoom"><span>−</span><input type="range" min="0" max="100" value="0" aria-label="Zoom" /><span>+</span></div>`,
-      actions: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', primary: true }],
+      actions: [{ label: tr('Cancel'), value: null }, { label: tr('Save'), value: 'ok', primary: true }],
       onMount(sheet) {
         const box = sheet.querySelector('.crop');
         const canvas = box.querySelector('canvas');

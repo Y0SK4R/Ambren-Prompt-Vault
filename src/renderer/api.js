@@ -7,7 +7,8 @@
 
   const T = window.__TAURI__;
   if (!T) return;
-  const invoke = T.core.invoke;
+  // What goes wrong on the native side comes in English.
+  const invoke = (...a) => T.core.invoke(...a).catch((err) => Promise.reject(typeof err === 'string' ? tr(err) : err));
   const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar', 'phones', 'reading'];
   const phone = !!window.PVMobile && window.PVMobile.on; // the small windows are without it
   const nothing = async () => null;
@@ -129,6 +130,7 @@
         ready: () => invoke('phone_ready'),
         shared: () => invoke('phone_shared'),
         buzz: (kind, how) => invoke('phone_buzz', { kind, how }),
+        language: (language) => invoke('phone_language', { language }),
         /** The bubble over other apps. Resolves to { on }; `ask` opens Android's page for that when it isn't allowed. */
         float: (on, ask) => invoke('phone_float', { on, ask }),
         bars: (dark) => invoke('phone_bars', { dark }),

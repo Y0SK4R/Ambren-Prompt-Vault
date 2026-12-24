@@ -2,6 +2,7 @@
  * What you can write in a prompt besides plain text: ==highlights==, sections under # headings that
  * fold away, and checklists. Everything stays ordinary text; these functions find it and change it.
  */
+if (typeof module === 'object' && module.exports) require('./tongue');
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.PVWriting = factory();
@@ -155,7 +156,7 @@
    */
 
   const PAGE = /^=== (?=\S)(.*?\S) ===[ \t]*$/gm;
-  const pageName = (name) => String(name || '').replace(/[\s=]+/g, ' ').trim().slice(0, 40).trim() || 'Page';
+  const pageName = (name) => String(name || '').replace(/[\s=]+/g, ' ').trim().slice(0, 40).trim() || tr('Page');
 
   /** [{ name, from, start, end }]: the line with the name is at `from`, the page's text from `start` to `end`. */
   function pages(text) {
@@ -174,9 +175,9 @@
   /* ---------- parts with a role ---------- */
 
   const ROLES = {
-    instructions: 'instructions?|tasks?|rules?|goals?|steps|role|constraints?|requirements?',
-    context: 'context|background|audience|input|about(?: me| us)?',
-    example: 'examples?|sample|example (?:input|output)'
+    instructions: 'instructions?|tasks?|rules?|goals?|steps|role|constraints?|requirements?|instrucci[oó]n(?:es)?|tareas?|reglas?|objetivos?|pasos|rol|requisitos?',
+    context: 'context|background|audience|input|about(?: me| us)?|contexto|antecedentes|público|sobre (?:mí|nosotros)',
+    example: 'examples?|sample|example (?:input|output)|ejemplos?'
   };
   const roleOf = (word) => Object.keys(ROLES).find((r) => new RegExp(`^(?:${ROLES[r]})$`, 'i').test(word));
   const NAMES = Object.values(ROLES).join('|');
@@ -268,7 +269,7 @@
     return [row(rows[0]), `| ${line.join(' | ')} |`, ...rows.slice(1).map(row)].join('\n');
   }
 
-  const newTable = (columns, rows) => writeTable([Array.from({ length: columns }, (_, i) => `Column ${i + 1}`), ...Array.from({ length: rows }, () => Array(columns).fill(''))]);
+  const newTable = (columns, rows) => writeTable([Array.from({ length: columns }, (_, i) => tr`Column ${i + 1}`), ...Array.from({ length: rows }, () => Array(columns).fill(''))]);
 
   /**
    * Tab in a table: what to replace, with the next cell selected. The columns are put in line on the way,

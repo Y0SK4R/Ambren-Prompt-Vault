@@ -3,7 +3,7 @@ module.exports=async({open,A,S})=>{
  const c=await B.newContext({viewport:{width:1180,height:760}}),p=await c.newPage();await p.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='.set-page[hidden]{display:block!important}';document.head.append(s)}));p.on('pageerror',e=>{throw e});p.setDefaultTimeout(4000);
  await p.goto(U);await p.waitForSelector('#welcome');await p.waitForSelector('#intro',{state:'detached'});await p.waitForTimeout(300);
  const shot=n=>p.waitForTimeout(650).then(()=>p.screenshot({path:S+'/w-'+n+'.png'}));const next=()=>p.click('.w-next');
- await shot(1);await next();A.match(await p.textContent('.w-page h1'),/Good to know/);await next();await p.keyboard.type('Sam');await shot(2);await p.keyboard.press('Enter');
+ await shot(1);await p.click('[data-language=en]');await next();A.match(await p.textContent('.w-page h1'),/Good to know/);await next();await p.keyboard.type('Sam');await shot(2);await p.keyboard.press('Enter');
  A.match(await p.textContent('.w-page h1'),/, Sam\?/);await p.click('[data-use=school]');await p.click('[data-use=images]');await shot(3);await next();
  await shot(4);
  await p.evaluate(()=>window.__texts={files:[{name:'my prompts.md',text:'# Fix a bug\nLook at this Python code and find the bug in the function: {code}\n\n# Study plan\nMake a study plan for my biology exam next week with homework per day.\n\n# Logo\nDraw a logo of a fox, flat style, orange colors, high detail photo'},{name:'links.txt',text:'https://github.com/a/b\nhttps://example.com\n'}],unreadable:1});
@@ -20,6 +20,6 @@ module.exports=async({open,A,S})=>{
  const l=await p.evaluate(()=>JSON.parse(localStorage['prompt-vault-library']));
  A(l.settings.welcomed);A.equal(l.settings.name,'Sam');console.log(l.categories.map(c=>c.name).join(),l.prompts.map(p=>p.title||p.url).join(' | '));
  await p.reload();await p.waitForTimeout(3500);A.equal(await p.locator('#welcome').count(),0);A.equal(await p.locator('.tour').count(),0);
- await p.setViewportSize({width:820,height:560});await p.keyboard.press('Control+,');await p.waitForTimeout(300);await p.click('[data-set=welcome]');await p.waitForTimeout(400);
+ await p.setViewportSize({width:820,height:560});await p.keyboard.press('Control+,');await p.waitForTimeout(300);await p.click('[data-set=welcome]');await p.waitForTimeout(400);await p.click('[data-language=en]');await p.waitForTimeout(400);
  for(let i=0;i<7;i++){await next();await p.waitForTimeout(500);await p.screenshot({path:S+'/ws-'+i+'.png'})}
 };

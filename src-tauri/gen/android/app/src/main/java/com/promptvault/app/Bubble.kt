@@ -77,24 +77,25 @@ class Bubble : Service() {
     super.onDestroy()
   }
 
-  /** Turned to its side, or another size: back to its place at the edge. */
+  /** Turned to its side, or another size: back to its place at the edge. The language can be new too. */
   override fun onConfigurationChanged(config: Configuration) {
     super.onConfigurationChanged(config)
     close()
     button?.let { windows.updateViewLayout(it, place(it.layoutParams as LayoutParams)) }
+    if (running != null) getSystemService(NotificationManager::class.java).notify(1, notification())
   }
 
   private fun notification(): Notification {
-    val channel = NotificationChannel("bubble", "Floating bubble", NotificationManager.IMPORTANCE_MIN)
+    val channel = NotificationChannel("bubble", getString(R.string.bubble_channel), NotificationManager.IMPORTANCE_MIN)
     channel.setShowBadge(false)
     getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     val fixed = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     val away = PendingIntent.getService(this, 3, Intent(this, Bubble::class.java).setAction(AWAY), fixed)
     return Notification.Builder(this, "bubble")
       .setSmallIcon(R.drawable.icon_plain)
-      .setContentTitle("Your favorites are in the bubble")
+      .setContentTitle(getString(R.string.bubble_title))
       .setContentIntent(PendingIntent.getActivity(this, 4, Favorites.open(this), fixed))
-      .addAction(Notification.Action.Builder(null, "Put Away", away).build())
+      .addAction(Notification.Action.Builder(null, getString(R.string.put_away_action), away).build())
       .setOngoing(true)
       .build()
   }
@@ -261,7 +262,7 @@ class Bubble : Service() {
     }
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Ambren", p.getString("text")))
     Favorites.used(this, id)
-    row.findViewById<TextView>(R.id.words).text = "Copied"
+    row.findViewById<TextView>(R.id.words).text = getString(R.string.copied)
     row.findViewById<ImageView>(R.id.sign).setImageResource(R.drawable.widget_done)
     later.removeCallbacksAndMessages(null)
     later.postDelayed(::close, 700)

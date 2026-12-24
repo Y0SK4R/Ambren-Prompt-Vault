@@ -12,7 +12,7 @@
 
   const COMPUTER = 'computer';
   /** What to say when the other side answers with another number. Nothing is lost while they wait. */
-  const older = (theirs) => `Your phone and computer have different versions of Ambren. Update Ambren on your ${theirs < Sync.PROTOCOL ? 'computer' : 'phone'}, and they continue.`;
+  const older = (theirs) => tr`Your phone and computer have different versions of Ambren. Update Ambren on your ${theirs < Sync.PROTOCOL ? tr('computer') : tr('phone')}, and they continue.`;
 
   /**
    * The library itself says what it had in common with each device (settings.exchanged), so that this and
@@ -119,7 +119,7 @@
         await app.backUp();
         if (!how.give) Sync.keepApart(app.lib(), COMPUTER, there, (met.categories || []).map(String));
         settings.joining = how;
-        if (!(await app.save())) throw 'Couldn’t save on this phone.';
+        if (!(await app.save())) throw tr('Couldn’t save on this phone.');
       } else await app.backUp();
     }
     const { joining } = app.lib().settings;
@@ -139,7 +139,7 @@
     app.takeIn(merged.state, (got.lost || []).concat(merged.lost), now, COMPUTER);
     marks(app)[COMPUTER] = Sync.mark(got.state);
     app.lib().settings.joining = null;
-    if (!(await app.save())) throw 'Couldn’t save what came from your computer.';
+    if (!(await app.save())) throw tr('Couldn’t save what came from your computer.');
     await receive(app, COMPUTER, got.parcels);
     return 'done';
   }

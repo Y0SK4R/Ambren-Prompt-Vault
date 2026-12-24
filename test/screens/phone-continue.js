@@ -40,7 +40,7 @@ const P = (id, title, content, o) => ({ id, title, content, createdAt: T, update
   await ph.addInitScript(() => {
     window.__buzz = []; window.__shared = null; window.__widget = []; window.__used = []; window.__lock = { on: false, after: 1, able: true }; window.__picture = null;
     window.__api = { backup: { pick: async () => window.__pick, list: async () => [{ name: 'Ambren 2026-01-01.zip', bytes: 5000 }], make: async () => 5000, read: async () => ({ library: { version: 1, prompts: [], categories: [] } }), chooseFolder: async () => null },
-      phone: { ready: async () => ({ name: 'S24 Ultra', room: '32,0,20,0,0', lock: window.__lock }), shared: async () => { const s = window.__shared; window.__shared = null; return s || {}; }, buzz: async (k) => void window.__buzz.push(k), bars: async (d) => void (window.__bars = d), lock: async (on, after) => (window.__lock = { ...window.__lock, on, after }), widget: async (l) => void window.__widget.push(l), used: async () => { const list = window.__used; window.__used = []; return { list }; }, picture: async (from) => { window.__from = from; if (window.__picture instanceof Error) throw window.__picture; return window.__picture; }, float: async () => ({ on: false }), erase: async () => { localStorage.removeItem('to'); localStorage.setItem('erased', 'yes'); } },
+      phone: { ready: async () => ({ name: 'S24 Ultra', room: '32,0,20,0,0', lock: window.__lock }), shared: async () => { const s = window.__shared; window.__shared = null; return s || {}; }, buzz: async (k) => void window.__buzz.push(k), language: async (l) => void (window.__language = l), bars: async (d) => void (window.__bars = d), lock: async (on, after) => (window.__lock = { ...window.__lock, on, after }), widget: async (l) => void window.__widget.push(l), used: async () => { const list = window.__used; window.__used = []; return { list }; }, picture: async (from) => { window.__from = from; if (window.__picture instanceof Error) throw window.__picture; return window.__picture; }, float: async () => ({ on: false }), erase: async () => { localStorage.removeItem('to'); localStorage.setItem('erased', 'yes'); } },
       info: async () => ({ version: '2.3.0', computer: localStorage.getItem('to') || '' }),
       computer: { join: async (c, n) => { const to = await x_join(c, n); localStorage.setItem('to', to); return to; }, ask: (m) => x_ask(m), leave: async () => localStorage.removeItem('to') }, phones: null
     };
@@ -54,7 +54,7 @@ const P = (id, title, content, o) => ({ id, title, content, createdAt: T, update
     settings: { welcomed: true, intro: false, tour: '2.3.0', startHome: true }
   });
   await pc.goto(URL); await pc.waitForSelector('[data-ready=true]');
-  await ph.goto(URL); await ph.waitForSelector('#welcome [data-way]');
+  await ph.goto(URL); await ph.waitForSelector('[data-language]'); await ph.evaluate(() => document.querySelector('[data-language=en]').click()); await ph.waitForSelector('#welcome [data-way]');
   const shot = (p, name) => p.screenshot({ path: `ph-${name}.png` });
   await ph.waitForTimeout(3600); await shot(ph, '01-hello');
   // the computer's page

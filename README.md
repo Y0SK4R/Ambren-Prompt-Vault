@@ -4,7 +4,7 @@
 
 <h1 align="center">Ambren</h1>
 
-I created this app to save, organize and copy my AI prompts. It's an app for Windows 11 and Android with a design based on Apple's style: a glass dock, soft animations, and light and dark mode.
+I created this app to save, organize and copy my AI prompts. It's an app for Windows 11 and Android with a design based on Apple's style: a glass dock, soft animations, and light and dark mode. The app is in English and Spanish.
 
 ![The home screen of Ambren](docs/screenshot-light.png)
 

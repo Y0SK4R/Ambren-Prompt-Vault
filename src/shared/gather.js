@@ -14,17 +14,17 @@
 
   /* What each ready-made category is about. Words count once each; longer matches say more. */
   const TOPICS = {
-    coding: /\b(code|coding|bugs?|debug|function|api|sql|python|javascript|typescript|react|css|html|regex|refactor|unit tests?|pull request|commit|repository|database|developer|software|engineer|programming|script|terminal|docker|backend|frontend|compile|stack trace)\b/gi,
-    writing: /\b(write|rewrite|essay|blog|article|story|tone|paragraph|grammar|proofread|edit(?:or)?|draft|headline|newsletter|copywriter|copywriting|novel|poem|caption|script for|summarize|voice)\b/gi,
-    school: /\b(study|student|teacher|exam|homework|lesson|flashcards?|quiz|explain|learn(?:ing)?|course|essay question|math|physics|chemistry|biology|history|thesis|professor|tutor)\b/gi,
-    work: /\b(email|meeting|client|customer|manager|project plan|report|presentation|slides|agenda|stakeholders?|budget|marketing|sales|strategy|business|proposal|invoice|resume|cover letter|linkedin|interview)\b/gi,
-    images: /\b(photo(?:graph|realistic)?|illustration|midjourney|dall-?e|stable diffusion|render|cinematic|lighting|lens|bokeh|portrait of|4k|8k|aspect ratio|--ar|watercolor|concept art|logo|aesthetic|camera angle|image of)\b/gi,
-    ideas: /\b(brainstorm|ideas?|creative|imagine|what if|name(?:s)? for|inspiration|invent)\b/gi,
-    skills: /\b(for this conversation|act as|you are an?|your role|always respond|from now on|system prompt|persona|skill)\b/gi,
-    life: /\b(recipe|meal|workout|exercise|travel|trip|itinerary|gift|habit|routine|health|sleep|garden|shopping)\b/gi
+    coding: /(?<![\p{L}\p{N}_])(code|coding|bugs?|debug|function|api|sql|python|javascript|typescript|react|css|html|regex|refactor|unit tests?|pull request|commit|repository|database|developer|software|engineer|programming|script|terminal|docker|backend|frontend|compile|stack trace|código|programa(?:r|ción)|depurar|función|base de datos)(?![\p{L}\p{N}_])/giu,
+    writing: /(?<![\p{L}\p{N}_])(write|rewrite|essay|blog|article|story|tone|paragraph|grammar|proofread|edit(?:or)?|draft|headline|newsletter|copywriter|copywriting|novel|poem|caption|script for|summarize|voice|escrib[ea]|escribir|reescrib[ea]|artículo|historia|cuento|tono|párrafos?|gramática|corrige|borrador|titular|poema)(?![\p{L}\p{N}_])/giu,
+    school: /(?<![\p{L}\p{N}_])(study|student|teacher|exam|homework|lesson|flashcards?|quiz|explain|learn(?:ing)?|course|essay question|math|physics|chemistry|biology|history|thesis|professor|tutor|estudi(?:o|ar|ante)|profesora?|examen|deberes|lección|tarjetas|explica(?:me)?|explíca(?:me|lo)|aprend(?:er|o)|curso|matemáticas|física|química|biología|tesis)(?![\p{L}\p{N}_])/giu,
+    work: /(?<![\p{L}\p{N}_])(email|meeting|client|customer|manager|project plan|report|presentation|slides|agenda|stakeholders?|budget|marketing|sales|strategy|business|proposal|invoice|resume|cover letter|linkedin|interview|correo|reunión|clientes?|informe|presentación|presupuesto|ventas|estrategia|negocio|empresa|propuesta|factura|currículum|entrevista)(?![\p{L}\p{N}_])/giu,
+    images: /(?<![\p{L}\p{N}_])(photo(?:graph|realistic)?|illustration|midjourney|dall-?e|stable diffusion|render|cinematic|lighting|lens|bokeh|portrait of|4k|8k|aspect ratio|--ar|watercolor|concept art|logo|aesthetic|camera angle|image of|foto(?:grafía)?|ilustración|acuarela|iluminación|imagen de|retrato de)(?![\p{L}\p{N}_])/giu,
+    ideas: /(?<![\p{L}\p{N}_])(brainstorm|ideas?|creative|imagine|what if|name(?:s)? for|inspiration|invent|lluvia de ideas|creativ[oa]s?|imagina|nombres? para|inspiración|inventa)(?![\p{L}\p{N}_])/giu,
+    skills: /(?<![\p{L}\p{N}_])(for this conversation|act as|you are an?|your role|always respond|from now on|system prompt|persona|skill|en esta conversación|actúa como|eres una?|tu rol|responde siempre|a partir de ahora)(?![\p{L}\p{N}_])/giu,
+    life: /(?<![\p{L}\p{N}_])(recipe|meal|workout|exercise|travel|trip|itinerary|gift|habit|routine|health|sleep|garden|shopping|receta|comida|cena|ejercicio|viaj(?:e|ar)|regalo|hábito|rutina|salud|dormir|jardín|compras)(?![\p{L}\p{N}_])/giu
   };
   // What a category may be called when it isn't one of the ready-made ones.
-  const NAMES = { coding: /cod(e|ing)|program|dev|script/i, writing: /writ|blog|content|copy/i, school: /school|study|learn|university|college/i, work: /work|business|job|office|client/i, images: /image|photo|art|design|midjourney|picture/i, ideas: /idea|brainstorm|creativ/i, skills: /skill|role|persona|agent/i, life: /life|personal|home|private/i };
+  const NAMES = { coding: /cod(e|ing)|program|dev|script|código/i, writing: /writ|blog|content|copy|escrib|escrit/i, school: /school|study|learn|university|college|estudi|aprend|escuela|universidad/i, work: /work|business|job|office|client|trabajo|negocio|empresa|oficina/i, images: /image|photo|art|design|midjourney|picture|imagen|imágenes|diseño/i, ideas: /idea|brainstorm|creativ/i, skills: /skill|role|persona|agent|habilidad/i, life: /life|personal|home|private|vida|casa/i };
 
   /** The topics a text is about, best first: [{ id, score }]. */
   function topicsOf(text) {

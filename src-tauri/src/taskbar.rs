@@ -1,6 +1,8 @@
 //! The menu of the app's button in the taskbar: the latest prompts, and a few things to do.
 //! Its items start the app with arguments, which end up at the app that's running (see `asked` in lib.rs).
 
+use std::sync::Mutex;
+
 /// Windows puts windows and shortcuts with the same id together. The installer gives the shortcuts this one.
 #[cfg(windows)]
 const APP: windows_core::PCWSTR = windows_core::w!("com.promptvault.app");
@@ -11,14 +13,24 @@ pub fn set_app_id() {
     let _ = unsafe { windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(APP) };
 }
 
+/// The last list, so the menu can be made again when the language changes.
+static LATEST: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
 /// `latest` has a name and the arguments for each prompt. Call on the main thread.
 pub fn fill(latest: Vec<(String, String)>) {
+    *LATEST.lock().unwrap() = latest.clone();
     #[cfg(windows)]
     if let Err(e) = menu::fill(&latest) {
         eprintln!("Couldn't fill the taskbar menu: {e}");
     }
     #[cfg(not(windows))]
     let _ = latest;
+}
+
+/// Makes the menu again with the same prompts, in the language now chosen. Call on the main thread.
+pub fn refresh() {
+    let latest = LATEST.lock().unwrap().clone();
+    fill(latest);
 }
 
 #[cfg(windows)]
@@ -96,9 +108,12 @@ mod menu {
             let _removed: IObjectArray = menu.BeginList(&mut room)?;
             if !latest.is_empty() {
                 // Refused when the user turned recent items off in Windows. Then there's just the rest.
-                let _ = menu.AppendCategory(&HSTRING::from("Copy Again"), &list(latest.iter().map(|(n, a)| (n.as_str(), a.as_str())))?);
+                let title = HSTRING::from(crate::desktop::say("Copy Again", "Copiar otra vez"));
+                let _ = menu.AppendCategory(&title, &list(latest.iter().map(|(n, a)| (n.as_str(), a.as_str())))?);
             }
-            menu.AddUserTasks(&list([("New Prompt", "--new"), ("Find a Prompt", "--find")].into_iter())?)?;
+            let new = crate::desktop::say("New Prompt", "Nuevo prompt");
+            let find = crate::desktop::say("Find a Prompt", "Buscar un prompt");
+            menu.AddUserTasks(&list([(new, "--new"), (find, "--find")].into_iter())?)?;
             menu.CommitList()
         }
     }

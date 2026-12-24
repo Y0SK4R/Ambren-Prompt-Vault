@@ -9,9 +9,9 @@
   const D = window.PVDays;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const NAMES = { copied: 'copied', written: 'written', saved: 'saved', tidied: 'organized' };
-  const say = (k, options) => D.dateOf(k).toLocaleDateString([], options);
+  const say = (k, options) => D.dateOf(k).toLocaleDateString(tr.dates, options);
   const LONG = { weekday: 'long', day: 'numeric', month: 'long' };
-  const many = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+  const many = (n, word) => `${n.toLocaleString(tr.dates)} ${tr(word + (n === 1 ? '' : 's'))}`;
 
   /** The day a week starts with here: 1 is Monday, 7 is Sunday. */
   const firstDay = (() => {
@@ -23,7 +23,7 @@
     }
   })();
 
-  const summary = (counts) => D.KINDS.map((k, i) => (counts && counts[i] ? `${counts[i].toLocaleString()} ${NAMES[k]}` : '')).filter(Boolean).join(', ');
+  const summary = (counts) => D.KINDS.map((k, i) => (counts && counts[i] ? `${counts[i].toLocaleString(tr.dates)} ${tr(NAMES[k], counts[i] === 1 && 'one')}` : '')).filter(Boolean).join(', ');
 
   /** What the calendar says about how it's going: [headline, more]. It invites; it never scolds. */
   function cheer(days, now, { goal = 0, rest } = {}) {
@@ -32,12 +32,12 @@
     const last = Object.keys(days).filter((k) => k < today).sort().pop();
     const done = D.thisWeek(days, now, firstDay);
     const left = goal - done;
-    const week = !goal ? `${many(done, 'day')} this week` : left > 0 ? `${left === 1 ? 'One more day' : `${left} more days`} and you reach this week’s goal` : 'You reached this week’s goal';
-    if (days[today]) return [row > 1 ? `${row} days in a row` : last ? 'Good to see you again' : 'Your first day. Nice start!', week];
-    if (row) return [row > 1 ? `${row} days in a row` : 'You were here last time too', row > 1 ? `Use one prompt to make it ${row + 1}` : 'Use one prompt to make it two in a row'];
-    if (!last) return ['Your days', 'Each day you copy, write or save something lights up'];
+    const week = !goal ? tr`${many(done, 'day')} this week` : left > 0 ? tr`${left === 1 ? tr('One more day') : tr`${left} more days`} and you reach this week’s goal` : tr('You reached this week’s goal');
+    if (days[today]) return [row > 1 ? tr`${row} days in a row` : last ? tr('Good to see you again') : tr('Your first day. Nice start!'), week];
+    if (row) return [row > 1 ? tr`${row} days in a row` : tr('You were here last time too'), row > 1 ? tr`Use one prompt to make it ${row + 1}` : tr('Use one prompt to make it two in a row')];
+    if (!last) return [tr('Your days'), tr('Each day you copy, write or save something lights up')];
     const ago = D.daysAway(days, now);
-    return ['Welcome back', `Last time was ${ago < 7 ? say(last, { weekday: 'long' }) : say(last, { day: 'numeric', month: 'long' })}. Pick up where you left off?`];
+    return [tr('Welcome back'), tr`Last time was ${ago < 7 ? say(last, { weekday: 'long' }) : say(last, { day: 'numeric', month: 'long' })}. Pick up where you left off?`];
   }
 
   /**
@@ -51,7 +51,7 @@
     let picked = null; // the day you're looking at
     let drawn = '';
     root.className = 'calendar';
-    root.innerHTML = `<div class="cal-bar">
+    root.innerHTML = tr`<div class="cal-bar">
         <svg class="goal" viewBox="0 0 44 44" role="img"><circle cx="22" cy="22" r="18.5"/><circle class="done" cx="22" cy="22" r="18.5" pathLength="100"/><text x="22" y="26.5"></text></svg>
         <div class="cal-words"><h2></h2><p></p></div>
         <button class="cal-strip" aria-expanded="false" title="See the whole year" aria-label="See the whole year"></button>
@@ -68,7 +68,7 @@
     const grid = $('.cal-grid');
     const hint = $('.cal-hint');
 
-    const title = (k) => `${say(k, LONG)}: ${days()[k] ? summary(days()[k]) : 'nothing yet'}${notes()[k] ? ` · “${notes()[k]}”` : ''}`;
+    const title = (k) => `${say(k, LONG)}: ${days()[k] ? summary(days()[k]) : tr('nothing yet')}${notes()[k] ? ` · “${notes()[k]}”` : ''}`;
     const square = (k, today) => (!k || k > today ? '<i></i>' : `<i class="sq${notes()[k] ? ' noted' : ''}" data-level="${D.level(days()[k])}"${k === today ? ' data-today' : ''}></i>`);
 
     function dayButton(k, today) {
@@ -88,24 +88,24 @@
           const start = w.find((k) => k && k.endsWith('-01'));
           if (!start || i - last < 3 || i > weeks.length - 2) return '';
           last = i;
-          return `<button data-cal="recap" data-month="${start.slice(0, 7)}" style="grid-column:${i + 1}" title="${esc(say(start, { month: 'long' }))} in numbers">${esc(say(start, { month: 'short' }))}</button>`;
+          return tr`<button data-cal="recap" data-month="${start.slice(0, 7)}" style="grid-column:${i + 1}" title="${esc(say(start, { month: 'long' }))} in numbers">${esc(say(start, { month: 'short' }))}</button>`;
         })
         .join('');
       // January 5, 2026 is a Monday.
-      $('.cal-names').innerHTML = Array.from({ length: 7 }, (_, i) => `<span>${i % 2 ? esc(new Date(2026, 0, 4 + firstDay + i, 12).toLocaleDateString([], { weekday: 'short' })) : ''}</span>`).join('');
+      $('.cal-names').innerHTML = Array.from({ length: 7 }, (_, i) => `<span>${i % 2 ? esc(new Date(2026, 0, 4 + firstDay + i, 12).toLocaleDateString(tr.dates, { weekday: 'short' })) : ''}</span>`).join('');
       const seen = weeks.flat().filter((k) => k && days()[k]);
       const best = D.longest(Object.fromEntries(seen.map((k) => [k, 1])), look().rest);
-      $('.cal-top > span').textContent = seen.length ? `${many(seen.length, 'day')} ${year ? `in ${year}` : 'in the last twelve months'}${best > 1 ? ` · longest row: ${best} days` : ''}` : 'Nothing here yet';
+      $('.cal-top > span').textContent = seen.length ? `${many(seen.length, 'day')} ${year ? tr`in ${year}` : tr('in the last twelve months')}${best > 1 ? tr` · longest row: ${best} days` : ''}` : tr('Nothing here yet');
       const now_ = D.dateOf(today).getFullYear();
       const first = Object.keys(days()).sort()[0];
       const from = first ? Math.max(now_ - 9, Number(first.slice(0, 4))) : now_;
       const years = Array.from({ length: now_ - from + 1 }, (_, i) => now_ - i);
-      $('.cal-years').innerHTML = years.length > 1 ? [null, ...years].map((y) => `<button data-cal="year" data-year="${y || ''}" aria-pressed="${y === year}">${y || '12 months'}</button>`).join('') : '';
+      $('.cal-years').innerHTML = years.length > 1 ? [null, ...years].map((y) => `<button data-cal="year" data-year="${y || ''}" aria-pressed="${y === year}">${y || tr('12 months')}</button>`).join('') : '';
     }
 
     function dayDetails() {
       const items = itemsOn(picked);
-      return `<div class="day-info"><strong>${esc(say(picked, LONG))}</strong><span>${days()[picked] ? esc(summary(days()[picked])) : 'Nothing on this day'}</span>
+      return tr`<div class="day-info"><strong>${esc(say(picked, LONG))}</strong><span>${days()[picked] ? esc(summary(days()[picked])) : tr('Nothing on this day')}</span>
         <input class="text-field" data-note maxlength="${D.NOTE}" placeholder="Add a little note" aria-label="Note for this day" value="${esc(notes()[picked] || '')}" />
         ${items.length ? `<div>${items.slice(0, 12).map(chip).join('')}</div>` : ''}</div>`;
     }
@@ -115,7 +115,7 @@
     function beforeHtml(now) {
       for (const { key, months } of D.sameDayBefore(now)) {
         const items = itemsOn(key, true).slice(0, 3);
-        if (items.length) return `<span>${months < 12 ? `${many(months, 'month')} ago today` : `${many(months / 12, 'year')} ago today`}</span>${items.map(chip).join('')}`;
+        if (items.length) return `<span>${months < 12 ? tr`${many(months, 'month')} ago today` : tr`${many(months / 12, 'year')} ago today`}</span>${items.map(chip).join('')}`;
       }
       return '';
     }
@@ -133,7 +133,7 @@
       const ring = $('.goal');
       ring.toggleAttribute('hidden', !goal);
       ring.classList.toggle('reached', done >= goal);
-      ring.setAttribute('aria-label', `${done} of ${goal} days this week`);
+      ring.setAttribute('aria-label', tr`${done} of ${goal} days this week`);
       ring.querySelector('.done').style.strokeDasharray = `${done ? Math.min(100, (done / (goal || 1)) * 100) : 0} 200`;
       ring.querySelector('text').textContent = `${done}/${goal}`;
       $('h2').textContent = headline;

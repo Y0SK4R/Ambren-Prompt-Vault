@@ -3,6 +3,7 @@
  * Text colors are adjusted until they're readable, whatever was picked.
  * Loaded as a plain <script> in the renderer (exposes window.PVTheme) and via require() in Node.
  */
+if (typeof module === 'object' && module.exports) require('./tongue');
 (function (root, theme) {
   if (typeof module === 'object' && module.exports) module.exports = theme;
   else root.PVTheme = theme;
@@ -10,11 +11,11 @@
   'use strict';
 
   const PALETTES = [
-    { id: 'classic', name: 'Classic', accent: '#007aff', accentDark: '#0a84ff', tint: '#007aff', strength: 0 },
-    { id: 'ocean', name: 'Ocean', accent: '#0a8ea6', accentDark: '#17a2bb', tint: '#00a7c7', strength: 55 },
-    { id: 'forest', name: 'Forest', accent: '#2b8a57', accentDark: '#38a169', tint: '#3aa868', strength: 55 },
-    { id: 'sunset', name: 'Sunset', accent: '#e5540f', accentDark: '#f0652a', tint: '#ff7a2f', strength: 55 },
-    { id: 'lavender', name: 'Lavender', accent: '#8052d6', accentDark: '#9a6ff0', tint: '#8f5cff', strength: 55 }
+    { id: 'classic', name: tr('Classic'), accent: '#007aff', accentDark: '#0a84ff', tint: '#007aff', strength: 0 },
+    { id: 'ocean', name: tr('Ocean'), accent: '#0a8ea6', accentDark: '#17a2bb', tint: '#00a7c7', strength: 55 },
+    { id: 'forest', name: tr('Forest'), accent: '#2b8a57', accentDark: '#38a169', tint: '#3aa868', strength: 55 },
+    { id: 'sunset', name: tr('Sunset'), accent: '#e5540f', accentDark: '#f0652a', tint: '#ff7a2f', strength: 55 },
+    { id: 'lavender', name: tr('Lavender'), accent: '#8052d6', accentDark: '#9a6ff0', tint: '#8f5cff', strength: 55 }
   ];
   const SWATCHES = ['#007aff', '#5856d6', '#af52de', '#ff2d55', '#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#8e8e93'];
   const DEFAULT_CUSTOM = Object.freeze({ accent: '#ff2d55', tint: '#ff2d55', strength: 50 });

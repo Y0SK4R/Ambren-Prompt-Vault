@@ -381,7 +381,7 @@
       clearTimeout(noteTimer);
       undo = !!o.undo;
       const el = panes.note.el;
-      el.innerHTML = `${o.icon || I.check}<span></span>${undo ? '<button data-action="undo">Undo</button>' : ''}`;
+      el.innerHTML = `${o.icon || I.check}<span></span>${undo ? tr('<button data-action="undo">Undo</button>') : ''}`;
       el.classList.toggle('warn', !!o.warn);
       el.classList.toggle('plain', !undo);
       el.children[1].textContent = text;

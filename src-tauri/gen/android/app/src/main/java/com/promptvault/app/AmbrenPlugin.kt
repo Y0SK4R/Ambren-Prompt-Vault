@@ -44,6 +44,11 @@ class BuzzArgs {
 }
 
 @InvokeArg
+class LanguageArgs {
+  var language: String = "en"
+}
+
+@InvokeArg
 class FloatArgs {
   var on: Boolean = false
   var ask: Boolean = false
@@ -203,7 +208,7 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
     activity.runOnUiThread {
       if (args.on == Lock.isOn(activity)) change()
       else if (!Lock.able(activity)) invoke.resolve(lock())
-      else Lock.prompt(main, if (args.on) "Turn on the lock" else "Turn off the lock") { if (it) change() else invoke.resolve(lock()) }
+      else Lock.prompt(main, activity.getString(if (args.on) R.string.turn_on_lock else R.string.turn_off_lock)) { if (it) change() else invoke.resolve(lock()) }
     }
   }
 
@@ -392,6 +397,20 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
     val answer = shared?.let { JSObject(it) } ?: JSObject()
     shared = null
     invoke.resolve(answer)
+  }
+
+  /** The app's language, "en" or "es". The widget is drawn again in it. */
+  @Command
+  fun language(invoke: Invoke) {
+    val tag = invoke.parseArgs(LanguageArgs::class.java).language
+    activity.runOnUiThread {
+      val manager = activity.getSystemService(android.app.LocaleManager::class.java)
+      if (manager.applicationLocales.toLanguageTags() != tag) manager.applicationLocales = android.os.LocaleList.forLanguageTags(tag)
+      // The new language reaches this app a moment later, so the widget gets it here.
+      val config = android.content.res.Configuration(activity.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(tag)) }
+      Favorites.draw(activity.createConfigurationContext(config))
+      invoke.resolve()
+    }
   }
 
   @Command

@@ -43,6 +43,8 @@ struct Settings {
     desktop_dock: String,
     /// The speech model: "accurate" or "fast".
     voice_model: String,
+    /// The page's language: "en" or "es".
+    language: String,
 }
 
 impl Default for Settings {
@@ -56,7 +58,20 @@ impl Default for Settings {
             hotkey_opens: "bar".into(),
             desktop_dock: "off".into(),
             voice_model: "accurate".into(),
+            language: "en".into(),
         }
+    }
+}
+
+/// True when the page is in Spanish. Set by `settings_apply`.
+static SPANISH: AtomicBool = AtomicBool::new(false);
+
+/// The text for the parts Windows shows: the tray, the taskbar and the file dialogs.
+pub(crate) fn say(en: &'static str, es: &'static str) -> &'static str {
+    if SPANISH.load(Ordering::Relaxed) {
+        es
+    } else {
+        en
     }
 }
 
@@ -183,8 +198,11 @@ fn show_tray_hint_once(app: &AppHandle) {
     let _ = app
         .notification()
         .builder()
-        .title("Ambren is still running")
-        .body("It lives in the system tray. Click its icon to open it, or right-click it to quit.")
+        .title(say("Ambren is still running", "Ambren sigue en marcha"))
+        .body(say(
+            "It lives in the system tray. Click its icon to open it, or right-click it to quit.",
+            "Vive en la bandeja del sistema. Haz clic en su icono para abrirla, o clic derecho para salir.",
+        ))
         .show();
 }
 
@@ -219,17 +237,25 @@ fn on_window_event(win: &tauri::Window, event: &WindowEvent) {
     }
 }
 
-fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+/// The tray's menu, in the page's language.
+fn tray_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let item = |id: &str, label: &str| MenuItemBuilder::with_id(id, label).build(app);
-    let menu = MenuBuilder::new(app)
-        .items(&[&item("open", "Open Ambren")?, &item("find", "Find a Prompt")?, &item("new", "New Prompt")?])
+    MenuBuilder::new(app)
+        .items(&[
+            &item("open", say("Open Ambren", "Abrir Ambren"))?,
+            &item("find", say("Find a Prompt", "Buscar un prompt"))?,
+            &item("new", say("New Prompt", "Nuevo prompt"))?,
+        ])
         .separator()
-        .item(&item("quit", "Quit Ambren")?)
-        .build()?;
+        .item(&item("quit", say("Quit Ambren", "Salir de Ambren"))?)
+        .build()
+}
+
+fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id("main")
         .icon(tauri::image::Image::from_bytes(include_bytes!("../../assets/tray.png"))?)
         .tooltip("Ambren")
-        .menu(&menu)
+        .menu(&tray_menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main(app),
@@ -297,14 +323,20 @@ fn app_flushed(app: AppHandle, vault: State<Vault>) {
 /// A backup from anywhere on the computer. None when nothing was chosen.
 #[tauri::command]
 async fn backup_pick(app: AppHandle, win: WebviewWindow) -> Result<Option<Value>, String> {
-    let dialog = app.dialog().file().set_parent(&win).set_title("Choose a Backup").add_filter("Ambren Backup", &[backup::KIND]);
+    let dialog = app
+        .dialog()
+        .file()
+        .set_parent(&win)
+        .set_title(say("Choose a Backup", "Elegir una copia de seguridad"))
+        .add_filter(say("Ambren Backup", "Copia de Ambren"), &[backup::KIND]);
     dialog.blocking_pick_file().and_then(|f| f.into_path().ok()).map(|f| backup::read(&f)).transpose()
 }
 
 /// Where backups should go. None when nothing was chosen.
 #[tauri::command]
 async fn backup_folder(app: AppHandle, win: WebviewWindow) -> Option<PathBuf> {
-    app.dialog().file().set_parent(&win).set_title("Choose a Folder for Backups").blocking_pick_folder()?.into_path().ok()
+    let title = say("Choose a Folder for Backups", "Elegir una carpeta para las copias de seguridad");
+    app.dialog().file().set_parent(&win).set_title(title).blocking_pick_folder()?.into_path().ok()
 }
 
 #[tauri::command]
@@ -326,6 +358,16 @@ fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Va
 
     vault.voice.choose(&settings.voice_model);
     vault.core.previews.store(settings.link_previews, Ordering::Relaxed);
+    let spanish = settings.language == "es";
+    if SPANISH.swap(spanish, Ordering::Relaxed) != spanish {
+        // Same icon, new texts: the menu is replaced, not a second icon made.
+        if let Some(tray) = app.tray_by_id("main") {
+            if let Ok(menu) = tray_menu(&app) {
+                let _ = tray.set_menu(Some(menu));
+            }
+        }
+        let _ = app.run_on_main_thread(taskbar::refresh);
+    }
     *vault.settings.lock().unwrap() = settings;
     sync_desk(&app);
     json!({ "hotkeyOk": hotkey_ok })
@@ -333,7 +375,12 @@ fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Va
 
 #[tauri::command]
 async fn data_export(app: AppHandle, win: WebviewWindow, data: Value) -> Result<bool, String> {
-    let dialog = app.dialog().file().set_parent(&win).set_title("Export Library").add_filter("Ambren Library", &["json"]);
+    let dialog = app
+        .dialog()
+        .file()
+        .set_parent(&win)
+        .set_title(say("Export Library", "Exportar la biblioteca"))
+        .add_filter(say("Ambren Library", "Biblioteca de Ambren"), &["json"]);
     let mut dialog = dialog.set_file_name("ambren.json");
     if let Ok(dir) = app.path().document_dir() {
         dialog = dialog.set_directory(dir);
@@ -346,7 +393,12 @@ async fn data_export(app: AppHandle, win: WebviewWindow, data: Value) -> Result<
 
 #[tauri::command]
 async fn data_import(app: AppHandle, win: WebviewWindow) -> Result<Option<Value>, String> {
-    let dialog = app.dialog().file().set_parent(&win).set_title("Import Prompts").add_filter("Ambren Library", &["json"]);
+    let dialog = app
+        .dialog()
+        .file()
+        .set_parent(&win)
+        .set_title(say("Import Prompts", "Importar prompts"))
+        .add_filter(say("Ambren Library", "Biblioteca de Ambren"), &["json"]);
     let Some(file) = dialog.blocking_pick_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
     let read = fs::read(file).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string()));
     Ok(Some(match read {
@@ -358,7 +410,12 @@ async fn data_import(app: AppHandle, win: WebviewWindow) -> Result<Option<Value>
 /// Text files with prompts or links in them. None when nothing was chosen.
 #[tauri::command]
 async fn texts_import(app: AppHandle, win: WebviewWindow) -> Option<Value> {
-    let dialog = app.dialog().file().set_parent(&win).set_title("Choose Text Files").add_filter("Text files", &texts::KINDS);
+    let dialog = app
+        .dialog()
+        .file()
+        .set_parent(&win)
+        .set_title(say("Choose Text Files", "Elegir archivos de texto"))
+        .add_filter(say("Text files", "Archivos de texto"), &texts::KINDS);
     let files: Vec<_> = dialog.blocking_pick_files()?.into_iter().filter_map(|f| f.into_path().ok()).collect();
     let (texts, left) = texts::read(&files);
     Some(json!({ "files": texts, "unreadable": left }))
@@ -367,7 +424,7 @@ async fn texts_import(app: AppHandle, win: WebviewWindow) -> Option<Value> {
 /// Puts the app and the library on a USB stick, in a folder the user chooses.
 #[tauri::command]
 async fn travel_pack(app: AppHandle, win: WebviewWindow, vault: State<'_, Vault>) -> Result<Option<Value>, String> {
-    let dialog = app.dialog().file().set_parent(&win).set_title("Choose the USB Stick");
+    let dialog = app.dialog().file().set_parent(&win).set_title(say("Choose the USB Stick", "Elegir la memoria USB"));
     let Some(place) = dialog.blocking_pick_folder().and_then(|f| f.into_path().ok()) else { return Ok(None) };
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (folder, new) = travel::pack(&exe, &vault.core.store, &place).map_err(|e| format!("Couldn’t copy to that place: {e}"))?;
@@ -437,7 +494,7 @@ fn with_markdown_extension(file: PathBuf) -> PathBuf {
 /// Saves one prompt as a Markdown file. The page builds the text; this only picks the place.
 #[tauri::command]
 async fn prompt_export_md(app: AppHandle, win: WebviewWindow, vault: State<'_, Vault>, file_name: String, text: String) -> Result<Option<Value>, String> {
-    let mut dialog = app.dialog().file().set_parent(&win).set_title("Export as Markdown").set_file_name(file_name);
+    let mut dialog = app.dialog().file().set_parent(&win).set_title(say("Export as Markdown", "Exportar como Markdown")).set_file_name(file_name);
     dialog = dialog.add_filter("Markdown", &["md"]);
     let last = vault.markdown_dir.lock().unwrap().clone();
     if let Some(dir) = last.or_else(|| app.path().document_dir().ok()) {

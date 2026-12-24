@@ -73,7 +73,9 @@ Measured for 2.4: the run on GitHub took 6.2 minutes. The rest of the 40 went to
 
 What can't be tested here: the bubble, the vibration and the camera on a real phone.
 
+**2.6:** the whole app in Spanish, chosen by flag at the first start. See the release notes.
+
 ## Later
 
-- **2.6, devices and every day:** what was planned as 2.5 in the [2.4 plan](2026-12-23-version-2-4-design.md).
+- **Devices and every day:** what was planned as 2.5 in the [2.4 plan](2026-12-23-version-2-4-design.md).
 - **2.7:** finding and links. **2.8:** extras.

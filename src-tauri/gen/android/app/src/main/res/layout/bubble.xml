@@ -4,6 +4,6 @@
     android:layout_height="56dp"
     android:alpha="0.94"
     android:background="@drawable/bubble_back"
-    android:contentDescription="Ambren favorites"
+    android:contentDescription="@string/bubble_description"
     android:padding="4dp"
     android:src="@drawable/icon_plain" />

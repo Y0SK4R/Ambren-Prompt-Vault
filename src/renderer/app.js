@@ -59,7 +59,7 @@
     { value: 'CommandOrControl+Alt+Space', label: 'Ctrl + Alt + Space' },
     { value: 'CommandOrControl+Shift+P', label: 'Ctrl + Shift + P' },
     { value: 'CommandOrControl+Alt+P', label: 'Ctrl + Alt + P' },
-    { value: '', label: 'Off' }
+    { value: '', label: tr('Off') }
   ];
 
   const Days = window.PVDays;
@@ -67,7 +67,7 @@
   const History = window.PVHistory;
   const Blanks = window.PVBlanks;
   const Craft = window.PVCraft;
-  const SORT_LABELS = { updated: 'Date Edited', created: 'Date Created', title: 'Title', used: 'Most Used', rating: 'Rating', own: 'Your Own Order' };
+  const SORT_LABELS = { updated: tr('Date Edited'), created: tr('Date Created'), title: tr('Title'), used: tr('Most Used'), rating: tr('Rating'), own: tr('Your Own Order') };
 
   /* ============================================================
      Helpers
@@ -83,7 +83,7 @@
   }
 
   function plural(n, word, pluralWord) {
-    return `${n.toLocaleString()} ${n === 1 ? word : pluralWord || word + 's'}`;
+    return `${n.toLocaleString(tr.dates)} ${tr(n === 1 ? word : pluralWord || word + 's')}`;
   }
 
   /** How the dock's buttons look and what a place in it opens. */
@@ -137,21 +137,21 @@
   }
 
   function viewTitle(view) {
-    if (view === 'home') return 'Home';
-    if (view === 'archive') return 'Archive';
-    if (view === 'all') return 'Prompts';
-    if (view === 'favorites') return 'Favorites';
-    if (view === 'recent') return 'Recently Used';
-    if (view === 'uncategorized') return 'Uncategorized';
-    if (view === 'trash') return 'Recently Deleted';
-    if (view === 'links') return 'Links';
+    if (view === 'home') return tr('Home');
+    if (view === 'archive') return tr('Archive');
+    if (view === 'all') return tr('Prompts');
+    if (view === 'favorites') return tr('Favorites');
+    if (view === 'recent') return tr('Recently Used');
+    if (view === 'uncategorized') return tr('Uncategorized');
+    if (view === 'trash') return tr('Recently Deleted');
+    if (view === 'links') return tr('Links');
     if (view.startsWith('link:')) return PV.linkType(view.slice(5)).name;
     if (view.startsWith('cat:')) {
       const c = findCategory(view.slice(4));
-      return c ? c.name : 'Category';
+      return c ? c.name : tr('Category');
     }
     if (view.startsWith('tag:')) return '#' + view.slice(4);
-    return 'Prompts';
+    return tr('Prompts');
   }
 
   function isEditable(el) {
@@ -222,7 +222,7 @@
     } catch (err) {
       dirty = true;
       console.error(err);
-      hud('Couldn’t save your changes', 'warn');
+      hud(tr('Couldn’t save your changes'), 'warn');
       return false;
     }
     celebrate();
@@ -443,8 +443,8 @@
     else if (isLinkView(v)) html = PV.usedLinkTypes(lib).map((t) => chipHtml(`link:${t.id}`, t.name, t.color, true)).join('');
     else if (v === 'all' || v === 'uncategorized' || v.startsWith('cat:')) {
       html = lib.categories.map((c) => chipHtml(`cat:${c.id}`, c.name, c.color, true)).join('');
-      if (v === 'uncategorized' || (lib.categories.length && PV.countViews(lib).uncategorized)) html += chipHtml('uncategorized', 'Uncategorized', 'gray', true);
-      html += `<button class="chip-btn add" data-action="new-category" title="New Category" aria-label="New category">${I.plus}</button>`;
+      if (v === 'uncategorized' || (lib.categories.length && PV.countViews(lib).uncategorized)) html += chipHtml('uncategorized', tr('Uncategorized'), 'gray', true);
+      html += tr`<button class="chip-btn add" data-action="new-category" title="New Category" aria-label="New category">${I.plus}</button>`;
     }
     if (v === 'archive' || v === 'home') html = '';
     if (els.chips.innerHTML !== html) els.chips.innerHTML = html;
@@ -456,12 +456,12 @@
   function renderMain() {
     const p = selected();
     const [icon, label, title] = !p
-      ? [I.copy, 'Copy', '']
+      ? [I.copy, tr('Copy'), '']
       : p.deletedAt
-        ? [I.restore, 'Restore', 'Restore']
+        ? [I.restore, tr('Restore'), tr('Restore')]
         : PV.isLink(p)
-          ? [I.openOut, 'Open', 'Open in your browser (Ctrl+O)']
-          : [I.copy, 'Copy', 'Copy prompt (Ctrl+Enter)'];
+          ? [I.openOut, tr('Open'), tr('Open in your browser (Ctrl+O)')]
+          : [I.copy, tr('Copy'), tr('Copy prompt (Ctrl+Enter)')];
     $$('#dock [data-action="main"]').forEach((b) => {
       if (b.dataset.label !== label) {
         b.dataset.label = label;
@@ -491,7 +491,7 @@
       : `<span class="link-icon c-${t.color}${reading}">${I.type[t.id]}</span>`;
   }
 
-  const flagsHtml = (p) => `${p.pinned ? `<span class="pinned" title="Pinned to the top">${I.pin}</span>` : ''}${p.archivedAt ? `<span class="archived" title="Archived">${I.archive}</span>` : ''}${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}`;
+  const flagsHtml = (p) => `${p.pinned ? tr`<span class="pinned" title="Pinned to the top">${I.pin}</span>` : ''}${p.archivedAt ? tr`<span class="archived" title="Archived">${I.archive}</span>` : ''}${p.favorite ? `<span class="fav">${I.starFill}</span>` : ''}`;
 
   const starsHtml = (n) => `<span class="stars" role="img" aria-label="${plural(n, 'star')}">${I.starFill.repeat(n)}</span>`;
 
@@ -519,34 +519,34 @@
     if (hereOnly(p)) meta.push(`<span class="here">${esc(hereOnly(p))}</span>`);
     return `<div class="row-title">${flagsHtml(p)}<span class="t">${esc(PV.displayTitle(p))}</span></div>
       <div class="row-sub"><span class="date">${esc(PV.formatDate(dateFor(p)))}</span><span class="snip">${esc(
-        PV.snippet(p) || 'No additional text'
+        PV.snippet(p) || tr('No additional text')
       )}</span></div>
       ${meta.length ? `<div class="row-meta">${meta.join('')}</div>` : ''}`;
   }
 
   function emptyListHtml() {
-    let title = 'No Prompts';
-    let text = Mobile.on ? 'Tap New to write one.' : 'Press <kbd>Ctrl</kbd> <kbd>N</kbd> to write one.';
+    let title = tr('No Prompts');
+    let text = Mobile.on ? tr('Tap New to write one.') : tr('Press <kbd>Ctrl</kbd> <kbd>N</kbd> to write one.');
     if (state.query.trim()) {
-      title = 'No Results';
-      text = `Nothing matches “${esc(state.query.trim())}”.`;
+      title = tr('No Results');
+      text = tr`Nothing matches “${esc(state.query.trim())}”.`;
     } else if (state.view === 'trash') {
-      title = 'Nothing Here';
-      text = `Deleted prompts and links stay here ${settings().keepDeleted ? `for ${settings().keepDeleted} days` : 'until you empty it'}.`;
+      title = tr('Nothing Here');
+      text = tr`Deleted prompts and links stay here ${settings().keepDeleted ? tr`for ${settings().keepDeleted} days` : tr('until you empty it')}.`;
     } else if (state.view === 'archive') {
-      title = 'Nothing Archived';
-      text = 'Archive what you don’t need now but want to keep. Search still finds it.';
+      title = tr('Nothing Archived');
+      text = tr('Archive what you don’t need now but want to keep. Search still finds it.');
     } else if (state.view === 'favorites') {
-      title = 'No Favorites';
-      text = 'Click the star on a prompt or link to keep it here.';
+      title = tr('No Favorites');
+      text = tr('Click the star on a prompt or link to keep it here.');
     } else if (state.view === 'recent') {
-      title = 'Nothing Copied Yet';
-      text = 'Prompts you copy and links you open will show up here.';
+      title = tr('Nothing Copied Yet');
+      text = tr('Prompts you copy and links you open will show up here.');
     } else if (state.view.startsWith('tag:')) {
-      title = 'Nothing Here';
-      text = 'Nothing has this tag any more.';
+      title = tr('Nothing Here');
+      text = tr('Nothing has this tag any more.');
     } else if (isLinkView(state.view)) {
-      return `<div class="list-empty"><strong>No Links Yet</strong><span>Keep useful sites, tools and repositories here. ${Mobile.on ? 'In your browser, tap Share and choose Ambren.' : 'Copy a web address and press <kbd>Ctrl</kbd> <kbd>V</kbd>, or add one with <kbd>Ctrl</kbd> <kbd>L</kbd>.'}</span><button class="btn" data-action="add-link">${I.plus}Add Link</button></div>`;
+      return tr`<div class="list-empty"><strong>No Links Yet</strong><span>Keep useful sites, tools and repositories here. ${Mobile.on ? tr('In your browser, tap Share and choose Ambren.') : tr('Copy a web address and press <kbd>Ctrl</kbd> <kbd>V</kbd>, or add one with <kbd>Ctrl</kbd> <kbd>L</kbd>.')}</span><button class="btn" data-action="add-link">${I.plus}Add Link</button></div>`;
     }
     return `<div class="list-empty"><strong>${title}</strong><span>${text}</span></div>`;
   }
@@ -623,15 +623,15 @@
     const all = visible();
     const fixedOrder = ['recent', 'trash', 'archive'].includes(state.view);
     els.sortBtn.disabled = fixedOrder;
-    els.sortBtn.title = fixedOrder ? 'Sort' : `Sort: ${SORT_LABELS[settings().sort]}`;
+    els.sortBtn.title = fixedOrder ? tr('Sort') : tr`Sort: ${SORT_LABELS[settings().sort]}`;
 
     const query = state.query.trim();
-    $('h1', els.listHeader).textContent = query ? (state.view === 'trash' ? 'Deleted Results' : 'Results') : viewTitle(state.view);
+    $('h1', els.listHeader).textContent = query ? (state.view === 'trash' ? tr('Deleted Results') : tr('Results')) : viewTitle(state.view);
     const canEmpty = state.view === 'trash' && all.length && !query;
     $('.sub', els.listHeader).innerHTML = canEmpty
-      ? '<button class="btn" data-action="empty-trash">Empty</button>'
+      ? tr('<button class="btn" data-action="empty-trash">Empty</button>')
       : all.length || query ? esc(query ? plural(all.length, 'result') : countLabel(all)) : '';
-    els.searchCount.textContent = query ? `${all.length.toLocaleString()} found` : '';
+    els.searchCount.textContent = query ? tr`${all.length.toLocaleString(tr.dates)} found` : '';
 
     const was = new Map(shown.map((p, i) => [p.id, tops[i]]));
     rows.forEach((r, id) => was.has(id) && was.set(id, was.get(id) + r.y.x));
@@ -742,7 +742,7 @@
     if (i < 0) return false;
     const was = new Map(state.lib.prompts.map((x) => [x.id, x.order]));
     PV.moveInOrder(state.lib, p.id, i < shown.length ? { before: shown[i].id } : { after: shown[i - 1].id });
-    remember('Moved', () => {
+    remember(tr('Moved'), () => {
       state.lib.prompts.forEach((x) => was.has(x.id) && (x.order = was.get(x.id)));
       return true;
     });
@@ -758,13 +758,13 @@
   }
 
   function longDate(ts) {
-    return new Date(ts).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' });
+    return new Date(ts).toLocaleString(tr.dates, { dateStyle: 'long', timeStyle: 'short' });
   }
 
   function metaText(p) {
-    if (p.deletedAt) return `Deleted ${longDate(p.deletedAt)}`;
-    let s = `Edited ${longDate(p.updatedAt)}`;
-    if (p.useCount) s += ` · ${PV.isLink(p) ? 'Used' : 'Copied'} ${p.useCount === 1 ? 'once' : p.useCount.toLocaleString() + ' times'}`;
+    if (p.deletedAt) return tr`Deleted ${longDate(p.deletedAt)}`;
+    let s = tr`Edited ${longDate(p.updatedAt)}`;
+    if (p.useCount) s += ` · ${PV.isLink(p) ? tr('Used') : tr('Copied')} ${p.useCount === 1 ? tr('once') : p.useCount.toLocaleString(tr.dates) + tr(' times')}`;
     return s;
   }
 
@@ -772,8 +772,8 @@
     const cat = findCategory(p.categoryId);
     const inner = cat
       ? `<span class="dot c-${cat.color}"></span><span class="name">${esc(cat.name)}</span>`
-      : `<span class="dot"></span><span class="name muted">No Category</span>`;
-    return `<button class="cat-picker" data-action="pick-category" title="Category">${inner}${I.chevronDown}</button>`;
+      : tr`<span class="dot"></span><span class="name muted">No Category</span>`;
+    return tr`<button class="cat-picker" data-action="pick-category" title="Category">${inner}${I.chevronDown}</button>`;
   }
 
   let lastDetail = null; // what the detail shows
@@ -801,16 +801,16 @@
     lastDetail = state.selectedId;
   }
 
-  const BACK = `<button class="icon-btn only-slim" data-action="close-page" title="Back" aria-label="Back">${I.back}</button>`;
-  const SPEAK = `<button class="speak" data-action="speak" title="Speak instead of typing (Ctrl+M)">${I.mic}<span>Speak</span></button>`;
+  const BACK = tr`<button class="icon-btn only-slim" data-action="close-page" title="Back" aria-label="Back">${I.back}</button>`;
+  const SPEAK = tr`<button class="speak" data-action="speak" title="Speak instead of typing (Ctrl+M)">${I.mic}<span>Speak</span></button>`;
 
-  const TOOLS = `<button class="icon-btn" data-action="check" title="Check this prompt" aria-label="Check">${I.gauge}</button>
+  const TOOLS = tr`<button class="icon-btn" data-action="check" title="Check this prompt" aria-label="Check">${I.gauge}</button>
          <button class="icon-btn" data-action="mark" title="Highlight the chosen words (Ctrl+Shift+H)" aria-label="Highlight">${I.marker}</button>
          <button class="icon-btn" data-action="checklist" title="Checklist (Ctrl+Shift+L)" aria-label="Checklist">${I.checklist}</button>`;
 
   const archiveBanner = (p) =>
     p.archivedAt && !p.deletedAt
-      ? `<div class="trash-banner archive-banner">${I.archive}<span class="grow">Archived. It’s kept out of your lists, but search still finds it.</span><button class="btn" data-action="archive">Unarchive</button></div>`
+      ? tr`<div class="trash-banner archive-banner">${I.archive}<span class="grow">Archived. It’s kept out of your lists, but search still finds it.</span><button class="btn" data-action="archive">Unarchive</button></div>`
       : '';
 
   function drawDetail(p) {
@@ -820,24 +820,24 @@
       return;
     }
     if (!p && isLinkView(state.view)) {
-      els.detail.innerHTML = `<div class="toolbar drag detail-toolbar">${BACK}</div>
+      els.detail.innerHTML = tr`<div class="toolbar drag detail-toolbar">${BACK}</div>
         <div class="detail-empty"><strong>No Link Selected</strong><span>Pick a link on the left, or add a new one.</span>
         <button class="btn btn-primary btn-pill" data-action="add-link">${I.plus}Add Link</button></div>`;
       return;
     }
     if (!p) {
       const none = state.view === 'trash';
-      els.detail.innerHTML = `<div class="toolbar drag detail-toolbar">${BACK}</div>
+      els.detail.innerHTML = tr`<div class="toolbar drag detail-toolbar">${BACK}</div>
         <div class="detail-empty"><strong>No Prompt Selected</strong>
-        <span>${none ? 'Pick a deleted prompt to restore it.' : 'Pick a prompt on the left, or write a new one.'}</span>
-        ${none ? '' : `<button class="btn btn-primary btn-pill" data-action="new">${I.compose}New Prompt</button>`}</div>`;
+        <span>${none ? tr('Pick a deleted prompt to restore it.') : tr('Pick a prompt on the left, or write a new one.')}</span>
+        ${none ? '' : tr`<button class="btn btn-primary btn-pill" data-action="new">${I.compose}New Prompt</button>`}</div>`;
       return;
     }
     const trash = !!p.deletedAt;
     const toolbarRight = trash
-      ? `<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
-      : `${SPEAK}${TOOLS}<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
-          p.favorite ? 'Remove from Favorites' : 'Add to Favorites'
+      ? tr`<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
+      : tr`${SPEAK}${TOOLS}<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
+          p.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')
         }" aria-pressed="${p.favorite}">${p.favorite ? I.starFill : I.star}</button>
          <button class="icon-btn" data-action="export-md" title="Export as Markdown (Ctrl+E)" aria-label="Export as Markdown">${I.exportDoc}</button>
          <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>`;
@@ -845,7 +845,7 @@
     const pages = studio.pagesHtml(p);
     pagesShown = pageNames(p);
     els.detail.classList.remove('checking');
-    els.detail.innerHTML = `
+    els.detail.innerHTML = tr`
       <div class="toolbar drag detail-toolbar">${BACK}
         ${trash ? '' : catPickerHtml(p)}
         <div class="spacer"></div>
@@ -855,10 +855,10 @@
       <div class="detail-scroll"><div class="detail-body">
         ${
           trash
-            ? `<div class="trash-banner">${I.trash}<span class="grow">This prompt ${goneIn(p)}. Restore it to edit it.</span></div>`
+            ? tr`<div class="trash-banner">${I.trash}<span class="grow">This prompt ${goneIn(p)}. Restore it to edit it.</span></div>`
             : archiveBanner(p)
         }
-        <div class="meta calm${trash || settings().showAbout ? ' open' : ''}">${trash ? '' : `<button class="icon-btn facts" data-action="about" title="Date, words and characters" aria-label="Date, words and characters" aria-expanded="${settings().showAbout}">${I.info}</button>`}<span id="meta">${esc(metaText(p))}</span><span id="stats"></span>${p.bot ? `<button class="bot" data-action="pick-bot" title="The chatbot it works best with"${trash ? ' disabled' : ''}>${esc(p.bot)}</button>` : ''}${hereOnly(p) ? `<button class="here" data-action="share-here" title="Share it with your other device">${esc(hereOnly(p))}</button>` : ''}</div>
+        <div class="meta calm${trash || settings().showAbout ? ' open' : ''}">${trash ? '' : tr`<button class="icon-btn facts" data-action="about" title="Date, words and characters" aria-label="Date, words and characters" aria-expanded="${settings().showAbout}">${I.info}</button>`}<span id="meta">${esc(metaText(p))}</span><span id="stats"></span>${p.bot ? tr`<button class="bot" data-action="pick-bot" title="The chatbot it works best with"${trash ? ' disabled' : ''}>${esc(p.bot)}</button>` : ''}${hereOnly(p) ? tr`<button class="here" data-action="share-here" title="Share it with your other device">${esc(hereOnly(p))}</button>` : ''}</div>
         <input class="title-input" id="title-input" placeholder="Title" aria-label="Title" ${trash ? 'readonly' : ''} />
         <button class="suggest" id="suggest" data-action="use-title" title="Use this title" hidden></button>
         <div class="tags-editor" id="tags-editor"></div>
@@ -937,15 +937,15 @@
 
   function renderLinkDetail(p) {
     const trash = !!p.deletedAt;
-    els.detail.innerHTML = `
+    els.detail.innerHTML = tr`
       <div class="toolbar drag detail-toolbar">${BACK}
-        ${trash ? '' : `<button class="cat-picker" id="link-type" data-action="pick-link-type" title="Type">${typePickerHtml(p)}</button>`}
+        ${trash ? '' : tr`<button class="cat-picker" id="link-type" data-action="pick-link-type" title="Type">${typePickerHtml(p)}</button>`}
         <div class="spacer"></div>
         ${
           trash
-            ? `<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
-            : `${SPEAK}<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
-                p.favorite ? 'Remove from Favorites' : 'Add to Favorites'
+            ? tr`<button class="btn btn-danger" data-action="delete-forever">Delete</button>`
+            : tr`${SPEAK}<button class="icon-btn${p.favorite ? ' on' : ''}" data-action="toggle-fav" title="${
+                p.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')
               }" aria-pressed="${p.favorite}">${p.favorite ? I.starFill : I.star}</button>
                <button class="icon-btn" data-action="copy" title="Copy link (Ctrl+Enter)" aria-label="Copy link">${I.copy}</button>
                <button class="icon-btn" data-action="more" title="More" aria-label="More actions">${I.ellipsis}</button>`
@@ -954,7 +954,7 @@
       <div class="detail-scroll"><div class="detail-body">
         ${
           trash
-            ? `<div class="trash-banner">${I.trash}<span class="grow">This link ${goneIn(p)}. Restore it to edit it.</span></div>`
+            ? tr`<div class="trash-banner">${I.trash}<span class="grow">This link ${goneIn(p)}. Restore it to edit it.</span></div>`
             : archiveBanner(p)
         }
         <div class="meta" id="meta">${esc(metaText(p))}</div>
@@ -965,11 +965,11 @@
             <button class="link-url" ${trash ? 'disabled' : 'data-action="open-link"'} title="${esc(p.url)}">${esc(p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</button>
           </div>
         </div>
-        ${trash ? '' : `<div class="rate" id="rate" role="radiogroup" aria-label="Rating">${rateHtml(p)}</div>`}
+        ${trash ? '' : tr`<div class="rate" id="rate" role="radiogroup" aria-label="Rating">${rateHtml(p)}</div>`}
         <p class="link-desc" id="link-desc"></p>
         <div class="tags-editor" id="tags-editor"></div>
         <div class="editor link-note"><div class="mirror" aria-hidden="true"></div><textarea class="content-input" id="content-input" aria-label="Note" spellcheck="true" ${trash ? 'readonly' : ''}
-          placeholder="${trash ? '' : 'Add a note: what is it good for?'}"></textarea></div>
+          placeholder="${trash ? '' : tr('Add a note: what is it good for?')}"></textarea></div>
       </div></div>`;
 
     const title = $('#title-input');
@@ -1003,7 +1003,7 @@
   function rate(p, stars) {
     if (!PV.isLink(p) || p.deletedAt) return;
     const n = p.rating === stars ? 0 : stars;
-    undoable(p, n ? `Rated ${plural(n, 'star')}` : 'Rating removed', () => (p.rating = n), 'star');
+    undoable(p, n ? tr`Rated ${plural(n, 'star')}` : tr('Rating removed'), () => (p.rating = n), 'star');
   }
 
   /** Updates what a page visit can change, without touching a field the user is typing in. */
@@ -1016,7 +1016,7 @@
     const picker = $('#link-type');
     if (picker) picker.innerHTML = typePickerHtml(p);
     const desc = $('#link-desc');
-    desc.textContent = p.description || (state.reading.has(p.id) ? 'Reading page details…' : '');
+    desc.textContent = p.description || (state.reading.has(p.id) ? tr('Reading page details…') : '');
     desc.classList.toggle('muted', !p.description);
     desc.hidden = !desc.textContent;
   }
@@ -1030,11 +1030,11 @@
         .map((t) =>
           trash
             ? `<span class="chip static">#${esc(t)}</span>`
-            : `<span class="chip">#${esc(t)}<button data-action="remove-tag" data-tag="${esc(t)}" title="Remove tag" aria-label="Remove tag ${esc(
+            : tr`<span class="chip">#${esc(t)}<button data-action="remove-tag" data-tag="${esc(t)}" title="Remove tag" aria-label="Remove tag ${esc(
                 t
               )}">${I.plus.replace('<path', '<path transform="rotate(45 12 12)"')}</button></span>`
         )
-        .join('') + (trash ? '' : `<input class="tag-input" id="tag-input" placeholder="${p.tags.length ? 'Add tag' : 'Add tags…'}" aria-label="Add tag" spellcheck="false" />`);
+        .join('') + (trash ? '' : tr`<input class="tag-input" id="tag-input" placeholder="${p.tags.length ? tr('Add tag') : tr('Add tags…')}" aria-label="Add tag" spellcheck="false" />`);
 
     if (trash) return;
     const input = $('#tag-input');
@@ -1091,7 +1091,7 @@
     if (stats) {
       const n = PV.textStats(pageText(p));
       stats.classList.toggle('over', Craft.tooLong(pageText(p), p.limit));
-      stats.textContent = `${plural(n.words, 'word')} · ${plural(n.chars, 'character')} · ~${plural(n.tokens, 'token')}${p.limit ? ` · at most ${p.limit.n.toLocaleString()} ${p.limit.by}` : ''}`;
+      stats.textContent = `${plural(n.words, 'word')} · ${plural(n.chars, 'character')} · ~${plural(n.tokens, 'token')}${p.limit ? tr` · at most ${p.limit.n.toLocaleString(tr.dates)} ${tr(p.limit.by)}` : ''}`;
     }
     renderSuggestion(p);
     if (!PV.isLink(p)) {
@@ -1107,7 +1107,7 @@
     const title = p.deletedAt || p.title.trim() ? '' : PV.suggestTitle(pageText(p));
     b.hidden = !title;
     b.dataset.title = title;
-    b.innerHTML = `${I.type.ai}<span>${esc(title)}</span><small>Use as title</small>`;
+    b.innerHTML = tr`${I.type.ai}<span>${esc(title)}</span><small>Use as title</small>`;
   }
 
   const studio = window.PVStudio.create({
@@ -1149,7 +1149,7 @@
 
   const goneIn = (p) => {
     const days = PV.daysLeftInTrash(p, Date.now(), state.lib);
-    return days === null ? 'stays here until you delete it for good' : `will be deleted for good in ${plural(days, 'day')}`;
+    return days === null ? tr('stays here until you delete it for good') : tr`will be deleted for good in ${plural(days, 'day')}`;
   };
 
   /** Which chatbot a prompt works best with. */
@@ -1163,21 +1163,21 @@
     };
     const all = PV.BOTS.includes(p.bot) || !p.bot ? PV.BOTS : [p.bot, ...PV.BOTS];
     return [
-      { heading: 'Works Best With' },
+      { heading: tr('Works Best With') },
       ...all.map((b) => ({ label: b, checked: p.bot === b, action: () => set(b) })),
-      { label: 'Another One…', action: async () => {
-        const name = await studio.askName('Which chatbot?', '', 'Choose');
+      { label: tr('Another One…'), action: async () => {
+        const name = await studio.askName(tr('Which chatbot?'), '', tr('Choose'));
         if (name) set(name.slice(0, 30));
       } },
       p.bot ? { sep: true } : null,
-      p.bot ? { label: 'No Chatbot', action: () => set('') } : null
+      p.bot ? { label: tr('No Chatbot'), action: () => set('') } : null
     ];
   }
 
   const pictureItems = () => [
-    { label: 'Adjust…', icon: I.crop, action: adjustPicture },
-    { label: 'Another Picture…', icon: I.image, action: choosePicture },
-    { label: 'Remove', icon: I.trash, danger: true, action: removePicture }
+    { label: tr('Adjust…'), icon: I.crop, action: adjustPicture },
+    { label: tr('Another Picture…'), icon: I.image, action: choosePicture },
+    { label: tr('Remove'), icon: I.trash, danger: true, action: removePicture }
   ];
 
   /* ---------- what's only on this device ---------- */
@@ -1190,7 +1190,7 @@
     const cat = findCategory(p.categoryId);
     const off = to.filter((d) => (cat && cat.off) || window.PVSync.isApart(p, d.id));
     if (!off.length) return '';
-    return off.length === to.length ? `Only on this ${Mobile.on ? 'phone' : 'computer'}` : `Not on ${off.map((d) => d.name).join(' and ')}`;
+    return off.length === to.length ? tr`Only on this ${Mobile.on ? tr('phone') : tr('computer')}` : tr`Not on ${off.map((d) => d.name).join(' and ')}`;
   }
 
   /** Shares it after all: one, everything in its category, or everything. */
@@ -1201,10 +1201,10 @@
       devices.targets().forEach((d) => list.forEach((x) => window.PVSync.setApart(x, d.id, false)));
       scheduleSave();
       renderAll();
-      hud(`Shared with your ${Mobile.on ? 'computer' : 'phone'}`, 'check');
+      hud(tr`Shared with your ${Mobile.on ? tr('computer') : tr('phone')}`, 'check');
     };
-    const label = `Share with My ${Mobile.on ? 'Computer' : 'Phone'}`;
-    if (cat && cat.off) return { label: `Share with My Phone…`, icon: I.phone, action: () => openSettings('off-phone') };
+    const label = tr`Share with My ${Mobile.on ? tr('Computer') : tr('Phone')}`;
+    if (cat && cat.off) return { label: tr`Share with My Phone…`, icon: I.phone, action: () => openSettings('off-phone') };
     const apart = state.lib.prompts.filter((x) => !x.deletedAt && hereOnly(x) && !(findCategory(x.categoryId) || {}).off);
     const same = apart.filter((x) => x.categoryId === p.categoryId && PV.isLink(x) === PV.isLink(p));
     const icon = Mobile.on ? I.window : I.phone;
@@ -1215,9 +1215,9 @@
       action: (pos) =>
         openMenu(
           [
-            { label: 'Only This One', action: () => share([p]) },
-            cat && same.length > 1 && same.length < apart.length ? { label: `Everything in “${short(cat.name)}”`, hint: String(same.length), action: () => share(same) } : null,
-            { label: 'Everything', hint: String(apart.length), action: () => share([...apart, ...state.lib.categories]) }
+            { label: tr('Only This One'), action: () => share([p]) },
+            cat && same.length > 1 && same.length < apart.length ? { label: tr`Everything in “${short(cat.name)}”`, hint: String(same.length), action: () => share(same) } : null,
+            { label: tr('Everything'), hint: String(apart.length), action: () => share([...apart, ...state.lib.categories]) }
           ],
           pos
         )
@@ -1235,7 +1235,7 @@
 
   function greeting(date) {
     const h = date.getHours();
-    return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
+    return h >= 5 && h < 12 ? tr('Good morning') : h >= 12 && h < 18 ? tr('Good afternoon') : tr('Good evening');
   }
 
   function cardHtml(p) {
@@ -1243,9 +1243,9 @@
     const kind = link ? PV.linkType(p.linkType) : findCategory(p.categoryId);
     const foot = link && p.rating ? starsHtml(p.rating) : kind ? `<span class="dot c-${kind.color}"></span><span class="clip">${esc(kind.name)}</span>` : '';
     return `<div class="home-card${link ? ' link' : ''}" data-id="${esc(p.id)}"><button class="open" data-action="home-open" data-id="${esc(p.id)}">
-        ${link ? linkIconHtml(p) : ''}<span class="t">${esc(PV.displayTitle(p))}</span><span class="s">${esc(link ? Links.hostOf(p.url) : PV.snippet(p) || 'No additional text')}</span></button>
+        ${link ? linkIconHtml(p) : ''}<span class="t">${esc(PV.displayTitle(p))}</span><span class="s">${esc(link ? Links.hostOf(p.url) : PV.snippet(p) || tr('No additional text'))}</span></button>
       <span class="foot">${foot}</span>
-      <button class="icon-btn use" data-action="home-use" data-id="${esc(p.id)}" title="${link ? 'Open in your browser' : 'Copy'}" aria-label="${link ? 'Open' : 'Copy'} ${esc(PV.displayTitle(p))}">${link ? I.openOut : I.copy}</button></div>`;
+      <button class="icon-btn use" data-action="home-use" data-id="${esc(p.id)}" title="${link ? tr('Open in your browser') : tr('Copy')}" aria-label="${link ? tr('Open') : tr('Copy')} ${esc(PV.displayTitle(p))}">${link ? I.openOut : I.copy}</button></div>`;
   }
 
   const homeParts = new Map(); // id -> { el, html }
@@ -1287,25 +1287,25 @@
   function recapSheet(month) {
     const r = Days.recap(state.lib.days, state.lib.uses, month, settings().restDays);
     const year = month.length === 4;
-    const name = year ? `Your ${month}` : Days.dateOf(month + '-01').toLocaleDateString([], { month: 'long', year: 'numeric' });
+    const name = year ? tr`Your ${month}` : Days.dateOf(month + '-01').toLocaleDateString(tr.dates, { month: 'long', year: 'numeric' });
     const [copied, written, saved, tidied] = r.counts;
     const most = r.most && findPrompt(r.most.id);
     const top = year ? r.top.map((t) => ({ ...t, p: findPrompt(t.id) })).filter((t) => t.p) : [];
     // Each week is a column, like in the calendar.
     const squares = year && r.active ? `<div class="year-squares" aria-hidden="true">${Days.yearWeeks(Number(month), window.PVCalendar.firstDay).flat().map((k) => (k ? `<i class="sq" data-level="${Days.level(state.lib.days[k])}"></i>` : '<i></i>')).join('')}</div>` : '';
     const facts = [
-      year && r.month && ['Busiest month', Days.dateOf(r.month + '-01').toLocaleDateString([], { month: 'long' }), ''],
-      !year && most && ['Most used', PV.displayTitle(most), `copied ${plural(r.most.times, 'time')}`],
-      r.busiest && ['Busiest day', Days.dateOf(r.busiest).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), window.PVCalendar.summary(state.lib.days[r.busiest])],
-      r.longest > 1 && ['Longest row', plural(r.longest, 'day'), '']
+      year && r.month && [tr('Busiest month'), Days.dateOf(r.month + '-01').toLocaleDateString(tr.dates, { month: 'long' }), ''],
+      !year && most && [tr('Most used'), PV.displayTitle(most), tr`copied ${plural(r.most.times, 'time')}`],
+      r.busiest && [tr('Busiest day'), Days.dateOf(r.busiest).toLocaleDateString(tr.dates, { weekday: 'long', month: 'short', day: 'numeric' }), window.PVCalendar.summary(state.lib.days[r.busiest])],
+      r.longest > 1 && [tr('Longest row'), plural(r.longest, 'day'), '']
     ].filter(Boolean);
     openSheet({
       wide: year,
-      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? `You used Ambren on ${plural(r.active, 'day')}.` : year ? 'Nothing was kept from this year.' : 'Nothing was kept from this month.'}</p>
-        ${squares}<div class="recap-numbers">${[[copied, 'copied'], [written, 'written'], [saved, 'saved'], [tidied, 'organized']].map(([n, w]) => `<div><b>${n.toLocaleString()}</b><span>${w}</span></div>`).join('')}</div>
+      html: `<div class="recap"><h2>${esc(name)}</h2><p>${r.active ? tr`You used Ambren on ${plural(r.active, 'day')}.` : year ? tr('Nothing was kept from this year.') : tr('Nothing was kept from this month.')}</p>
+        ${squares}<div class="recap-numbers">${[[copied, 'copied'], [written, 'written'], [saved, 'saved'], [tidied, 'organized']].map(([n, w]) => `<div><b>${n.toLocaleString(tr.dates)}</b><span>${tr(w, n === 1 && 'one')}</span></div>`).join('')}</div>
         ${facts.map(([a, b, c]) => `<div class="recap-fact"><span>${a}</span><strong>${esc(b)}</strong><small>${esc(c)}</small></div>`).join('')}
-        ${top.length ? `<h3>Your most used</h3><ol class="recap-top">${top.map((t) => `<li><span>${esc(PV.displayTitle(t.p))}</span><i style="--much: ${t.times / top[0].times}"></i><small>${plural(t.times, 'time')}</small></li>`).join('')}</ol>` : ''}</div>`,
-      actions: [{ label: 'Done', value: 'ok', primary: true }]
+        ${top.length ? tr`<h3>Your most used</h3><ol class="recap-top">${top.map((t) => `<li><span>${esc(PV.displayTitle(t.p))}</span><i style="--much: ${t.times / top[0].times}"></i><small>${plural(t.times, 'time')}</small></li>`).join('')}</ol>` : ''}</div>`,
+      actions: [{ label: tr('Done'), value: 'ok', primary: true }]
     });
   }
 
@@ -1314,11 +1314,11 @@
     const now = new Date();
     const y = String(now.getMonth() === 11 && now.getDate() >= 26 ? now.getFullYear() : now.getMonth() === 0 ? now.getFullYear() - 1 : '');
     if (y && settings().yearSeen < y && Days.recap(state.lib.days, state.lib.uses, y).active >= 7)
-      return `<button class="home-wide" data-action="recap" data-month="${y}">${I.sparkle}<span class="grow"><strong>Your ${y} in numbers</strong><span class="s">Your most used prompts, your busiest month and more</span></span></button>`;
+      return tr`<button class="home-wide" data-action="recap" data-month="${y}">${I.sparkle}<span class="grow"><strong>Your ${y} in numbers</strong><span class="s">Your most used prompts, your busiest month and more</span></span></button>`;
     if (now.getDate() > 7) return '';
     const month = Days.key(new Date(now.getFullYear(), now.getMonth() - 1, 1, 12)).slice(0, 7);
     if (settings().recapSeen >= month || Days.recap(state.lib.days, state.lib.uses, month).active < 3) return '';
-    return `<button class="home-wide" data-action="recap" data-month="${month}">${I.sparkle}<span class="grow"><strong>${esc(Days.dateOf(month + '-01').toLocaleDateString([], { month: 'long' }))} in numbers</strong><span class="s">Your most used prompt, your busiest day and more</span></span></button>`;
+    return tr`<button class="home-wide" data-action="recap" data-month="${month}">${I.sparkle}<span class="grow"><strong>${esc(Days.dateOf(month + '-01').toLocaleDateString(tr.dates, { month: 'long' }))} in numbers</strong><span class="s">Your most used prompt, your busiest day and more</span></span></button>`;
   }
 
   /** Remembers that something was done today: 'copied', 'written', 'saved' or 'tidied'. */
@@ -1345,30 +1345,30 @@
 
   /** The HTML of one part of the home screen; '' when there's nothing to show in it. */
   const HOME = {
-    search: () => `<button class="home-search" data-action="search">${I.search}<span>Search prompts and links</span><kbd>Ctrl</kbd><kbd>F</kbd></button>`,
-    recent: (h) => homePart('Use Again', h.recent, 'recent') + homePart(h.recent.length ? 'More Prompts' : 'Your Prompts', h.fresh, 'all'),
-    favorites: (h) => homePart('Favorites', h.favorites, 'favorites'),
-    links: (h) => homePart(h.links.some((p) => p.rating) ? 'Best Links' : 'Links', h.links, 'links'),
+    search: () => tr`<button class="home-search" data-action="search">${I.search}<span>Search prompts and links</span><kbd>Ctrl</kbd><kbd>F</kbd></button>`,
+    recent: (h) => homePart(tr('Use Again'), h.recent, 'recent') + homePart(h.recent.length ? tr('More Prompts') : tr('Your Prompts'), h.fresh, 'all'),
+    favorites: (h) => homePart(tr('Favorites'), h.favorites, 'favorites'),
+    links: (h) => homePart(h.links.some((p) => p.rating) ? tr('Best Links') : tr('Links'), h.links, 'links'),
     writing() {
       const w = settings().lastWrite;
       const p = w && findPrompt(w.id);
       if (!p || p.deletedAt || p.archivedAt || !p.content.trim()) return '';
       const words = w.words.split('\n').pop().trim() || w.words.trim();
-      return `<h2>${w.on === HERE ? 'Continue Writing' : `Continue from Your ${w.on === 'phone' ? 'Phone' : 'Computer'}`}</h2><button class="home-wide" data-action="home-continue">${I.compose}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="end"><bdi>${esc(words)}</bdi><i></i></span></span><small>${esc(PV.formatDate(w.when || p.updatedAt))}</small></button>`;
+      return `<h2>${w.on === HERE ? tr('Continue Writing') : tr`Continue from Your ${w.on === 'phone' ? tr('Phone') : tr('Computer')}`}</h2><button class="home-wide" data-action="home-continue">${I.compose}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="end"><bdi>${esc(words)}</bdi><i></i></span></span><small>${esc(PV.formatDate(w.when || p.updatedAt))}</small></button>`;
     },
     daily() {
       const p = PV.dailyPrompt(state.lib, Date.now());
       if (!p) return '';
-      return `<h2>Prompt of the Day</h2><div class="home-wide daily home-card" data-id="${esc(p.id)}"><button class="open" data-action="home-open" data-id="${esc(p.id)}">${I.sparkle}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="s">${esc(PV.snippet(p) || 'No additional text')}</span></span></button><button class="btn btn-primary btn-pill" data-action="home-use" data-id="${esc(p.id)}">${I.copy}Copy</button></div>`;
+      return tr`<h2>Prompt of the Day</h2><div class="home-wide daily home-card" data-id="${esc(p.id)}"><button class="open" data-action="home-open" data-id="${esc(p.id)}">${I.sparkle}<span class="grow"><strong>${esc(PV.displayTitle(p))}</strong><span class="s">${esc(PV.snippet(p) || tr('No additional text'))}</span></span></button><button class="btn btn-primary btn-pill" data-action="home-use" data-id="${esc(p.id)}">${I.copy}Copy</button></div>`;
     },
     categories(h, counts) {
       const cats = state.lib.categories
         .map((c) => `<button class="chip-btn" data-action="home-view" data-view="cat:${esc(c.id)}"><span class="dot c-${c.color}"></span>${esc(c.name)}<small>${counts.cat[c.id]}</small></button>`)
         .join('');
-      return cats ? `<h2>Categories</h2><div class="home-cats">${cats}</div>` : '';
+      return cats ? tr`<h2>Categories</h2><div class="home-cats">${cats}</div>` : '';
     }
   };
-  const homePart = (title, list, view) => (list.length ? `<h2>${title}<button data-action="home-view" data-view="${view}">Show All</button></h2>${cards(list)}` : '');
+  const homePart = (title, list, view) => (list.length ? tr`<h2>${title}<button data-action="home-view" data-view="${view}">Show All</button></h2>${cards(list)}` : '');
 
   const meHtml = () => (settings().picture ? `<img src="${esc(settings().picture)}" alt="" draggable="false" />` : I.person);
   const drawMe = (el) => {
@@ -1388,11 +1388,11 @@
     const counts = PV.countViews(state.lib);
     const name = settings().name.trim();
     const all = [
-      { id: 'top', html: `<header><button class="me" data-action="home-picture" title="${settings().picture ? 'Change your picture' : 'Add your picture'}" aria-label="Your picture">${meHtml()}</button><div class="hello"><h1>${greeting(now)}${name ? `, ${esc(name)}` : ''}</h1><p>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))} · ${plural(h.prompts, 'prompt')} · ${plural(h.saved, 'link')}</p></div><button class="icon-btn" data-action="home-arrange" title="Arrange home" aria-label="Arrange home">${I.sliders}</button></header>` },
+      { id: 'top', html: tr`<header><button class="me" data-action="home-picture" title="${settings().picture ? tr('Change your picture') : tr('Add your picture')}" aria-label="Your picture">${meHtml()}</button><div class="hello"><h1>${greeting(now)}${name ? `, ${esc(name)}` : ''}</h1><p>${esc(now.toLocaleDateString(tr.dates, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${plural(h.prompts, 'prompt')} · ${plural(h.saved, 'link')}</p></div><button class="icon-btn" data-action="home-arrange" title="Arrange home" aria-label="Arrange home">${I.sliders}</button></header>` },
       { id: 'update', html: updateCard() },
       { id: 'recap', html: recapOffer() },
       ...parts.filter((x) => !x.off).map(({ id }) => ({ id, html: id === 'calendar' ? null : HOME[id](h, counts) })),
-      { id: 'empty', html: h.prompts + h.saved ? '' : '<section class="home-empty"><p>Nothing here yet. Write your first prompt, or paste a web address.</p></section>' }
+      { id: 'empty', html: h.prompts + h.saved ? '' : tr('<section class="home-empty"><p>Nothing here yet. Write your first prompt, or paste a web address.</p></section>') }
     ];
     const body = $('.home-body', els.home);
     const shown = all.filter((x) => x.html !== '').map((x) => {
@@ -1480,14 +1480,14 @@
   function homeMenuItems(p) {
     const link = PV.isLink(p);
     return [
-      { label: link ? 'Open in Browser' : 'Copy Prompt', icon: link ? I.openOut : I.copy, action: () => useFromHome(p) },
-      link ? { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) } : null,
-      link ? { label: 'Copy Link', icon: I.copy, action: () => copyPrompt(p) } : { label: 'Open in Its Own Window', icon: I.window, pc: true, action: () => openOwn(p) },
+      { label: link ? tr('Open in Browser') : tr('Copy Prompt'), icon: link ? I.openOut : I.copy, action: () => useFromHome(p) },
+      link ? { label: tr('QR Code…'), icon: I.qr, action: () => qrSheet(p) } : null,
+      link ? { label: tr('Copy Link'), icon: I.copy, action: () => copyPrompt(p) } : { label: tr('Open in Its Own Window'), icon: I.window, pc: true, action: () => openOwn(p) },
       sendItem(p),
-      { label: tapCopies(p) ? 'Open' : 'Show in the List', icon: tapCopies(p) ? I.compose : I.list, action: () => openItem(p) },
+      { label: tapCopies(p) ? tr('Open') : tr('Show in the List'), icon: tapCopies(p) ? I.compose : I.list, action: () => openItem(p) },
       { sep: true },
-      { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
-      { label: 'Archive', icon: I.archive, action: () => toggleArchive(p) }
+      { label: p.favorite ? tr('Remove from Favorites') : tr('Add to Favorites'), icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
+      { label: tr('Archive', 'do'), icon: I.archive, action: () => toggleArchive(p) }
     ].filter(Boolean);
   }
 
@@ -1572,13 +1572,13 @@
     ensureSelection();
     renderAll();
     showSelected();
-    hud(`Undone: ${last.text}`, 'undo', state.past.length > 0);
+    hud(tr`Undone: ${last.text}`, 'undo', state.past.length > 0);
     return true;
   }
 
   function historyMenuItems() {
     return [
-      { heading: 'Undo Back To' },
+      { heading: tr('Undo Back To') },
       ...state.past
         .slice(-12)
         .reverse()
@@ -1594,13 +1594,13 @@
     const label = link ? PV.linkType(p.linkType) : cat;
     const values = state.varValues.get(p.id) || {};
     const note = link ? [p.description, p.content].filter(Boolean).map(esc).join('\n\n') : previewHtml(pageText(p), values);
-    return `<div class="peek-head">${link ? linkIconHtml(p) : ''}<div class="grow"><h2>${esc(PV.displayTitle(p))}</h2>
+    return tr`<div class="peek-head">${link ? linkIconHtml(p) : ''}<div class="grow"><h2>${esc(PV.displayTitle(p))}</h2>
         <div class="meta">${label ? `<span class="cat"><span class="dot c-${label.color}"></span>${esc(label.name)}</span>` : ''}${
           link ? `<span>${esc(Links.hostOf(p.url))}</span>` : ''
         }${p.tags.map((t) => `<span>#${esc(t)}</span>`).join('')}</div></div>
-        <button class="btn btn-primary btn-pill" data-action="main">${p.deletedAt ? I.restore + 'Restore' : link ? I.openOut + 'Open' : I.copy + 'Copy'}</button>
+        <button class="btn btn-primary btn-pill" data-action="main">${p.deletedAt ? I.restore + tr('Restore') : link ? I.openOut + tr('Open') : I.copy + tr('Copy')}</button>
         <button class="icon-btn" data-action="peek" title="Close (Space)" aria-label="Close">${I.close}</button></div>
-      <div class="peek-text scroll" tabindex="-1">${note || '<span class="muted">No additional text</span>'}</div>`;
+      <div class="peek-text scroll" tabindex="-1">${note || tr('<span class="muted">No additional text</span>')}</div>`;
   }
 
   /** Shows the selected item large, or puts it away again. */
@@ -1614,7 +1614,7 @@
     closeMenu();
     const el = document.createElement('div');
     el.className = 'peek-scrim';
-    el.innerHTML = `<div class="peek" role="dialog" aria-modal="true" aria-label="Quick look"></div>`;
+    el.innerHTML = tr`<div class="peek" role="dialog" aria-modal="true" aria-label="Quick look"></div>`;
     const panel = el.firstElementChild;
     panel.innerHTML = peekHtml(p);
     el.addEventListener('mousedown', (e) => {
@@ -1674,7 +1674,7 @@
     const links = isLinkView(state.view);
     const pool = state.lib.prompts.filter((p) => !p.deletedAt && !p.archivedAt && PV.isLink(p) === links && p.id !== state.selectedId);
     if (!pool.length) {
-      hud('Nothing else to show yet', 'warn');
+      hud(tr('Nothing else to show yet'), 'warn');
       return;
     }
     const p = pool[Math.floor(Math.random() * pool.length)];
@@ -1709,7 +1709,7 @@
     settings().milestones = { items: Math.max(now.items, seen.items), copies: Math.max(now.copies, seen.copies) };
     dirty = true;
     saveTimer = setTimeout(flush, 350);
-    hud(items ? `${now.items.toLocaleString()} prompts and links saved!` : `${now.copies.toLocaleString()} prompts copied!`, 'party');
+    hud(items ? tr`${now.items.toLocaleString(tr.dates)} prompts and links saved!` : tr`${now.copies.toLocaleString(tr.dates)} prompts copied!`, 'party');
     confetti();
   }
 
@@ -1741,7 +1741,7 @@
     const now = Date.now();
     const copy = PV.newPrompt(
       {
-        title: p.title.trim() ? `${p.title} copy` : '',
+        title: p.title.trim() ? tr`${p.title} copy` : '',
         content: p.content,
         ...(p.paged ? { paged: true } : {}),
         ...(p.bot ? { bot: p.bot } : {}),
@@ -1761,7 +1761,7 @@
     scheduleSave();
     ensureSelection();
     renderAll();
-    hud('Duplicated');
+    hud(tr('Duplicated'));
   }
 
   function neighbourAfterRemoving(p) {
@@ -1782,7 +1782,7 @@
       renderAll();
       return;
     }
-    undoable(p, `Deleted “${short(PV.displayTitle(p))}”`, () => {
+    undoable(p, tr`Deleted “${short(PV.displayTitle(p))}”`, () => {
       p.deletedAt = Date.now();
       changeSelection(nextId);
     }, 'trash');
@@ -1791,7 +1791,7 @@
   function restorePrompt(p) {
     if (!p || !p.deletedAt) return;
     const nextId = state.view === 'trash' ? neighbourAfterRemoving(p) : p.id;
-    undoable(p, 'Restored', () => {
+    undoable(p, tr('Restored'), () => {
       p.deletedAt = null;
       changeSelection(nextId);
     });
@@ -1800,9 +1800,9 @@
   async function deleteForever(p) {
     if (!p) return;
     const ok = await confirmSheet({
-      title: `Delete “${PV.displayTitle(p)}” for good?`,
-      message: 'You can’t undo this.',
-      confirm: 'Delete',
+      title: tr`Delete “${PV.displayTitle(p)}” for good?`,
+      message: tr('You can’t undo this.'),
+      confirm: tr('Delete'),
       danger: true
     });
     if (!ok) return;
@@ -1818,9 +1818,9 @@
     const n = state.lib.prompts.filter((p) => p.deletedAt).length;
     if (!n) return;
     const ok = await confirmSheet({
-      title: `Delete ${plural(n, 'item')} for good?`,
-      message: 'Everything in Recently Deleted will be removed. You can’t undo this.',
-      confirm: 'Empty',
+      title: tr`Delete ${plural(n, 'item')} for good?`,
+      message: tr('Everything in Recently Deleted will be removed. You can’t undo this.'),
+      confirm: tr('Empty'),
       danger: true
     });
     if (!ok) return;
@@ -1832,12 +1832,12 @@
 
   function toggleFavorite(p) {
     if (!p || p.deletedAt) return;
-    undoable(p, p.favorite ? 'Removed from Favorites' : 'Added to Favorites', () => (p.favorite = !p.favorite), 'star');
+    undoable(p, p.favorite ? tr('Removed from Favorites') : tr('Added to Favorites'), () => (p.favorite = !p.favorite), 'star');
   }
 
   function togglePin(p) {
     if (!p) return;
-    undoable(p, p.pinned ? 'Unpinned' : 'Pinned to the top', () => (p.pinned ? delete p.pinned : (p.pinned = true)), 'pin');
+    undoable(p, p.pinned ? tr('Unpinned') : tr('Pinned to the top'), () => (p.pinned ? delete p.pinned : (p.pinned = true)), 'pin');
   }
 
   function setCategory(p, categoryId) {
@@ -1845,7 +1845,7 @@
     if (p.categoryId === categoryId) return;
     state.edited = null; // chosen by hand, so the rules leave it alone
     const cat = findCategory(categoryId);
-    undoable(p, cat ? `Moved to ${short(cat.name)}` : 'Moved to Uncategorized', () => {
+    undoable(p, cat ? tr`Moved to ${short(cat.name)}` : tr('Moved to Uncategorized'), () => {
       p.categoryId = categoryId;
       p.updatedAt = Date.now();
     });
@@ -1856,7 +1856,7 @@
     const was = p.tags;
     p.tags = p.tags.filter((t) => t.toLowerCase() !== tag.toLowerCase());
     if (p.tags.length === before) return;
-    remember(`Removed #${tag}`, () => {
+    remember(tr`Removed #${tag}`, () => {
       const now = findPrompt(p.id);
       if (now) now.tags = [...new Set([...was, ...now.tags])];
       return !!now;
@@ -1866,7 +1866,7 @@
     renderNav();
     if (state.view.startsWith('tag:') && ensureSelection()) renderDetail();
     renderList();
-    hud(`Removed #${short(tag)}`, 'undo', true);
+    hud(tr`Removed #${short(tag)}`, 'undo', true);
   }
 
   /** Puts an item away without deleting it, or brings it back. */
@@ -1875,7 +1875,7 @@
     const away = !p.archivedAt;
     const stays = !away === (state.view !== 'archive'); // it's still in the list you're looking at
     const next = state.selectedId === p.id && !stays ? neighbourAfterRemoving(p) : state.selectedId;
-    undoable(p, away ? `Archived “${short(PV.displayTitle(p))}”` : 'Back from the archive', () => {
+    undoable(p, away ? tr`Archived “${short(PV.displayTitle(p))}”` : tr('Back from the archive'), () => {
       p.archivedAt = away ? Date.now() : null;
       changeSelection(next);
     }, 'archive');
@@ -1894,7 +1894,7 @@
   function sortByRule(p) {
     const to = PV.sortedPlace(state.lib, p);
     if (!to) return false;
-    undoable(p, `Sorted into ${short(placeName(to))}`, () => putIn(p, to), 'folder');
+    undoable(p, tr`Sorted into ${short(placeName(to))}`, () => putIn(p, to), 'folder');
     return true;
   }
 
@@ -1905,7 +1905,7 @@
     const to = !PV.isEmptyPrompt(p) && PV.sortedPlace(state.lib, p);
     if (!to) return false;
     putIn(p, to);
-    const text = `Sorted “${short(PV.displayTitle(p))}” into ${short(placeName(to))}`;
+    const text = tr`Sorted “${short(PV.displayTitle(p))}” into ${short(placeName(to))}`;
     const was = PV.isLink(p) ? { linkType: p.linkType } : { categoryId: null };
     remember(text, () => {
       const now = findPrompt(p.id);
@@ -1928,10 +1928,10 @@
       putIn(p, to);
     });
     if (!moved.length) {
-      hud('Everything is already sorted');
+      hud(tr('Everything is already sorted'));
       return;
     }
-    const text = `Sorted ${plural(moved.length, 'item')}`;
+    const text = tr`Sorted ${plural(moved.length, 'item')}`;
     remember(text, () => moved.filter(({ id, was }) => findPrompt(id) && Object.assign(findPrompt(id), was)).length > 0);
     scheduleSave();
     ensureSelection();
@@ -1952,7 +1952,7 @@
     } catch (err) {
       console.error(err);
       owns.delete(p.id);
-      hud('Couldn’t open a window', 'warn');
+      hud(tr('Couldn’t open a window'), 'warn');
     }
   }
 
@@ -2104,11 +2104,11 @@
   }
 
   function copyItems(p) {
-    const names = { plain: 'Plain Text', formatted: 'Formatted', markdown: 'Markdown' };
+    const names = { plain: tr('Plain Text'), formatted: tr('Formatted'), markdown: 'Markdown' };
     return [
-      { heading: PV.pagesOf(p).length ? 'Copy This Page As' : 'Copy As' },
-      ...Object.keys(names).map((f) => ({ label: names[f], icon: I.copy, hint: { plain: 'Without signs', formatted: 'For Word and email', markdown: 'As it’s written' }[f], action: () => copyAs(p, f) })),
-      ...(PV.pagesOf(p).length ? [{ sep: true }, { label: 'Copy All Pages', icon: I.duplicate, action: () => copyAs(p, 'markdown', true) }] : [])
+      { heading: PV.pagesOf(p).length ? tr('Copy This Page As') : tr('Copy As') },
+      ...Object.keys(names).map((f) => ({ label: names[f], icon: I.copy, hint: { plain: tr('Without signs'), formatted: tr('For Word and email'), markdown: tr('As it’s written') }[f], action: () => copyAs(p, f) })),
+      ...(PV.pagesOf(p).length ? [{ sep: true }, { label: tr('Copy All Pages'), icon: I.duplicate, action: () => copyAs(p, 'markdown', true) }] : [])
     ];
   }
 
@@ -2130,7 +2130,7 @@
     if (PV.isLink(p)) return p.url;
     const text = PV.plainText(all ? PV.allPages(p) : pageText(p));
     if (!text.trim()) {
-      hud(p.paged ? 'This page is empty' : 'This prompt is empty', 'warn');
+      hud(p.paged ? tr('This page is empty') : tr('This prompt is empty'), 'warn');
       return null;
     }
     const blanks = PV.extractBlanks(text);
@@ -2147,7 +2147,7 @@
   function sendItem(p) {
     const to = devices ? devices.targets() : [];
     if (!to.length) return null;
-    const label = `Send to My ${Mobile.on ? 'Computer' : 'Phone'}`;
+    const label = tr`Send to My ${Mobile.on ? tr('Computer') : tr('Phone')}`;
     const icon = Mobile.on ? I.window : I.phone;
     if (to.length === 1) return { label, icon, action: () => sendTo(p, to[0].id) };
     return { label: `${label}…`, icon, action: (pos) => openMenu(to.map((d) => ({ label: d.name, icon, action: () => sendTo(p, d.id) })), pos) };
@@ -2171,15 +2171,15 @@
       console.error(err);
       return;
     }
-    if (document.hasFocus()) hud('From your phone: ready to paste', 'copy');
-    else api.notify(`From ${devices.nameOf(from)}`, `“${short(last.title)}” is ready to paste.`).catch(console.error);
+    if (document.hasFocus()) hud(tr('From your phone: ready to paste'), 'copy');
+    else api.notify(tr`From ${devices.nameOf(from)}`, tr`“${short(last.title)}” is ready to paste.`).catch(console.error);
   }
 
   /** Saves the prompt as a .md file. Blanks are filled in first, like copying, unless raw. */
   async function exportMarkdown(p, raw) {
     if (!p || p.deletedAt || PV.isLink(p)) return;
     if (!p.title.trim() && !p.content.trim()) {
-      hud('This prompt is empty', 'warn');
+      hud(tr('This prompt is empty'), 'warn');
       return;
     }
     let text = PV.plainText(PV.allPages(p));
@@ -2198,8 +2198,8 @@
       res = { ok: false, error: err && err.message };
     }
     if (!res) return; // the save dialog was cancelled
-    if (res.ok) hud('Saved ' + res.name);
-    else await alertSheet('Couldn’t save the file', res.error || 'The Markdown file could not be written.');
+    if (res.ok) hud(tr('Saved ') + res.name);
+    else await alertSheet(tr('Couldn’t save the file'), tr(res.error || '') || tr('The Markdown file could not be written.'));
   }
 
   async function finishCopy(p, text, html) {
@@ -2207,11 +2207,11 @@
       await api.copy(text, html);
     } catch (err) {
       console.error(err);
-      hud('Couldn’t copy', 'warn');
+      hud(tr('Couldn’t copy'), 'warn');
       return;
     }
     markUsed(p);
-    hud('Copied', 'copy');
+    hud(tr('Copied'), 'copy');
     tips.look('copied', p);
     $$('.home-card .use', els.home).filter((b) => b.dataset.id === p.id && !PV.isLink(p)).forEach((b) => {
       b.innerHTML = I.tick;
@@ -2225,7 +2225,7 @@
     settings: () => settings(),
     save: () => scheduleSave(),
     go: (place) => openSettings(place),
-    shortcut: () => `Press ${hotkeyLabel()} anywhere`,
+    shortcut: () => tr`Press ${hotkeyLabel()} anywhere`,
     phone: Mobile.on
   });
 
@@ -2255,8 +2255,8 @@
     }
     if (ok) {
       markUsed(p);
-      hud('Opened in Your Browser', 'open');
-    } else hud('Couldn’t open this link', 'warn');
+      hud(tr('Opened in Your Browser'), 'open');
+    } else hud(tr('Couldn’t open this link'), 'warn');
   }
 
   /** Saves a link right away and fills in its details afterwards. `url` must be normalized. */
@@ -2280,7 +2280,7 @@
     if (isNew) readLink(p); // marks the link as being read before it's drawn
     renderAll();
     showSelected();
-    hud(isNew ? 'Link Saved' : restored ? 'Restored' : 'You already saved this link');
+    hud(isNew ? tr('Link Saved') : restored ? tr('Restored') : tr('You already saved this link'));
   }
 
   /** Saves a whole list of links at once. They're read a few at a time. */
@@ -2306,7 +2306,7 @@
     log('saved', added.length + restored.length);
     restored.forEach((p) => (p.deletedAt = p.archivedAt = null));
     if (!tag.tags) state.view = 'links';
-    const text = added.length || restored.length ? `${plural(added.length + restored.length, 'link')} saved` : 'You already saved these links';
+    const text = added.length || restored.length ? tr`${plural(added.length + restored.length, 'link')} saved` : tr('You already saved these links');
     if (added.length || restored.length) {
       remember(text, () => {
         const ids = new Set(added.map((p) => p.id));
@@ -2326,7 +2326,7 @@
     scheduleSave();
     renderAll();
     showSelected();
-    hud(kept && kept < urls.length ? `${text}, ${kept} you already had` : text, 'link', added.length + restored.length > 0);
+    hud(kept && kept < urls.length ? tr`${text}, ${kept} you already had` : text, 'link', added.length + restored.length > 0);
     const queue = added.slice();
     const next = async () => {
       while (queue.length) {
@@ -2362,7 +2362,7 @@
     if (preview) {
       PV.applyPreview(state.lib, link, preview);
       scheduleSave();
-    } else if (manual) hud('Couldn’t read this page', 'warn');
+    } else if (manual) hud(tr('Couldn’t read this page'), 'warn');
     renderNav();
     const moved = ensureSelection();
     renderList();
@@ -2396,8 +2396,8 @@
   async function linkSheet(existing) {
     const read = (text) => (existing ? [Links.normalizeUrl(text)].filter(Boolean) : Links.findUrls(text, true));
     const res = await openSheet({
-      html: `<h2>${existing ? 'Change Address' : 'Add Link'}</h2>
-        <p>${existing ? 'Your title, note and tags stay as they are.' : 'A website, a tool or a repository. It’s sorted for you. You can paste a whole list, too.'}</p>
+      html: tr`<h2>${existing ? tr('Change Address') : tr('Add Link')}</h2>
+        <p>${existing ? tr('Your title, note and tags stay as they are.') : tr('A website, a tool or a repository. It’s sorted for you. You can paste a whole list, too.')}</p>
         <label class="field"><span>Web address</span>${
           existing
             ? '<input class="text-field" id="link-address" placeholder="https://…" spellcheck="false" autocomplete="off" />'
@@ -2405,8 +2405,8 @@
         }</label>
         <div class="link-guess" id="link-guess" role="status"></div>`,
       actions: [
-        { label: 'Cancel', value: null },
-        { label: existing ? 'Save' : 'Add Link', value: 'ok', primary: true }
+        { label: tr('Cancel'), value: null },
+        { label: existing ? tr('Save') : tr('Add Link'), value: 'ok', primary: true }
       ],
       onMount(sheet) {
         const input = $('#link-address', sheet);
@@ -2429,7 +2429,7 @@
       },
       validate(value, data, sheet) {
         if (value !== 'ok' || data.length) return true;
-        $('#link-guess', sheet).innerHTML = '<span class="warn">That doesn’t look like a web address.</span>';
+        $('#link-guess', sheet).innerHTML = tr('<span class="warn">That doesn’t look like a web address.</span>');
         $('#link-address', sheet).focus();
         return false;
       }
@@ -2457,7 +2457,7 @@
   }
 
   function setLinkType(p, type) {
-    undoable(p, `Moved to ${PV.linkType(type).name}`, () => {
+    undoable(p, tr`Moved to ${PV.linkType(type).name}`, () => {
       p.linkType = type;
       p.typeLocked = true;
       p.updatedAt = Date.now();
@@ -2477,12 +2477,12 @@
   function qrSheet(p) {
     const code = window.PVQr.svg(p.url);
     if (!code) {
-      hud('This address is too long for a QR code', 'warn');
+      hud(tr('This address is too long for a QR code'), 'warn');
       return;
     }
     openSheet({
-      html: `<div class="qr"><h2>${esc(PV.displayTitle(p))}</h2><p>Point your phone’s camera at it to open the link there.</p><div>${code}</div><small>${esc(Links.hostOf(p.url))}</small></div>`,
-      actions: [{ label: 'Done', value: 'ok', primary: true }]
+      html: tr`<div class="qr"><h2>${esc(PV.displayTitle(p))}</h2><p>Point your phone’s camera at it to open the link there.</p><div>${code}</div><small>${esc(Links.hostOf(p.url))}</small></div>`,
+      actions: [{ label: tr('Done'), value: 'ok', primary: true }]
     });
   }
 
@@ -2490,35 +2490,35 @@
   function giveSheet(p) {
     const text = PV.stripComments(p.content).trim();
     if (!text) {
-      hud('This prompt is empty', 'warn');
+      hud(tr('This prompt is empty'), 'warn');
       return;
     }
     const code = window.PVQr.svg(`${p.title.trim()}\n\n${text}`);
     if (!code) {
-      alertSheet('Too long for a code', 'About 2,000 characters fit in one. Copy the prompt and send it another way.');
+      alertSheet(tr('Too long for a code'), tr('About 2,000 characters fit in one. Copy the prompt and send it another way.'));
       return;
     }
     openSheet({
-      html: `<div class="qr give"><h2>${esc(PV.displayTitle(p))}</h2><p>In Ambren on their phone: New, then Scan a Prompt. Any other phone camera can read the text too.</p><div>${code}</div></div>`,
-      actions: [{ label: 'Done', value: 'ok', primary: true }]
+      html: tr`<div class="qr give"><h2>${esc(PV.displayTitle(p))}</h2><p>In Ambren on their phone: New, then Scan a Prompt. Any other phone camera can read the text too.</p><div>${code}</div></div>`,
+      actions: [{ label: tr('Done'), value: 'ok', primary: true }]
     });
   }
 
   function linkMenuItems(p, pickerAnchor) {
     return [
-      { label: 'Open in Browser', icon: I.openOut, hint: 'Ctrl+O', action: () => openLink(p) },
-      { label: 'Copy Link', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      { label: tr('Open in Browser'), icon: I.openOut, hint: 'Ctrl+O', action: () => openLink(p) },
+      { label: tr('Copy Link'), icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
       sendItem(p),
-      { label: 'QR Code…', icon: I.qr, action: () => qrSheet(p) },
-      { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
+      { label: tr('QR Code…'), icon: I.qr, action: () => qrSheet(p) },
+      { label: tr('Quick Look'), icon: I.eye, hint: tr('Space'), pc: true, action: togglePeek },
       { sep: true },
-      { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
-      { label: 'Change Type…', icon: I.folder, action: (pos) => openMenu(linkTypeMenuItems(p), pickerAnchor || pos) },
+      { label: p.favorite ? tr('Remove from Favorites') : tr('Add to Favorites'), icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
+      { label: tr('Change Type…'), icon: I.folder, action: (pos) => openMenu(linkTypeMenuItems(p), pickerAnchor || pos) },
       addTagItem(p),
-      { label: 'Change Address…', icon: I.pencil, action: () => changeAddress(p) },
+      { label: tr('Change Address…'), icon: I.pencil, action: () => changeAddress(p) },
       settings().linkPreviews
         ? {
-            label: 'Refresh Details',
+            label: tr('Refresh Details'),
             icon: I.refresh,
             action: () => {
               readLink(p, true);
@@ -2528,8 +2528,8 @@
           }
         : null,
       { sep: true },
-      { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) },
-      { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
+      { label: p.archivedAt ? tr('Unarchive') : tr('Archive', 'do'), icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) },
+      { label: tr('Delete'), icon: I.trash, hint: tr('Del'), danger: true, action: () => trashPrompt(p) }
     ];
   }
 
@@ -2549,7 +2549,7 @@
     box.className = `blank-field ${blank.kind}`;
     if (blank.kind === 'yesno') {
       box.innerHTML = `<div id="fill-value" class="yesno" role="radiogroup" tabindex="0" aria-label="${esc(blank.name)}">${['yes', 'no']
-        .map((v) => `<button type="button" tabindex="-1" role="radio" data-value="${v}">${v === 'yes' ? 'Yes' : 'No'}</button>`)
+        .map((v) => `<button type="button" tabindex="-1" role="radio" data-value="${v}">${v === 'yes' ? tr('Yes') : tr('No')}</button>`)
         .join('')}</div>`;
       const mark = (v) => $$('button', box).forEach((b) => {
         b.classList.toggle('on', b.dataset.value === v);
@@ -2576,13 +2576,13 @@
       return box;
     }
     const extra = {
-      number: `<button type="button" data-step="-1" tabindex="-1" aria-label="Less">${I.minus}</button><button type="button" data-step="1" tabindex="-1" aria-label="More">${I.plus}</button>`,
-      date: '<button type="button" data-day="0" tabindex="-1">Today</button><button type="button" data-day="1" tabindex="-1">Tomorrow</button>',
-      text: `<button type="button" class="mic" data-action="speak" tabindex="-1" title="Speak (Ctrl+M)" aria-label="Speak">${I.mic}</button>`
+      number: tr`<button type="button" data-step="-1" tabindex="-1" aria-label="Less">${I.minus}</button><button type="button" data-step="1" tabindex="-1" aria-label="More">${I.plus}</button>`,
+      date: tr('<button type="button" data-day="0" tabindex="-1">Today</button><button type="button" data-day="1" tabindex="-1">Tomorrow</button>'),
+      text: tr`<button type="button" class="mic" data-action="speak" tabindex="-1" title="Speak (Ctrl+M)" aria-label="Speak">${I.mic}</button>`
     }[words ? 'text' : blank.kind];
     box.innerHTML =
       (words
-        ? `<textarea id="fill-value" rows="1" placeholder="${blank.kind === 'long' ? 'Type or paste here' : slim() ? 'Type here' : 'Leave empty to keep the blank'}" spellcheck="true"></textarea>`
+        ? `<textarea id="fill-value" rows="1" placeholder="${blank.kind === 'long' ? tr('Type or paste here') : slim() ? tr('Type here') : tr('Leave empty to keep the blank')}" spellcheck="true"></textarea>`
         : `<input id="fill-value" type="${blank.kind}"${blank.kind === 'number' ? ' step="any" placeholder="0"' : ''} aria-label="${esc(blank.name)}" />`) + extra;
     const field = box.firstElementChild;
     field.value = value;
@@ -2640,13 +2640,13 @@
         const blank = blanks[fill.at];
         const { name } = blank;
         const last = fill.at === blanks.length - 1;
-        pane.innerHTML = `<button class="dock-btn round" data-action="${fill.at ? 'fill-back' : 'fill-cancel'}" title="${fill.at ? 'Back (Shift+Tab)' : 'Cancel (Esc)'}" aria-label="${
-          fill.at ? 'Back' : 'Cancel'
+        pane.innerHTML = `<button class="dock-btn round" data-action="${fill.at ? 'fill-back' : 'fill-cancel'}" title="${fill.at ? tr('Back (Shift+Tab)') : tr('Cancel (Esc)')}" aria-label="${
+          fill.at ? tr('Back') : tr('Cancel')
         }">${fill.at ? I.back : I.close}</button>
           <div class="fill ${blank.kind}">${blank.hint ? `<div class="fill-hint" id="fill-hint">${esc(blank.hint)}</div>` : ''}<div class="dock-field"><em title="${esc(name)}">${esc(name)}</em>${
-            blanks.length > 1 ? `<small>${fill.at + 1} of ${blanks.length}</small>` : ''
+            blanks.length > 1 ? tr`<small>${fill.at + 1} of ${blanks.length}</small>` : ''
           }</div></div>
-          <button class="dock-main" data-action="fill-next" title="${blank.kind === 'long' ? 'Ctrl+Enter' : 'Enter'}">${last ? (verb === 'export' ? I.exportDoc + '<span>Export</span>' : verb === 'send' ? (Mobile.on ? I.window : I.phone) + '<span>Send</span>' : I.copy + '<span>Copy</span>') : '<span>Next</span>'}</button>`;
+          <button class="dock-main" data-action="fill-next" title="${blank.kind === 'long' ? 'Ctrl+Enter' : 'Enter'}">${last ? (verb === 'export' ? I.exportDoc + tr('<span>Export</span>') : verb === 'send' ? (Mobile.on ? I.window : I.phone) + tr('<span>Send</span>') : I.copy + tr('<span>Copy</span>')) : tr('<span>Next</span>')}</button>`;
         const box = blankField(blank, values[name], (v) => {
           values[name] = v;
           if (field.tagName === 'TEXTAREA') autosize(field);
@@ -2712,11 +2712,11 @@
     },
     onFile(file) {
       const b = $('#dock [data-item=new]');
-      if (file && !soundFile) hud(`Writing down “${short(file.name)}”`, 'mic');
+      if (file && !soundFile) hud(tr`Writing down “${short(file.name)}”`, 'mic');
       soundFile = file && file.name;
       b.classList.toggle('busy', !!file);
       b.style.setProperty('--done', file ? file.done : 0);
-      b.lastElementChild.textContent = file ? `${Math.round(file.done * 100)}%` : 'New';
+      b.lastElementChild.textContent = file ? `${Math.round(file.done * 100)}%` : tr('New');
     },
     restore() {
       dock.rest = restShape();
@@ -2783,8 +2783,8 @@
     try {
       return await shrinkPicture(file, ...how);
     } catch (err) {
-      console.warn('No picture', err);
-      hud('Can’t use that file. Try a JPG or PNG', 'warn');
+      console.warn(tr('No picture'), err);
+      hud(tr('Can’t use that file. Try a JPG or PNG'), 'warn');
       return null;
     }
   }
@@ -2807,8 +2807,8 @@
       api.kept.save('portrait', { image: made.whole, at: made.at }).catch(console.warn);
       return true;
     } catch (err) {
-      console.warn('No picture', err);
-      hud('Can’t use that file. Try a JPG or PNG', 'warn');
+      console.warn(tr('No picture'), err);
+      hud(tr('Can’t use that file. Try a JPG or PNG'), 'warn');
       return false;
     } finally {
       cropping = false;
@@ -2855,7 +2855,7 @@
       await api.kept.save('backdrop', picture);
     } catch (err) {
       console.error(err);
-      hud('Couldn’t save that picture', 'warn');
+      hud(tr('Couldn’t save that picture'), 'warn');
       return;
     }
     backdrop = picture;
@@ -2879,11 +2879,11 @@
     const k = name.slice(7, 17);
     const time = /^ (\d\d)\.(\d\d)/.exec(name.slice(17));
     const today = Days.key(Date.now());
-    const day = k === today ? 'today' : k === Days.shift(today, -1) ? 'yesterday' : Days.dateOf(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...(k.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
+    const day = k === today ? tr('today') : k === Days.shift(today, -1) ? tr('yesterday') : Days.dateOf(k).toLocaleDateString(tr.dates, { weekday: 'long', day: 'numeric', month: 'long', ...(k.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
     return time ? `${day}, ${time[1]}:${time[2]}` : day;
   };
   /** Android gives an address for a folder: content://…/tree/primary%3ADocuments%2FAmbren */
-  const folderName = (folder) => (folder.startsWith('content:') ? decodeURIComponent(folder.split('/').pop()).split(':').pop() || 'The folder you chose' : folder);
+  const folderName = (folder) => (folder.startsWith('content:') ? decodeURIComponent(folder.split('/').pop()).split(':').pop() || tr('The folder you chose') : folder);
   const sizeText = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
   /** The backups there are, newest first, from your folder and from the one next to the library. */
@@ -2907,10 +2907,10 @@
         backedUpAt = Date.now();
         return { fallback: folder !== backupFolder };
       } catch (err) {
-        console.warn('No backup in', folder || 'the usual place', err);
+        console.warn(tr('No backup in'), folder || tr('the usual place'), err);
       }
     }
-    hud('Couldn’t make a backup', 'warn');
+    hud(tr('Couldn’t make a backup'), 'warn');
     return null;
   }
 
@@ -2939,15 +2939,15 @@
         const { library } = await api.backup.read(files[0].folder, files[0].name);
         return PV.normalizeLibrary(library).prompts.length === library.prompts.length;
       } catch (err) {
-        console.warn('The latest backup doesn’t open', err);
+        console.warn(tr('The latest backup doesn’t open'), err);
         return false;
       }
     };
     if (!(await opens())) {
       const again = (await backUp()) && (await opens(backupName()));
-      if (again) await alertSheet('Your latest backup was broken', 'Ambren opens it once a week to be sure, and this time it couldn’t. It made a new one, and that one opens well. You don’t have to do anything.');
+      if (again) await alertSheet(tr('Your latest backup was broken'), tr('Ambren opens it once a week to be sure, and this time it couldn’t. It made a new one, and that one opens well. You don’t have to do anything.'));
       else {
-        await alertSheet('Your backups can’t be opened', 'Ambren opens the latest one once a week to be sure, and this time it couldn’t. A new one didn’t help either. Choose another folder in Settings, under Library, and look whether the disk is full.');
+        await alertSheet(tr('Your backups can’t be opened'), tr('Ambren opens the latest one once a week to be sure, and this time it couldn’t. A new one didn’t help either. Choose another folder in Settings, under Library, and look whether the disk is full.'));
         localStorage.setItem('backupTried', Date.now() - WEEK + 20 * 3600e3); // it's tried again tomorrow
         return;
       }
@@ -2958,9 +2958,9 @@
   async function restoreSheet() {
     const { files } = await listBackups();
     openSheet({
-      html: `<h2>Go back to a backup</h2><p>Everything becomes as it was then: prompts, links, calendar and settings. What you have now is backed up first, so you can always return.</p>
-        <div class="backups scroll">${files.map((f, i) => `<button data-backup="${i}">${I.clock}<span><b>${esc(backupDay(f.name).replace(/^./, (c) => c.toUpperCase()))}</b>${f.name.includes('before restoring') ? '<small>Before you went back</small>' : ''}</span><small>${sizeText(f.size)}</small></button>`).join('') || '<p class="muted">There are no backups yet.</p>'}</div>`,
-      actions: [{ label: 'Another File…', value: 'file', left: true }, { label: 'Cancel', value: null }],
+      html: tr`<h2>Go back to a backup</h2><p>Everything becomes as it was then: prompts, links, calendar and settings. What you have now is backed up first, so you can always return.</p>
+        <div class="backups scroll">${files.map((f, i) => `<button data-backup="${i}">${I.clock}<span><b>${esc(backupDay(f.name).replace(/^./, (c) => c.toUpperCase()))}</b>${f.name.includes('before restoring') ? tr('<small>Before you went back</small>') : ''}</span><small>${sizeText(f.size)}</small></button>`).join('') || tr('<p class="muted">There are no backups yet.</p>')}</div>`,
+      actions: [{ label: tr('Another File…'), value: 'file', left: true }, { label: tr('Cancel'), value: null }],
       onMount(sheet, submit) {
         let chosen = null;
         sheet.addEventListener('click', (e) => {
@@ -2977,16 +2977,16 @@
       try {
         data = r.value === 'file' ? await api.backup.pick() : await api.backup.read(r.data.folder, r.data.name);
       } catch (err) {
-        await alertSheet('Couldn’t open that backup', typeof err === 'string' ? err : 'The file could not be read.');
+        await alertSheet(tr('Couldn’t open that backup'), typeof err === 'string' ? err : tr('The file could not be read.'));
         return;
       }
       if (!data) return;
       const { prompts } = data.library;
       const links = prompts.filter(PV.isLink).length;
       const ok = await confirmSheet({
-        title: 'Go back to this backup?',
-        message: `It has ${plural(prompts.length - links, 'prompt')} and ${plural(links, 'link')}, from ${new Date(data.at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}. What you have now is backed up first.${Object.keys(settings().exchanged).length ? ` It counts as a change made now, so your ${Mobile.on ? 'computer' : 'phone'} goes back too.` : ''}`,
-        confirm: 'Go Back'
+        title: tr('Go back to this backup?'),
+        message: tr`It has ${plural(prompts.length - links, 'prompt')} and ${plural(links, 'link')}, from ${new Date(data.at).toLocaleString(tr.dates, { dateStyle: 'long', timeStyle: 'short' })}. What you have now is backed up first.${Object.keys(settings().exchanged).length ? tr` It counts as a change made now, so your ${Mobile.on ? tr('computer') : tr('phone')} goes back too.` : ''}`,
+        confirm: tr('Go Back')
       });
       if (ok) await restore(data);
     });
@@ -3010,7 +3010,7 @@
       await api.save(state.lib);
     } catch (err) {
       console.error(err);
-      await alertSheet('Couldn’t go back', 'Something went wrong while saving. Ambren starts again with what it has.');
+      await alertSheet(tr('Couldn’t go back'), tr('Something went wrong while saving. Ambren starts again with what it has.'));
     }
     dirty = historyDirty = false;
     clearTimeout(saveTimer);
@@ -3023,19 +3023,19 @@
   /** Gives the prompt as it is now a name, to find it back. */
   async function nameVersion(p) {
     if (!p.content.trim() && !p.title.trim()) {
-      hud('This prompt is empty', 'warn');
+      hud(tr('This prompt is empty'), 'warn');
       return;
     }
     const n = (p.saved || []).length;
     if (n >= PV.MOST_SAVED) {
-      alertSheet('That’s the most', `A prompt can have ${PV.MOST_SAVED} versions with a name. Remove one in Earlier Versions first.`);
+      alertSheet(tr('That’s the most'), tr`A prompt can have ${PV.MOST_SAVED} versions with a name. Remove one in Earlier Versions first.`);
       return;
     }
-    const name = await studio.askName('Name of this version', `Version ${n + 1}`, 'Save');
+    const name = await studio.askName(tr('Name of this version'), tr`Version ${n + 1}`, tr('Save'));
     if (!name) return;
     p.saved = PV.normalizeSaved([{ id: PV.uid(), name, at: Date.now(), title: p.title, text: p.content, ...(p.paged ? { paged: true } : {}) }, ...(p.saved || [])]);
     scheduleSave();
-    hud(`Saved as “${short(name)}”`, 'check');
+    hud(tr`Saved as “${short(name)}”`, 'check');
   }
 
   function versionsSheet(p) {
@@ -3045,22 +3045,22 @@
     if (!all.length) all.push({ at: p.updatedAt, title: p.title, text: p.content, from: 0, to: 0 });
     const saved = () => p.saved || [];
     if (all.length < 2 && !saved().length) {
-      alertSheet('No earlier versions yet', 'From now on, every change to this prompt is kept, and you can go back to any date here. To keep one with a name, choose Save This Version in its menu.');
+      alertSheet(tr('No earlier versions yet'), tr('From now on, every change to this prompt is kept, and you can go back to any date here. To keep one with a name, choose Save This Version in its menu.'));
       return;
     }
     let at = all.length - 1;
     let named = null;
     openSheet({
       wide: true,
-      html: `<h2>Earlier versions</h2><div class="v-named"></div><p class="v-when"></p>
+      html: tr`<h2>Earlier versions</h2><div class="v-named"></div><p class="v-when"></p>
         <div class="v-slide"${all.length < 2 ? ' hidden' : ''}><button class="icon-btn" data-v="-1" title="Earlier" aria-label="Earlier">${I.back}</button><input type="range" min="0" max="${all.length - 1}" value="${at}" aria-label="Version" /><button class="icon-btn" data-v="1" title="Later" aria-label="Later">${I.forward}</button></div>
         <div class="v-text scroll" tabindex="0"><strong></strong><pre></pre></div>`,
-      actions: [{ label: 'Cancel', value: null }, { label: 'Use This Version', value: 'use', primary: true }],
+      actions: [{ label: tr('Cancel'), value: null }, { label: tr('Use This Version'), value: 'use', primary: true }],
       onMount(sheet) {
         const range = $('input', sheet);
         const names = () => {
           $('.v-named', sheet).innerHTML = saved()
-            .map((v) => `<span class="${named === v ? 'on' : ''}"><button data-named="${esc(v.id)}" title="${esc(longDate(v.at))}">${I.starFill}<b>${esc(v.name)}</b><small>${esc(PV.formatDate(v.at))}</small></button><button class="gone" data-named-gone="${esc(v.id)}" title="Remove this name" aria-label="Remove ${esc(v.name)}">${I.close}</button></span>`)
+            .map((v) => tr`<span class="${named === v ? 'on' : ''}"><button data-named="${esc(v.id)}" title="${esc(longDate(v.at))}">${I.starFill}<b>${esc(v.name)}</b><small>${esc(PV.formatDate(v.at))}</small></button><button class="gone" data-named-gone="${esc(v.id)}" title="Remove this name" aria-label="Remove ${esc(v.name)}">${I.close}</button></span>`)
             .join('');
         };
         const draw = () => {
@@ -3068,7 +3068,7 @@
           const now = !named && at === all.length - 1;
           range.value = at;
           range.setAttribute('aria-valuetext', longDate(v.at));
-          $('.v-when', sheet).textContent = named ? `“${v.name}”, from ${longDate(v.at)}.` : `${now ? 'As it is now, since' : 'As it was on'} ${longDate(v.at)}. Version ${at + 1} of ${all.length}.`;
+          $('.v-when', sheet).textContent = named ? tr`“${v.name}”, from ${longDate(v.at)}.` : tr`${now ? tr('As it is now, since') : tr('As it was on')} ${longDate(v.at)}. Version ${at + 1} of ${all.length}.`;
           $('strong', sheet).textContent = v.title || PV.displayTitle({ ...p, title: '', content: v.text });
           const { from = 0, to = 0 } = named ? {} : v;
           $('pre', sheet).innerHTML = `${esc(v.text.slice(0, from))}${to > from ? `<mark>${esc(v.text.slice(from, to))}</mark>` : ''}${esc(v.text.slice(to))}`;
@@ -3089,14 +3089,14 @@
           else if (n) {
             const was = saved();
             const gone = was.find((v) => v.id === n.dataset.namedGone);
-            remember('Removed a version', () => {
+            remember(tr('Removed a version'), () => {
               const now = findPrompt(id);
               if (!now || (now.saved || []).some((v) => v.id === gone.id)) return false;
               now.saved = PV.normalizeSaved([...(now.saved || []), gone]).sort((a, b) => b.at - a.at);
               if (sheet.isConnected) draw();
               return true;
             });
-            hud(`Removed “${short(gone.name)}”`, 'trash', true);
+            hud(tr`Removed “${short(gone.name)}”`, 'trash', true);
             p.saved = was.filter((v) => v !== gone);
             if (!p.saved.length) delete p.saved;
             if (named && named.id === n.dataset.namedGone) named = null;
@@ -3126,10 +3126,10 @@
       return true;
     };
     set({ title: v.title, content: v.text, paged: v.paged === undefined ? window.PVWriting.pages(v.text).length > 1 : v.paged });
-    remember('Went back to a version', () => set(was));
+    remember(tr('Went back to a version'), () => set(was));
     scheduleSave();
     renderAll();
-    hud('Back to that version', 'undo', true);
+    hud(tr('Back to that version'), 'undo', true);
   }
 
   const SOUND_FILES = 'audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm,.mp4';
@@ -3137,7 +3137,7 @@
   /** A voice memo or another sound file becomes a new prompt. */
   async function soundToPrompt() {
     if (voice.busy) {
-      hud('Still writing down another file', 'warn');
+      hud(tr('Still writing down another file'), 'warn');
       return;
     }
     const file = await pickFile(SOUND_FILES);
@@ -3153,7 +3153,7 @@
       changeSelection(p.id);
     }
     renderAll();
-    hud(`“${short(p.title)}” is written down`, 'mic');
+    hud(tr`“${short(p.title)}” is written down`, 'mic');
   }
 
   /* ---------- text files ---------- */
@@ -3168,7 +3168,7 @@
       if (state.menu) state.menu.el.style.zIndex = 70; // menus sit above sheets
     },
     onAdd(items) {
-      const text = `${plural(items.length, 'item')} added`;
+      const text = tr`${plural(items.length, 'item')} added`;
       const ids = new Set(items.map((p) => p.id));
       log('saved', items.length);
       remember(text, () => {
@@ -3197,7 +3197,7 @@
     if (!chosen) return;
     closeSheets();
     if (chosen.files.length) await bring.review(chosen.files, chosen.unreadable);
-    else hud('Those files aren’t text', 'warn');
+    else hud(tr('Those files aren’t text'), 'warn');
   }
 
   /** Where spoken words go: the blank being filled in, or the text of the selected item. */
@@ -3237,8 +3237,8 @@
 
   function categorySheet(existing) {
     const color = existing ? existing.color : PV.COLORS[state.lib.categories.length % PV.COLORS.length];
-    const html = `
-      <h2>${existing ? 'Edit Category' : 'New Category'}</h2>
+    const html = tr`
+      <h2>${existing ? tr('Edit Category') : tr('New Category')}</h2>
       <label class="field"><span>Name</span><input class="text-field" id="cat-name" maxlength="60" placeholder="e.g. Coding, Marketing, Skills" spellcheck="false" /></label>
       <div class="field"><span>Color</span><div class="color-row" id="cat-colors">${PV.COLORS.map(
         (c) => `<button class="color-btn c-${c}${c === color ? ' selected' : ''}" data-color="${c}" title="${c}" aria-label="${c}"></button>`
@@ -3247,8 +3247,8 @@
     return openSheet({
       html,
       actions: [
-        { label: 'Cancel', value: null },
-        { label: existing ? 'Save' : 'Create', value: 'ok', primary: true }
+        { label: tr('Cancel'), value: null },
+        { label: existing ? tr('Save') : tr('Create'), value: 'ok', primary: true }
       ],
       onMount(sheet) {
         const input = $('#cat-name', sheet);
@@ -3269,9 +3269,9 @@
         if (value !== 'ok') return true;
         const err = $('#cat-error', sheet);
         let msg = '';
-        if (!data.name) msg = 'Give the category a name.';
+        if (!data.name) msg = tr('Give the category a name.');
         else if (state.lib.categories.some((c) => c !== existing && c.name.toLowerCase() === data.name.toLowerCase()))
-          msg = 'You already have a category with that name.';
+          msg = tr('You already have a category with that name.');
         err.textContent = msg;
         err.hidden = !msg;
         if (msg) $('#cat-name', sheet).focus();
@@ -3304,11 +3304,11 @@
   async function deleteCategory(cat) {
     const n = state.lib.prompts.filter((p) => p.categoryId === cat.id).length;
     const ok = await confirmSheet({
-      title: `Delete the “${cat.name}” category?`,
+      title: tr`Delete the “${cat.name}” category?`,
       message: n
-        ? `${plural(n, 'prompt')} in it won’t be deleted. ${n === 1 ? 'It moves' : 'They move'} to Uncategorized.`
-        : 'There are no prompts in it.',
-      confirm: 'Delete Category',
+        ? tr`${plural(n, 'prompt')} in it won’t be deleted. ${n === 1 ? tr('It moves') : tr('They move')} to Uncategorized.`
+        : tr('There are no prompts in it.'),
+      confirm: tr('Delete Category'),
       danger: true
     });
     if (!ok) return;
@@ -3319,7 +3319,7 @@
     });
     state.lib.categories = state.lib.categories.filter((c) => c !== cat);
     if (state.view === `cat:${cat.id}`) state.view = 'all';
-    const text = `Deleted “${short(cat.name)}”`;
+    const text = tr`Deleted “${short(cat.name)}”`;
     remember(text, () => {
       if (findCategory(cat.id)) return false;
       // As new, or a connected device would take it away again.
@@ -3335,11 +3335,11 @@
 
   async function renameTagFlow(tag) {
     const res = await openSheet({
-      html: `<h2>Rename Tag</h2><p>Renames #${esc(tag)} everywhere it’s used.</p>
+      html: tr`<h2>Rename Tag</h2><p>Renames #${esc(tag)} everywhere it’s used.</p>
         <label class="field"><span>New name</span><input class="text-field" id="tag-name" maxlength="40" spellcheck="false" /></label>`,
       actions: [
-        { label: 'Cancel', value: null },
-        { label: 'Rename', value: 'ok', primary: true }
+        { label: tr('Cancel'), value: null },
+        { label: tr('Rename'), value: 'ok', primary: true }
       ],
       onMount(sheet) {
         const input = $('#tag-name', sheet);
@@ -3361,9 +3361,9 @@
   async function deleteTagFlow(tag) {
     const n = state.lib.prompts.filter((p) => p.tags.some((t) => t.toLowerCase() === tag.toLowerCase())).length;
     const ok = await confirmSheet({
-      title: `Remove the tag #${tag}?`,
-      message: `It will be taken off ${plural(n, 'item')}. Nothing else about them changes.`,
-      confirm: 'Remove Tag',
+      title: tr`Remove the tag #${tag}?`,
+      message: tr`It will be taken off ${plural(n, 'item')}. Nothing else about them changes.`,
+      confirm: tr('Remove Tag'),
       danger: true
     });
     if (!ok) return;
@@ -3380,7 +3380,7 @@
 
   function categoryMenuItems(p) {
     return [
-      { label: 'No Category', checked: !p.categoryId, action: () => setCategory(p, null) },
+      { label: tr('No Category'), checked: !p.categoryId, action: () => setCategory(p, null) },
       state.lib.categories.length ? { sep: true } : null,
       ...state.lib.categories.map((c) => ({
         label: c.name,
@@ -3389,7 +3389,7 @@
         action: () => setCategory(p, c.id)
       })),
       { sep: true },
-      { label: 'New Category…', action: () => newCategory(p) }
+      { label: tr('New Category…'), action: () => newCategory(p) }
     ];
   }
 
@@ -3403,13 +3403,13 @@
       touch(p);
       renderAll();
     };
-    return { label: 'Add Tag…', icon: I.tag, action: (pos) => openMenu(tags.map((t) => ({ label: '#' + t.name, action: () => add(t.name) })), pos) };
+    return { label: tr('Add Tag…'), icon: I.tag, action: (pos) => openMenu(tags.map((t) => ({ label: '#' + t.name, action: () => add(t.name) })), pos) };
   }
 
   function categoryEditItems(cat) {
     return [
-      { label: 'Edit Category…', icon: I.pencil, action: () => editCategory(cat) },
-      { heading: 'Color' },
+      { label: tr('Edit Category…'), icon: I.pencil, action: () => editCategory(cat) },
+      { heading: tr('Color') },
       {
         colors: true,
         selected: cat.color,
@@ -3420,7 +3420,7 @@
         }
       },
       { sep: true },
-      { label: 'Delete Category…', icon: I.trash, danger: true, action: () => deleteCategory(cat) }
+      { label: tr('Delete Category…'), icon: I.trash, danger: true, action: () => deleteCategory(cat) }
     ];
   }
 
@@ -3434,27 +3434,27 @@
       [
         tags.length
           ? {
-              label: 'Tags…',
+              label: tr('Tags…'),
               icon: I.tag,
               action: (pos) =>
                 openMenu(
-                  tags.map((t) => ({ label: '#' + t.name, hint: t.count.toLocaleString(), checked: state.view === `tag:${t.name}`, action: () => goTo(`tag:${t.name}`) })),
+                  tags.map((t) => ({ label: '#' + t.name, hint: t.count.toLocaleString(tr.dates), checked: state.view === `tag:${t.name}`, action: () => goTo(`tag:${t.name}`) })),
                   pos
                 )
             }
           : null,
-        { label: 'Archive', icon: I.archive, hint: archived ? archived.toLocaleString() : '', action: () => goTo('archive') },
-        { label: 'Recently Deleted', icon: I.trash, hint: trash ? trash.toLocaleString() : '', action: () => goTo('trash') },
+        { label: tr('Archive'), icon: I.archive, hint: archived ? archived.toLocaleString(tr.dates) : '', action: () => goTo('archive') },
+        { label: tr('Recently Deleted'), icon: I.trash, hint: trash ? trash.toLocaleString(tr.dates) : '', action: () => goTo('trash') },
         { sep: true },
-        cat ? { label: `Edit “${short(cat.name)}”…`, icon: I.pencil, action: (pos) => openMenu(categoryEditItems(cat), pos) } : null,
-        tag ? { label: 'Rename Tag…', icon: I.pencil, action: () => renameTagFlow(tag) } : null,
-        tag ? { label: 'Remove Tag…', icon: I.trash, danger: true, action: () => deleteTagFlow(tag) } : null,
-        { label: 'New Category…', icon: I.folder, action: () => newCategory(null) },
-        { label: 'Sorting Rules…', icon: I.sort, action: () => openSettings('rules') },
-        { label: 'Add Text Files…', icon: I.file, pc: true, action: bringTexts },
-        { label: 'Surprise Me', icon: I.dice, action: surprise },
-        { label: 'Keyboard Shortcuts', icon: I.keyboard, hint: '?', pc: true, action: showShortcuts },
-        state.past.length ? { label: 'Undo History…', icon: I.undo, action: (pos) => openMenu(historyMenuItems(), pos) } : null
+        cat ? { label: tr`Edit “${short(cat.name)}”…`, icon: I.pencil, action: (pos) => openMenu(categoryEditItems(cat), pos) } : null,
+        tag ? { label: tr('Rename Tag…'), icon: I.pencil, action: () => renameTagFlow(tag) } : null,
+        tag ? { label: tr('Remove Tag…'), icon: I.trash, danger: true, action: () => deleteTagFlow(tag) } : null,
+        { label: tr('New Category…'), icon: I.folder, action: () => newCategory(null) },
+        { label: tr('Sorting Rules…'), icon: I.sort, action: () => openSettings('rules') },
+        { label: tr('Add Text Files…'), icon: I.file, pc: true, action: bringTexts },
+        { label: tr('Surprise Me'), icon: I.dice, action: surprise },
+        { label: tr('Keyboard Shortcuts'), icon: I.keyboard, hint: '?', pc: true, action: showShortcuts },
+        state.past.length ? { label: tr('Undo History…'), icon: I.undo, action: (pos) => openMenu(historyMenuItems(), pos) } : null
       ],
       anchor
     );
@@ -3463,15 +3463,15 @@
   function promptMenuItems(p) {
     if (p.deletedAt) {
       return [
-        { label: 'Restore', icon: I.restore, action: () => restorePrompt(p) },
+        { label: tr('Restore'), icon: I.restore, action: () => restorePrompt(p) },
         { sep: true },
-        { label: 'Delete Permanently…', danger: true, action: () => deleteForever(p) }
+        { label: tr('Delete Permanently…'), danger: true, action: () => deleteForever(p) }
       ];
     }
     if (PV.isLink(p)) return linkMenuItems(p);
     return [
-      settings().oneTap && Mobile.on ? { label: 'Open', icon: I.compose, action: () => openItem(p) } : null,
-      { label: 'Copy Prompt', icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
+      settings().oneTap && Mobile.on ? { label: tr('Open'), icon: I.compose, action: () => openItem(p) } : null,
+      { label: tr('Copy Prompt'), icon: I.copy, hint: 'Ctrl+Enter', action: () => copyPrompt(p) },
       ...shortMenuItems(p)
     ];
   }
@@ -3480,33 +3480,33 @@
   function shortMenuItems(p, here) {
     const blanks = PV.extractVariables(p.content).length > 0;
     const more = [
-      here ? { label: 'Add a Page…', icon: I.duplicate, action: () => studio.addPage(p) } : null,
+      here ? { label: tr('Add a Page…'), icon: I.duplicate, action: () => studio.addPage(p) } : null,
       sendItem(p),
-      { label: 'Give to a Friend…', icon: I.qr, action: () => giveSheet(p) },
-      blanks ? { label: 'Copy Without Filling Blanks', icon: I.copy, action: () => copyPrompt(p, true) } : null,
+      { label: tr('Give to a Friend…'), icon: I.qr, action: () => giveSheet(p) },
+      blanks ? { label: tr('Copy Without Filling Blanks'), icon: I.copy, action: () => copyPrompt(p, true) } : null,
       { sep: true },
-      { label: 'Quick Look', icon: I.eye, hint: 'Space', pc: true, action: togglePeek },
-      { label: 'Open in Its Own Window', icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
-      { label: 'Export as Markdown…', icon: I.exportDoc, hint: 'Ctrl+E', pc: true, action: () => exportMarkdown(p) },
-      blanks ? { label: 'Export Without Filling Blanks…', pc: true, action: () => exportMarkdown(p, true) } : null,
+      { label: tr('Quick Look'), icon: I.eye, hint: tr('Space'), pc: true, action: togglePeek },
+      { label: tr('Open in Its Own Window'), icon: I.window, hint: 'Ctrl+O', pc: true, action: () => openOwn(p) },
+      { label: tr('Export as Markdown…'), icon: I.exportDoc, hint: 'Ctrl+E', pc: true, action: () => exportMarkdown(p) },
+      blanks ? { label: tr('Export Without Filling Blanks…'), pc: true, action: () => exportMarkdown(p, true) } : null,
       { sep: true },
-      here ? null : { label: p.favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
+      here ? null : { label: p.favorite ? tr('Remove from Favorites') : tr('Add to Favorites'), icon: p.favorite ? I.starFill : I.star, action: () => toggleFavorite(p) },
       here ? null : addTagItem(p),
-      { label: 'Duplicate', icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
-      here ? { label: 'Save This Version…', icon: I.star, action: () => nameVersion(p) } : null,
-      here || history[p.id] || p.saved ? { label: 'Earlier Versions…', icon: I.clock, action: () => versionsSheet(p) } : null,
-      here ? { label: 'Works Best With…', icon: I.sparkle, hint: p.bot || '', action: (pos) => openMenu(botItems(p), pos) } : null,
+      { label: tr('Duplicate'), icon: I.duplicate, hint: 'Ctrl+D', action: () => duplicatePrompt(p) },
+      here ? { label: tr('Save This Version…'), icon: I.star, action: () => nameVersion(p) } : null,
+      here || history[p.id] || p.saved ? { label: tr('Earlier Versions…'), icon: I.clock, action: () => versionsSheet(p) } : null,
+      here ? { label: tr('Works Best With…'), icon: I.sparkle, hint: p.bot || '', action: (pos) => openMenu(botItems(p), pos) } : null,
       shareItem(p),
       { sep: true },
-      { label: p.archivedAt ? 'Unarchive' : 'Archive', icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) }
+      { label: p.archivedAt ? tr('Unarchive') : tr('Archive', 'do'), icon: I.archive, hint: 'Ctrl+Shift+A', action: () => toggleArchive(p) }
     ];
     return [
-      { label: 'Copy As…', icon: I.copy, action: (pos) => openMenu(copyItems(p), pos) },
-      { label: 'Move to Category…', icon: I.folder, action: (pos) => openMenu(categoryMenuItems(p), pos) },
-      { label: p.pinned ? 'Unpin' : 'Pin to the Top', icon: I.pin, action: () => togglePin(p) },
-      { label: 'More…', icon: I.ellipsis, action: (pos) => openMenu(more, pos) },
+      { label: tr('Copy As…'), icon: I.copy, action: (pos) => openMenu(copyItems(p), pos) },
+      { label: tr('Move to Category…'), icon: I.folder, action: (pos) => openMenu(categoryMenuItems(p), pos) },
+      { label: p.pinned ? tr('Unpin') : tr('Pin to the Top'), icon: I.pin, action: () => togglePin(p) },
+      { label: tr('More…'), icon: I.ellipsis, action: (pos) => openMenu(more, pos) },
       { sep: true },
-      { label: 'Delete', icon: I.trash, hint: 'Del', danger: true, action: () => trashPrompt(p) }
+      { label: tr('Delete'), icon: I.trash, hint: tr('Del'), danger: true, action: () => trashPrompt(p) }
     ];
   }
 
@@ -3602,7 +3602,7 @@
         it.signs.forEach((s) => {
           const b = document.createElement('button');
           b.textContent = s;
-          b.setAttribute('aria-label', `Insert ${s}`);
+          b.setAttribute('aria-label', tr`Insert ${s}`);
           b.addEventListener('click', () => {
             closeMenu();
             state.lastClosedAnchor = null;
@@ -3694,7 +3694,7 @@
   function sortMenu(anchor) {
     openMenu(
       [
-        { heading: 'Sort By' },
+        { heading: tr('Sort By') },
         ...Object.keys(SORT_LABELS).filter((k) => k !== 'rating' || isLinkView(state.view) || settings().sort === k).map((k) => ({
           label: SORT_LABELS[k],
           checked: settings().sort === k,
@@ -3704,7 +3704,7 @@
             settings().sort = k;
             scheduleSave();
             renderList();
-            if (k === 'own') hud('Drag them into the order you like', 'move');
+            if (k === 'own') hud(tr('Drag them into the order you like'), 'move');
           }
         }))
       ],
@@ -3804,8 +3804,8 @@
     return openSheet({
       html: `<div class="alert-icon">${danger ? I.trash : I.warning}</div><h2>${esc(title)}</h2><p>${esc(message)}</p>`,
       actions: [
-        { label: 'Cancel', value: null },
-        { label: confirm || 'OK', value: 'ok', primary: !danger, danger: !!danger }
+        { label: tr('Cancel'), value: null },
+        { label: confirm || tr('OK'), value: 'ok', primary: !danger, danger: !!danger }
       ]
     }).then((r) => !!(r && r.value === 'ok'));
   }
@@ -3813,7 +3813,7 @@
   function alertSheet(title, message) {
     return openSheet({
       html: `<div class="alert-icon">${I.warning}</div><h2>${esc(title)}</h2><p>${esc(message)}</p>`,
-      actions: [{ label: 'OK', value: 'ok', primary: true }]
+      actions: [{ label: tr('OK'), value: 'ok', primary: true }]
     });
   }
 
@@ -3883,8 +3883,8 @@
   }
 
   const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'oneTap', 'tips', 'roleColors', 'tagIdeas', 'showBots'];
-  const AWAY = { 0: 'Never', 2: 'After 2 days', 3: 'After 3 days', 5: 'After 5 days', 7: 'After a week' };
-  const DOCK_WAITS = { 3: '3 seconds', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 0: 'Only while typing', '-1': 'Never' };
+  const AWAY = { 0: tr('Never'), 2: tr('After 2 days'), 3: tr('After 3 days'), 5: tr('After 5 days'), 7: tr('After a week') };
+  const DOCK_WAITS = { 3: tr('3 seconds'), 5: tr('5 seconds'), 10: tr('10 seconds'), 30: tr('30 seconds'), 0: tr('Only while typing'), '-1': tr('Never') };
 
   function setUpDock() {
     const s = settings();
@@ -3909,8 +3909,8 @@
     }
   }
 
-  const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
-  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.5', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
+  const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || tr('Off') }).label.replace('Space', tr('Space'));
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.6', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
   /** Ambren's own license, and those of everything in it. The texts are only loaded for this. */
@@ -3929,17 +3929,17 @@
     const row = (p, i) => `<details data-part="${i}"><summary><span>${esc(p.name)}</span><small>${esc(p.license)}</small></summary></details>`;
     const result = await openSheet({
       wide: true,
-      html: `<h2>Licenses</h2>
+      html: tr`<h2>Licenses</h2>
         <p>Copyright (c) 2026 Y0SK4R (Ambren). Ambren is free software: you can share and change it under the GNU General Public License, version 3 only. It comes without any warranty.</p>
         <div class="licenses">${row(mine[0], 0)}<h3>The work of others</h3>${mine.slice(1).map((p, i) => row(p, i + 1)).join('')}</div>`,
-      actions: [{ label: 'Source Code', value: 'source', left: true }, { label: 'Done', value: 'ok', primary: true }],
+      actions: [{ label: tr('Source Code'), value: 'source', left: true }, { label: tr('Done'), value: 'ok', primary: true }],
       onMount(sheet) {
         // A text is only added when it's opened: together they're long.
         $$('details', sheet).forEach((d) =>
           d.addEventListener('toggle', () => {
             if (!d.open || $('pre', d)) return;
             const p = mine[Number(d.dataset.part)];
-            if (p.crate) d.insertAdjacentHTML('beforeend', `<p>Source code: crates.io/crates/${esc(p.crate)}</p>`);
+            if (p.crate) d.insertAdjacentHTML('beforeend', tr`<p>Source code: crates.io/crates/${esc(p.crate)}</p>`);
             p.texts.forEach((t) => {
               const pre = document.createElement('pre');
               pre.textContent = texts[t];
@@ -3954,61 +3954,62 @@
 
   // Other words people may look for in Settings, by a part of what's there.
   const ALSO = {
-    Appearance: 'dark light mode night',
-    'Pure black': 'oled dark',
-    Corners: 'round square',
-    'Weekly goal': 'ring streak target',
-    'Days off': 'weekend rest streak',
-    'Remind me': 'notification reminder',
-    'Quick shortcut': 'hotkey keyboard bar',
-    'Open at login': 'startup boot start with windows',
-    'Read page details': 'internet online privacy links',
-    'Speech model': 'microphone dictation voice download',
-    'A backup every': 'back up safe copy daily',
-    'Back up now': 'copy save',
-    'Go back to': 'restore backup undo',
-    Export: 'back up save copy json move',
-    'Your picture': 'photo avatar profile image',
-    Picture: 'wallpaper photo image background',
-    Compact: 'dense small rows',
-    'Which one': 'speech model fast accurate',
-    'Your year': 'recap summary statistics',
-    'Text files': 'txt md import bring',
-    'USB stick': 'portable travel',
-    'New versions': 'update upgrade internet',
-    Licenses: 'open source gpl copyright credits legal about',
-    'First steps': 'onboarding welcome tutorial setup',
-    'Good to know': 'terms of use license warranty privacy open source gpl',
-    'Font': 'letters typeface text',
-    'Size of the text': 'font letters larger smaller',
-    'Colors in the margin': 'role instructions context example',
-    'Words to leave alone': 'check filler vague',
-    'Tags that may fit': 'suggest suggestions',
-    'Deleted things': 'trash bin recently deleted days',
-    'Categories': 'off phone private apart',
-    Position: 'left right bottom',
-    'Moving colors': 'background animation gradient',
-    'Words while': 'live dictation voice',
-    'How it goes': 'hide animation bubble slide fade',
-    'Shape of the bubble': 'round drop star'
+    Language: tr('idioma language spanish español english inglés'),
+    Appearance: tr('dark light mode night'),
+    'Pure black': tr('oled dark'),
+    Corners: tr('round square'),
+    'Weekly goal': tr('ring streak target'),
+    'Days off': tr('weekend rest streak'),
+    'Remind me': tr('notification reminder'),
+    'Quick shortcut': tr('hotkey keyboard bar'),
+    'Open at login': tr('startup boot start with windows'),
+    'Read page details': tr('internet online privacy links'),
+    'Speech model': tr('microphone dictation voice download'),
+    'A backup every': tr('back up safe copy daily'),
+    'Back up now': tr('copy save'),
+    'Go back to': tr('restore backup undo'),
+    Export: tr('back up save copy json move'),
+    'Your picture': tr('photo avatar profile image'),
+    Picture: tr('wallpaper photo image background'),
+    Compact: tr('dense small rows'),
+    'Which one': tr('speech model fast accurate'),
+    'Your year': tr('recap summary statistics'),
+    'Text files': tr('txt md import bring'),
+    'USB stick': tr('portable travel'),
+    'New versions': tr('update upgrade internet'),
+    Licenses: tr('open source gpl copyright credits legal about'),
+    'First steps': tr('onboarding welcome tutorial setup'),
+    'Good to know': tr('terms of use license warranty privacy open source gpl'),
+    'Font': tr('letters typeface text'),
+    'Size of the text': tr('font letters larger smaller'),
+    'Colors in the margin': tr('role instructions context example'),
+    'Words to leave alone': tr('check filler vague'),
+    'Tags that may fit': tr('suggest suggestions'),
+    'Deleted things': tr('trash bin recently deleted days'),
+    'Categories': tr('off phone private apart'),
+    Position: tr('left right bottom'),
+    'Moving colors': tr('background animation gradient'),
+    'Words while': tr('live dictation voice'),
+    'How it goes': tr('hide animation bubble slide fade'),
+    'Shape of the bubble': tr('round drop star')
   };
 
   // The categories, in order: [id, name, icon].
   const PAGES = [
-    ['you', 'You', 'person'],
-    ['writing', 'Writing', 'pencil'],
-    ['appearance', 'Appearance', 'brush'],
-    ['dock', 'Dock', 'dock'],
-    ['home', 'Home & Calendar', 'home'],
-    ['general', 'General', 'gear'],
-    ['sorting', 'Sorting & Links', 'sort'],
-    ['sounds', 'Sounds', 'speaker'],
-    ['voice', 'Voice Typing', 'mic'],
-    ['library', 'Library', 'tray'],
-    ['phone', 'Phone', 'phone'],
-    ['help', 'Updates & Help', 'refresh']
+    ['you', tr('You'), 'person'],
+    ['writing', tr('Writing'), 'pencil'],
+    ['appearance', tr('Appearance'), 'brush'],
+    ['dock', tr('Dock'), 'dock'],
+    ['home', tr('Home & Calendar'), 'home'],
+    ['general', tr('General'), 'gear'],
+    ['sorting', tr('Sorting & Links'), 'sort'],
+    ['sounds', tr('Sounds'), 'speaker'],
+    ['voice', tr('Voice Typing'), 'mic'],
+    ['library', tr('Library'), 'tray'],
+    ['phone', tr('Phone'), 'phone'],
+    ['help', tr('Updates & Help'), 'refresh']
   ];
-  if (Mobile.on) PAGES.unshift(['phone', 'Computer', 'window'], ...PAGES.splice(0).filter(([id]) => id !== 'phone'));
+  if (Mobile.on) PAGES.unshift(['phone', tr('Computer'), 'window'], ...PAGES.splice(0).filter(([id]) => id !== 'phone'));
 
   /** What's only for Windows. A phone keeps it out of sight. */
   const PC_PAGES = ['voice'];
@@ -4020,11 +4021,11 @@
     PC_PAGES.forEach((id) => $(`.set-page[data-page=${id}]`, body).classList.add('pc'));
     const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) walk.currentNode.data = walk.currentNode.data
-        .replace('this computer', 'this phone')
-        .replace(' for new versions and the speech model', ' to get what you share from the web')
-        .replace('Click one', 'Tap one')
-        .replace('click its cross', 'tap its cross')
-        .replace('Click or press any key', 'Tap');
+        .replace(tr('this computer'), tr('this phone'))
+        .replace(tr(' for new versions and the speech model'), tr(' to get what you share from the web'))
+        .replace(tr('Click one'), tr('Tap one'))
+        .replace(tr('click its cross'), tr('tap its cross'))
+        .replace(tr('Click or press any key'), tr('Tap'));
   }
 
   /** A small window that shows what the settings do. */
@@ -4038,28 +4039,28 @@
     closeMenu();
     let body;
     const feels = (key, label, all) => `<div class="settings-row"><div class="lbl">${label}</div>
-            <div class="segmented" role="radiogroup" aria-label="${label}">${all.map((f) => `<button data-feel-of="${key}" data-feel="${f}" role="radio">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>`;
+            <div class="segmented" role="radiogroup" aria-label="${label}">${all.map((f) => `<button data-feel-of="${key}" data-feel="${f}" role="radio">${tr(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>`;
     const page = (id, html) => `<section class="set-page" data-page="${id}" role="tabpanel" aria-label="${PAGES.find((p) => p[0] === id)[1].replace('&', '&amp;')}"><h2>${PAGES.find((p) => p[0] === id)[1].replace('&', '&amp;')}</h2>${html}</section>`;
     const toggle = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <button class="switch" data-set="${key}" role="switch" aria-label="${label}"></button></div>`;
     const slider = (key, most, label, ends, least = 0) => `<div class="settings-row"><div class="lbl">${label}</div><div class="slider"><span>${ends[0]}</span>
       <input type="range" min="${least}" max="${most}" data-range="${key}" aria-label="${label}" /><span>${ends[1]}</span></div></div>`;
-    const colorRow = (key, label, hint) => `<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
+    const colorRow = (key, label, hint) => tr`<div class="settings-row"><div class="lbl">${label}<small>${hint}</small></div>
       <div class="swatches" data-color-for="${key}">${Theme.SWATCHES.map((c) => `<button class="color-btn" data-hex="${c}" style="--dot: ${c}" title="${c}" aria-label="${c}"></button>`).join('')}
         <label class="any-color" title="Any color"><input type="color" aria-label="${label}: any color" /></label></div></div>`;
     const choice = (key, all, label) => `<div class="segmented" role="radiogroup" aria-label="${label}">${all.map(([v, name]) => `<button data-choose="${key}" data-value="${v}" role="radio">${name}</button>`).join('')}</div>`;
     // In the order of the calendar here. January 4, 2026 is a Sunday.
-    const weekdays = () => Array.from({ length: 7 }, (_, i) => (window.PVCalendar.firstDay + i) % 7).map((d) => ({ d, name: new Date(2026, 0, 4 + d, 12).toLocaleDateString([], { weekday: 'long' }) }));
-    const cards = Theme.PALETTES.concat({ id: 'custom', name: 'Custom' });
-    const scheduleRow = (part, label) => `<div class="settings-row"><div class="lbl">${label}</div><div class="pair">
+    const weekdays = () => Array.from({ length: 7 }, (_, i) => (window.PVCalendar.firstDay + i) % 7).map((d) => ({ d, name: new Date(2026, 0, 4 + d, 12).toLocaleDateString(tr.dates, { weekday: 'long' }) }));
+    const cards = Theme.PALETTES.concat({ id: 'custom', name: tr('Custom') });
+    const scheduleRow = (part, label) => tr`<div class="settings-row"><div class="lbl">${label}</div><div class="pair">
       <button class="select-btn" data-part="${part}" aria-label="${label} theme"></button><span>from</span>
       <input type="time" class="time" data-time="${part}At" aria-label="${label} starts at" /></div></div>`;
 
     const aboutHtml = `<div class="about">Ambren ${esc(state.info.version || '')}</div>`;
     const render = () => {
-      body.innerHTML = `
+      body.innerHTML = tr`
         <p class="settings-none" hidden>Nothing in Settings is called that.</p>
-        ${page('you', `
+        ${page('you', tr`
         <div class="settings-group" id="you-group"><div class="settings-card">
           <div class="settings-row you-row"><button class="me large" data-set="picture" title="Choose a picture" aria-label="Choose a picture"></button><div class="lbl">Your picture<small>Next to the greeting on the home screen. It stays on this computer.</small></div>
             <button class="btn" data-set="adjustPicture">Adjust…</button><button class="btn" data-set="picture">Choose…</button><button class="btn" data-set="noPicture">Remove</button></div>
@@ -4070,20 +4071,20 @@
           <div class="settings-row"><div class="lbl">Your year in numbers<small>What you copied, wrote and saved, and the prompts you used most.</small></div><button class="btn" data-set="year">Show ${new Date().getFullYear()}</button></div>
           <div class="settings-row"><div class="lbl">This month in numbers</div><button class="btn" data-set="month">Show</button></div>
         </div></div>`)}
-        ${page('writing', `
+        ${page('writing', tr`
         <div class="settings-group"><h3>Text</h3><div class="settings-card">
-          <div class="settings-row"><div class="lbl">Font</div>${choice('writeFont', Object.entries(PV.WRITE_FONTS), 'Font')}</div>
-          ${slider('writeSize', 24, 'Size of the text', ['Small', 'Large'], 13)}
+          <div class="settings-row"><div class="lbl">Font</div>${choice('writeFont', Object.entries(PV.WRITE_FONTS), tr('Font'))}</div>
+          ${slider('writeSize', 24, tr('Size of the text'), [tr('Small'), tr('Large')], 13)}
           <p class="write-sample" aria-hidden="true">Explain it to me in three simple sentences.</p>
-          ${toggle('roleColors', 'Colors in the margin', 'A line that begins with “Instructions:”, “Context:” or “Example:” starts a part with a color of its own next to it.')}
+          ${toggle('roleColors', tr('Colors in the margin'), tr('A line that begins with “Instructions:”, “Context:” or “Example:” starts a part with a color of its own next to it.'))}
         </div></div>
         <div class="settings-group"><h3>Help while writing</h3><div class="settings-card">
-          ${toggle('tagIdeas', 'Tags that may fit', 'Shows a few under the tags of a prompt. One click adds one.')}
-          ${toggle('showBots', 'Chatbot in the list', 'Shows which chatbot a prompt works best with. You choose it in the menu of a prompt.')}
+          ${toggle('tagIdeas', tr('Tags that may fit'), tr('Shows a few under the tags of a prompt. One click adds one.'))}
+          ${toggle('showBots', tr('Chatbot in the list'), tr('Shows which chatbot a prompt works best with. You choose it in the menu of a prompt.'))}
           <div class="settings-row"><div class="lbl">Words to leave alone<small>Check doesn’t point these out. Put commas between them.</small></div>
             <input class="text-field" data-plain maxlength="600" spellcheck="false" autocomplete="off" placeholder="just, really" aria-label="Words to leave alone" value="${esc(settings().plainWords.join(', '))}" /></div>
         </div></div>`)}
-        ${page('appearance', `
+        ${page('appearance', tr`
         ${miniature()}
         <div class="settings-group"><h3>Theme</h3>
           <div class="themes" role="radiogroup" aria-label="Theme">${cards
@@ -4093,35 +4094,35 @@
             .join('')}</div>
           <div class="settings-card">
           <div class="custom-theme"><div>
-            ${colorRow('accent', 'Main color', 'Buttons, highlights and links.')}
-            ${colorRow('tint', 'Background color', 'Mixed softly into the windows and the dock.')}
+            ${colorRow('accent', tr('Main color'), tr('Buttons, highlights and links.'))}
+            ${colorRow('tint', tr('Background color'), tr('Mixed softly into the windows and the dock.'))}
             <div class="settings-row"><div class="lbl">Background strength</div><input type="range" min="0" max="100" data-range="strength" aria-label="Background strength" /></div>
           </div></div>
           <div class="settings-row"><div class="lbl">Appearance</div>
             <div class="segmented" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark']
-              .map((t) => `<button data-set-theme="${t}" role="radio">${t[0].toUpperCase() + t.slice(1)}</button>`)
+              .map((t) => `<button data-set-theme="${t}" role="radio">${tr(t[0].toUpperCase() + t.slice(1))}</button>`)
               .join('')}</div></div>
-          ${toggle('black', 'Pure black', 'Dark mode turns fully black. Restful at night, and it saves power on OLED screens.')}
-          ${toggle('schedule', 'Change by time of day', 'One theme for the day and one for the night.')}
+          ${toggle('black', tr('Pure black'), tr('Dark mode turns fully black. Restful at night, and it saves power on OLED screens.'))}
+          ${toggle('schedule', tr('Change by time of day'), tr('One theme for the day and one for the night.'))}
           <div class="unfold" id="schedule"><div>
-            ${scheduleRow('day', 'Day')}
-            ${scheduleRow('night', 'Night')}
+            ${scheduleRow('day', tr('Day'))}
+            ${scheduleRow('night', tr('Night'))}
           </div></div>
         </div></div>
         <div class="settings-group"><h3>Your own background</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Picture<small>Lies softly behind everything, so that you can still read well.</small></div>
             <button class="btn" data-set="backdrop">Choose…</button><button class="btn" data-set="noBackdrop">Remove</button></div>
           <div class="unfold" id="backdrop-strength"><div>
-            ${slider('backdropStrength', 100, 'How clearly you see it', ['Faint', 'Clear'])}
+            ${slider('backdropStrength', 100, tr('How clearly you see it'), [tr('Faint'), tr('Clear')])}
           </div></div>
         </div></div>
         <div class="settings-group"><h3>Look and feel</h3><div class="settings-card">
-          ${toggle('compact', 'Compact view', 'Lower rows and cards, so that more fits on the screen. Categories and tags are left out of the lists.')}
-          ${slider('round', 150, 'Corners', ['Square', 'Round'])}
-          ${toggle('glow', 'Moving colors', 'Soft colors of your theme drift slowly behind the home screen.')}
-          ${toggle('seasonal', 'Seasonal looks', 'Blossom in April, fireflies in July, leaves in October and snow in December. They rest while you type.')}
+          ${toggle('compact', tr('Compact view'), tr('Lower rows and cards, so that more fits on the screen. Categories and tags are left out of the lists.'))}
+          ${slider('round', 150, tr('Corners'), [tr('Square'), tr('Round')])}
+          ${toggle('glow', tr('Moving colors'), tr('Soft colors of your theme drift slowly behind the home screen.'))}
+          ${toggle('seasonal', tr('Seasonal looks'), tr('Blossom in April, fireflies in July, leaves in October and snow in December. They rest while you type.'))}
         </div></div>`)}
-        ${page('dock', `
+        ${page('dock', tr`
         ${miniature()}
         <div class="settings-group" id="arrange-group"><h3>Buttons</h3><div class="settings-card dock-edit">
           <p>Drag them into the order you like. Drag one away, or click its cross, to take it out.</p>
@@ -4132,24 +4133,24 @@
         </div></div>
         <div class="settings-group" id="dock-group"><h3>Look and behavior</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Position</div>
-            <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${d[0].toUpperCase() + d.slice(1)}</button>`).join('')}</div></div>
-          ${slider('dockSize', 130, 'Size', ['Small', 'Large'], 75)}
-          ${slider('glass', 100, 'Glass', ['Solid', 'Clear'])}
-          ${toggle('vivid', 'Glass takes on color', 'The dock picks up the colors of what’s behind it.')}
-          ${toggle('shine', 'Light on the glass', 'A soft light follows your mouse over the dock.')}
-          ${toggle('dockLabels', 'Names under the icons', 'When off, you see a name when your mouse rests on an icon.')}
-          ${toggle('magnify', 'Grows under the mouse', 'The icons near your mouse get bigger, like on a Mac.')}
+            <div class="segmented" role="radiogroup" aria-label="Dock position">${PV.DOCK_SIDES.map((d) => `<button data-set-dock="${d}" role="radio">${tr(d[0].toUpperCase() + d.slice(1))}</button>`).join('')}</div></div>
+          ${slider('dockSize', 130, tr('Size'), [tr('Small'), tr('Large')], 75)}
+          ${slider('glass', 100, tr('Glass'), [tr('Solid'), tr('Clear', 'glass')])}
+          ${toggle('vivid', tr('Glass takes on color'), tr('The dock picks up the colors of what’s behind it.'))}
+          ${toggle('shine', tr('Light on the glass'), tr('A soft light follows your mouse over the dock.'))}
+          ${toggle('dockLabels', tr('Names under the icons'), tr('When off, you see a name when your mouse rests on an icon.'))}
+          ${toggle('magnify', tr('Grows under the mouse'), tr('The icons near your mouse get bigger, like on a Mac.'))}
           <div class="settings-row"><div class="lbl">Goes away after<small>It’s back as soon as you move the mouse or stop typing.</small></div>
             <button class="select-btn" data-set="dockRest"></button></div>
           <div class="settings-row"><div class="lbl">How it goes<small>Into a bubble that drops, down like a drawer, or softly fading.</small></div>
-            ${choice('dockLeave', [['bubble', 'Bubble'], ['slide', 'Slide'], ['fade', 'Fade']], 'How the dock goes')}</div>
+            ${choice('dockLeave', [['bubble', tr('Bubble')], ['slide', tr('Slide')], ['fade', tr('Fade')]], tr('How the dock goes'))}</div>
           <div class="unfold" id="bubble"><div><div class="settings-row"><div class="lbl">Shape of the bubble</div>
-            ${choice('bubble', [['round', 'Round'], ['drop', 'Drop'], ['star', 'Star']], 'Shape of the bubble')}</div></div></div>
+            ${choice('bubble', [['round', tr('Round', 'bubble')], ['drop', tr('Drop')], ['star', tr('Star')]], tr('Shape of the bubble'))}</div></div></div>
         </div></div>
 `)}
-        ${page('home', `
+        ${page('home', tr`
         <div class="settings-group" id="home-group"><h3>Home</h3><div class="settings-card">
-          ${toggle('startHome', 'Start on the home screen', 'Your calendar, what you used last and your favorites.')}
+          ${toggle('startHome', tr('Start on the home screen'), tr('Your calendar, what you used last and your favorites.'))}
           <div class="settings-row"><div class="lbl">What’s on it<small>Drag to change the order.</small></div></div>
           <div id="home-list"></div>
         </div></div>
@@ -4162,24 +4163,26 @@
             <button class="select-btn" data-set="remind"></button></div>
         </div></div>
 `)}
-        ${page('general', `
+        ${page('general', tr`
         <div class="settings-group"><div class="settings-card">
           <div class="settings-row"><div class="lbl">Quick shortcut<small id="hotkey-hint"></small></div>
             <button class="select-btn" data-set="hotkey"></button></div>
           <div class="settings-row"><div class="lbl">The shortcut opens<small>The small bar finds and copies a prompt on top of what you’re doing.</small></div>
-            ${choice('hotkeyOpens', [['bar', 'Small bar'], ['app', 'Whole app']], 'The shortcut opens')}</div>
+            ${choice('hotkeyOpens', [['bar', tr('Small bar')], ['app', tr('Whole app')]], tr('The shortcut opens'))}</div>
           <div class="settings-row"><div class="lbl">Dock on the desktop<small>A small one with your favorite prompts, while the window is closed. Drag it where you like.</small></div>
-            ${choice('desktopDock', [['off', 'Off'], ['desktop', 'Behind windows'], ['top', 'On top']], 'Dock on the desktop')}</div>
-          ${toggle('intro', 'Opening animation', 'Plays when Ambren starts. Click or press any key to skip it.')}
-          ${toggle('battery', 'Save battery', 'Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.')}
-          ${toggle('closeToTray', 'Keep running in the tray', 'Closing the window keeps Ambren ready in the system tray.')}
-          ${state.info.portable ? '' : toggle('launchAtLogin', 'Open at login', 'Starts quietly in the tray when you sign in to Windows.')}
-          ${Mobile.on ? toggle('oneTap', 'One tap copies', 'Tapping a prompt copies it. Hold it to open it. Links still open.') : ''}
+            ${choice('desktopDock', [['off', tr('Off')], ['desktop', tr('Behind windows')], ['top', tr('On top')]], tr('Dock on the desktop'))}</div>
+          <div class="settings-row"><div class="lbl">Language<small>Everything you wrote yourself stays as it is.</small></div>
+            <div class="segmented" role="radiogroup" aria-label="Language">${Object.entries(tr.names).map(([l, name]) => `<button data-set-language="${l}" role="radio">${I.flags[l]}${name}</button>`).join('')}</div></div>
+          ${toggle('intro', tr('Opening animation'), tr('Plays when Ambren starts. Click or press any key to skip it.'))}
+          ${toggle('battery', tr('Save battery'), tr('Fewer effects while a laptop isn’t plugged in: no see-through glass and no seasonal looks.'))}
+          ${toggle('closeToTray', tr('Keep running in the tray'), tr('Closing the window keeps Ambren ready in the system tray.'))}
+          ${state.info.portable ? '' : toggle('launchAtLogin', tr('Open at login'), tr('Starts quietly in the tray when you sign in to Windows.'))}
+          ${Mobile.on ? toggle('oneTap', tr('One tap copies'), tr('Tapping a prompt copies it. Hold it to open it. Links still open.')) : ''}
           ${pocket ? pocket.floatHtml : ''}
-          ${toggle('tips', 'Small tips', 'One now and then, when it can help. Each comes only once.')}
+          ${toggle('tips', tr('Small tips'), tr('One now and then, when it can help. Each comes only once.'))}
         </div></div>${pocket ? `<div id="lock">${pocket.lockHtml}</div>` : ''}
 `)}
-        ${page('sorting', `
+        ${page('sorting', tr`
         <div class="settings-group" id="rules"><h3>Sorting Rules</h3><div class="settings-card">
           <div class="settings-row"><div class="lbl">Your own rules<small>They go before the automatic sorting, from top to bottom. What you’ve filed yourself stays where it is.</small></div>
             <button class="btn" data-set="addRule">${I.plus}Add Rule</button></div>
@@ -4187,40 +4190,40 @@
           <div class="settings-row" id="sort-now"><div class="lbl">Use them on what you already have</div><button class="btn" data-set="sortNow">Sort Now</button></div>
         </div></div>
         <div class="settings-group"><h3>Links</h3><div class="settings-card">
-          ${toggle('linkPreviews', 'Read page details', 'Visits a link once when you save it, for its title, description and icon. When off, Ambren only goes online for new versions and the speech model.')}
+          ${toggle('linkPreviews', tr('Read page details'), tr('Visits a link once when you save it, for its title, description and icon. When off, Ambren only goes online for new versions and the speech model.'))}
         </div></div>
 `)}
-        ${page('sounds', `
+        ${page('sounds', tr`
         <div class="settings-group"><div class="settings-card">
-          ${Mobile.on ? `<div class="settings-row"><div class="lbl">Vibration<small>When you copy, swipe or hold something.</small></div>${choice('buzz', [['off', 'Off'], ['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']], 'Vibration')}</div>` : ''}
-          ${toggle('introSound', 'Opening sound', 'Plays along with the opening animation.')}
-          ${toggle('clickSounds', 'Click sounds', 'A soft click for buttons and everything else you can click, and when you copy, move or delete.')}
-          ${toggle('dockPop', 'Dock pop', 'A soft pop when the dock turns into a bubble.')}
-          ${toggle('typeSounds', 'Typing sounds', 'The clicks of a mechanical keyboard while you type.')}
-          ${feels('clickFeel', 'Sound of the clicks', PV.CLICK_FEELS)}
+          ${Mobile.on ? tr`<div class="settings-row"><div class="lbl">Vibration<small>When you copy, swipe or hold something.</small></div>${choice('buzz', [['off', tr('Off')], ['light', tr('Light', 'buzz')], ['normal', tr('Normal')], ['strong', tr('Strong')]], tr('Vibration'))}</div>` : ''}
+          ${toggle('introSound', tr('Opening sound'), tr('Plays along with the opening animation.'))}
+          ${toggle('clickSounds', tr('Click sounds'), tr('A soft click for buttons and everything else you can click, and when you copy, move or delete.'))}
+          ${toggle('dockPop', tr('Dock pop'), tr('A soft pop when the dock turns into a bubble.'))}
+          ${toggle('typeSounds', tr('Typing sounds'), tr('The clicks of a mechanical keyboard while you type.'))}
+          ${feels('clickFeel', tr('Sound of the clicks'), PV.CLICK_FEELS)}
           <div class="settings-row"><div class="lbl">Your own click<small id="own-hint"></small></div><button class="btn" data-set="ownClick">Choose…</button></div>
           <div class="settings-row"><div class="lbl">Sound of the keys</div><button class="select-btn" data-set="keyFeel"></button></div>
-          ${toggle('quiet', 'Quiet hours', 'No sounds at all between these times.')}
+          ${toggle('quiet', tr('Quiet hours'), tr('No sounds at all between these times.'))}
           <div class="unfold" id="quiet"><div><div class="settings-row"><div class="lbl">Quiet</div><div class="pair"><span>from</span>
             <input type="time" class="time" data-quiet="from" aria-label="Quiet from" /><span>to</span>
             <input type="time" class="time" data-quiet="to" aria-label="Quiet until" /></div></div></div></div>
         </div></div>
 `)}
-        ${page('voice', `
+        ${page('voice', tr`
         <div class="settings-group"><div class="settings-card">
           <div class="settings-row"><div class="lbl">Speech model<small id="voice-hint"></small></div><button class="btn" data-set="voice"></button></div>
           <div class="settings-row"><div class="lbl">Which one<small>The faster one takes a third of the time and makes a few more mistakes, mostly outside English.</small></div>
-            ${choice('voiceModel', [['fast', 'Faster'], ['accurate', 'More accurate']], 'Which speech model')}</div>
+            ${choice('voiceModel', [['fast', tr('Faster')], ['accurate', tr('More accurate')]], tr('Which speech model'))}</div>
           <div class="settings-row"><div class="lbl">Language you speak<small>Choosing one makes it faster.</small></div>
             <button class="select-btn" data-set="voiceLanguage"></button></div>
           <div class="settings-row"><div class="lbl">Microphone</div><button class="select-btn" data-set="microphone"></button></div>
-          ${toggle('liveWords', 'Words while you speak', 'Shows what it hears before you’re done. A slow computer skips this by itself.')}
-          ${toggle('voiceCommands', 'Spoken commands', 'Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Start with “new prompt” to write a new one, and end with “copy that” to copy it. Works in English, Dutch, German, French and Spanish.')}
+          ${toggle('liveWords', tr('Words while you speak'), tr('Shows what it hears before you’re done. A slow computer skips this by itself.'))}
+          ${toggle('voiceCommands', tr('Spoken commands'), tr('Say “new line”, “new paragraph”, “bullet point”, “full stop”, “comma” or “question mark”. Start with “new prompt” to write a new one, and end with “copy that” to copy it. Works in English, Dutch, German, French and Spanish.'))}
         </div></div>
 `)}
-        ${page('library', `
+        ${page('library', tr`
         <div class="settings-group" id="backup-group"><h3>Backups</h3><div class="settings-card">
-          ${toggle('backup', 'A backup every day', 'One small file with everything: prompts, links, calendar, settings, earlier versions, pictures and your own sounds. The last seven days stay, and one for every month. Once a week Ambren tries whether the latest one opens.')}
+          ${toggle('backup', tr('A backup every day'), tr('One small file with everything: prompts, links, calendar, settings, earlier versions, pictures and your own sounds. The last seven days stay, and one for every month. Once a week Ambren tries whether the latest one opens.'))}
           <div class="settings-row"><div class="lbl">Where they go<small class="path" id="backup-where"></small></div><button class="btn" data-set="backupFolder">Choose…</button></div>
           <div class="settings-row"><div class="lbl">Back up now<small id="backup-hint"></small></div><button class="btn" data-set="backupNow">Back Up</button></div>
           <div class="settings-row"><div class="lbl">Go back to a backup<small>What you have now is backed up first.</small></div><button class="btn" data-set="restore">Choose…</button></div>
@@ -4235,16 +4238,16 @@
             <button class="btn" data-set="import">Import…</button></div>
           <div class="settings-row"><div class="lbl">Text files<small>Finds the prompts and links in .txt and .md files, and puts them in the right category.</small></div>
             <button class="btn" data-set="texts">Choose…</button></div>
-          <div class="settings-row"><div class="lbl">USB stick<small id="travel-hint">${state.info.travel ? 'You’re using the copy on the stick. Everything stays on it.' : 'Puts the app and a copy of your library on a stick, to use on any Windows computer.'}</small></div>
-            ${state.info.travel ? '' : '<button class="btn" data-set="travel">Choose…</button>'}</div>
+          <div class="settings-row"><div class="lbl">USB stick<small id="travel-hint">${state.info.travel ? tr('You’re using the copy on the stick. Everything stays on it.') : tr('Puts the app and a copy of your library on a stick, to use on any Windows computer.')}</small></div>
+            ${state.info.travel ? '' : tr('<button class="btn" data-set="travel">Choose…</button>')}</div>
           <div class="settings-row"><div class="lbl">Data folder<small>Where Ambren keeps your library on this computer.</small></div>
             <button class="btn" data-set="folder">Show</button></div>
         </div></div>
 `)}
         ${page('phone', '<div id="devices"></div>')}
-        ${page('help', `
+        ${page('help', tr`
         <div class="settings-group" id="updates-group"><h3>Updates</h3><div class="settings-card">
-          ${Mobile.on ? toggle('updates', 'Look for new versions', 'Asks GitHub a few times a day, and tells you when there is one. Nothing about you is sent.') : toggle('updates', 'Update by itself', state.info.portable ? 'Looks on GitHub for new versions a few times a day, and tells you when there is one. Needs internet.' : 'Looks on GitHub for new versions a few times a day, and installs them while you’re not using the app. Needs internet; nothing about you is sent.')}
+          ${Mobile.on ? toggle('updates', tr('Look for new versions'), tr('Asks GitHub a few times a day, and tells you when there is one. Nothing about you is sent.')) : toggle('updates', tr('Update by itself'), state.info.portable ? tr('Looks on GitHub for new versions a few times a day, and tells you when there is one. Needs internet.') : tr('Looks on GitHub for new versions a few times a day, and installs them while you’re not using the app. Needs internet; nothing about you is sent.'))}
           <div class="settings-row"><div class="lbl">New versions<small id="update-hint"></small></div><button class="btn" data-set="update"></button></div>
         </div></div>
         <div class="settings-group"><h3>Help</h3><div class="settings-card">
@@ -4268,6 +4271,7 @@
         b.setAttribute('aria-checked', String(on));
       };
       $$('[data-set-theme]', body).forEach((b) => mark(b, s.theme === b.dataset.setTheme));
+      $$('[data-set-language]', body).forEach((b) => mark(b, tr.lang === b.dataset.setLanguage));
       $$('[data-palette]', body).forEach((b) => {
         mark(b, palette === b.dataset.palette);
       });
@@ -4275,7 +4279,7 @@
       $$('[data-feel]', body).forEach((b) => mark(b, s[b.dataset.feelOf] === b.dataset.feel));
       $('[data-set=voiceLanguage]', body).innerHTML = esc(PV.VOICE_LANGUAGES[s.voiceLanguage]) + I.chevronDown;
       $('[data-set=keyFeel]', body).innerHTML = esc(PV.KEY_FEELS[s.keyFeel]) + I.chevronDown;
-      $('[data-set=microphone]', body).innerHTML = `<span class="clip">${esc(s.microphone ? s.microphone.name : 'Chosen by Windows')}</span>${I.chevronDown}`;
+      $('[data-set=microphone]', body).innerHTML = `<span class="clip">${esc(s.microphone ? s.microphone.name : tr('Chosen by Windows'))}</span>${I.chevronDown}`;
       $('[data-set=dockRest]', body).innerHTML = DOCK_WAITS[s.dockRest] + I.chevronDown;
       $$('[data-choose]', body).forEach((b) => mark(b, s[b.dataset.choose] === b.dataset.value));
       $$('[data-rest]', body).forEach((b) => {
@@ -4301,11 +4305,11 @@
         }
         $('.mini-dock', m).innerHTML = s.dockItems.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('');
       });
-      $('#backup-where', body).textContent = folderName(s.backupFolder) || (Mobile.on ? 'Inside Ambren. They go when you remove Ambren, so a folder of your own is safer.' : 'Next to your library. A folder on another drive, or one that syncs, is safer.');
+      $('#backup-where', body).textContent = folderName(s.backupFolder) || (Mobile.on ? tr('Inside Ambren. They go when you remove Ambren, so a folder of your own is safer.') : tr('Next to your library. A folder on another drive, or one that syncs, is safer.'));
       $('[data-set=goal]', body).innerHTML = goalLabel(s.goal) + I.chevronDown;
       $('[data-set=remind]', body).innerHTML = AWAY[s.remind] + I.chevronDown;
       $('[data-feel=own]', body).disabled = !s.ownClick;
-      $('#own-hint', body).textContent = s.ownClick ? s.ownClick.name : 'Any short sound file. The first half second is used.';
+      $('#own-hint', body).textContent = s.ownClick ? s.ownClick.name : tr('Any short sound file. The first half second is used.');
       const bubble = $('#bubble', body);
       bubble.classList.toggle('open', s.dockLeave === 'bubble');
       bubble.inert = s.dockLeave !== 'bubble';
@@ -4341,16 +4345,16 @@
       $$('[data-range]', body).forEach((r) => (r.value = r.dataset.range === 'strength' ? s.custom.strength : s[r.dataset.range]));
       $('[data-set=hotkey]', body).innerHTML = esc(hotkeyLabel()) + I.chevronDown;
       $('#hotkey-hint', body).innerHTML = state.hotkeyOk
-        ? 'Works from anywhere in Windows.'
-        : '<span class="warn">Another app is using this shortcut. Pick a different one.</span>';
+        ? tr('Works from anywhere in Windows.')
+        : tr('<span class="warn">Another app is using this shortcut. Pick a different one.</span>');
     };
 
     const drawHome = () => {
       $('#home-list', body).innerHTML = settings()
         .home.map(({ id, size, off }) => {
           const { name, sized } = PV.HOME_PARTS[id];
-          return `<div class="settings-row home-row${off ? ' off' : ''}" data-part-id="${id}"><button class="icon-btn grip" title="Drag, or use the arrow keys" aria-label="Move ${name}">${I.grip}</button><div class="lbl">${name}</div>
-            ${sized ? `<div class="segmented" role="radiogroup" aria-label="Size of ${name}">${Object.keys(PV.HOME_SIZES).map((z) => `<button data-home-size="${z}" role="radio" class="${z === size ? 'on' : ''}" aria-checked="${z === size}"${off ? ' disabled' : ''}>${z[0].toUpperCase() + z.slice(1)}</button>`).join('')}</div>` : ''}
+          return tr`<div class="settings-row home-row${off ? ' off' : ''}" data-part-id="${id}"><button class="icon-btn grip" title="Drag, or use the arrow keys" aria-label="Move ${name}">${I.grip}</button><div class="lbl">${name}</div>
+            ${sized ? tr`<div class="segmented" role="radiogroup" aria-label="Size of ${name}">${Object.keys(PV.HOME_SIZES).map((z) => `<button data-home-size="${z}" role="radio" class="${z === size ? 'on' : ''}" aria-checked="${z === size}"${off ? ' disabled' : ''}>${tr(z[0].toUpperCase() + z.slice(1))}</button>`).join('')}</div>` : ''}
             <button class="switch${off ? '' : ' on'}" data-home-switch role="switch" aria-checked="${!off}" aria-label="Show ${name}"></button></div>`;
         })
         .join('');
@@ -4425,7 +4429,7 @@
     const itemHtml = (id, inside) => {
       const { name } = PV.DOCK_ITEMS[id];
       const fixed = id === 'settings';
-      return `<button class="dock-btn" data-dock-item="${id}" title="${inside ? (fixed ? `${name} always stays` : `${name}: drag it, or use the arrow keys`) : `Add ${name}`}" aria-label="${inside ? name : `Add ${name}`}">${DOCK_LOOKS[id].icon}<span>${name}</span>${inside && !fixed ? `<b data-dock-gone title="Take ${name} out">${I.close}</b>` : ''}</button>`;
+      return `<button class="dock-btn" data-dock-item="${id}" title="${inside ? (fixed ? tr`${name} always stays` : tr`${name}: drag it, or use the arrow keys`) : tr`Add ${name}`}" aria-label="${inside ? name : tr`Add ${name}`}">${DOCK_LOOKS[id].icon}<span>${name}</span>${inside && !fixed ? tr`<b data-dock-gone title="Take ${name} out">${I.close}</b>` : ''}</button>`;
     };
     const drawDock = () => {
       const { dockItems } = settings();
@@ -4496,9 +4500,9 @@
       $('#rule-list', body).innerHTML = rules
         .map((r, i) => {
           const known = r.to.startsWith('link:') ? PV.linkType(r.to.slice(5)) : findCategory(r.to.slice(4));
-          return `<div class="settings-row rule" data-rule="${i}"><button class="select-btn" data-set="ruleBy" aria-label="Rule about">${PV.RULE_KINDS[r.by]}${I.chevronDown}</button>
-            <input class="text-field" data-rule-value placeholder="${{ tag: 'code', words: 'blog post, article', site: 'youtube.com' }[r.by]}" value="${esc(r.value)}" maxlength="120" spellcheck="false" aria-label="Value" />
-            <span>goes to</span><button class="select-btn${known ? '' : ' unset'}" data-set="ruleTo" aria-label="Goes to">${known ? `<span class="dot c-${known.color}"></span><span class="clip">${esc(known.name)}</span>` : 'Choose…'}${I.chevronDown}</button>
+          return tr`<div class="settings-row rule" data-rule="${i}"><button class="select-btn" data-set="ruleBy" aria-label="Rule about">${PV.RULE_KINDS[r.by]}${I.chevronDown}</button>
+            <input class="text-field" data-rule-value placeholder="${{ tag: 'code', words: tr('blog post, article'), site: 'youtube.com' }[r.by]}" value="${esc(r.value)}" maxlength="120" spellcheck="false" aria-label="Value" />
+            <span>goes to</span><button class="select-btn${known ? '' : ' unset'}" data-set="ruleTo" aria-label="Goes to">${known ? `<span class="dot c-${known.color}"></span><span class="clip">${esc(known.name)}</span>` : tr('Choose…')}${I.chevronDown}</button>
             <button class="icon-btn" data-set="ruleGone" title="Remove this rule" aria-label="Remove this rule">${I.close}</button></div>`;
         })
         .join('');
@@ -4516,15 +4520,15 @@
       const d = voice.download;
       const mb = Math.round(size / 1e6);
       b.disabled = !supported;
-      b.textContent = d ? 'Cancel' : installed ? 'Delete' : 'Download';
+      b.textContent = d ? tr('Cancel') : installed ? tr('Delete') : tr('Download');
       $$('[data-choose=voiceModel]', body).forEach((x) => (x.disabled = !!d || !supported));
       $('#voice-hint', body).textContent = !supported
-        ? 'This computer’s processor is too old for voice typing.'
+        ? tr('This computer’s processor is too old for voice typing.')
         : d
-          ? `Downloading: ${Math.round(d.done * 100)}% of ${mb} MB`
+          ? tr`Downloading: ${Math.round(d.done * 100)}% of ${mb} MB`
           : installed
-            ? `Uses ${Math.round((used || size) / 1e6)} MB. Nothing you say leaves your computer.`
-            : `One download of ${mb} MB. After that it works without internet.`;
+            ? tr`Uses ${Math.round((used || size) / 1e6)} MB. Nothing you say leaves your computer.`
+            : tr`One download of ${mb} MB. After that it works without internet.`;
       if (d) d.draw = syncVoice;
     };
 
@@ -4587,10 +4591,11 @@
           const rows = $$('.settings-row:not(.pc)', group);
           rows.forEach((row) => {
             const text = $('.lbl', row) ? $('.lbl', row).textContent : '';
-            const also = Object.keys(ALSO).filter((k) => text.startsWith(k)).map((k) => ALSO[k]).join(' ');
+            const label = $('.lbl', row) ? tr.back($('.lbl', row).firstChild.data || '') : '';
+            const also = Object.keys(ALSO).filter((k) => label.startsWith(k)).map((k) => ALSO[k]).join(' ');
             row.classList.toggle('unfound', !all && !has(`${text} ${also}`));
           });
-          const more = { themes: 'theme color colour look palette', 'dock-strip': 'dock buttons order arrange add remove icons' };
+          const more = { themes: tr('theme color colour look palette'), 'dock-strip': tr('dock buttons order arrange add remove icons') };
           const named = Object.keys(more).some((c) => $('.' + c, group) && has(`${more[c]} ${$('.' + c, group).textContent}`));
           const themes = $('.themes', group);
           // The custom theme's colors are part of the themes.
@@ -4623,13 +4628,13 @@
       const { files, fallback } = await listBackups();
       if (me.done) return;
       const last = files[0];
-      $('#backup-hint', body).textContent = !last ? 'There is no backup yet.' : `The last one is from ${backupDay(last.name)}, ${sizeText(last.size)}.${fallback ? ' It’s next to your library, because your folder can’t be reached right now.' : ''}`;
+      $('#backup-hint', body).textContent = !last ? tr('There is no backup yet.') : tr`The last one is from ${backupDay(last.name)}, ${sizeText(last.size)}.${fallback ? tr(' It’s next to your library, because your folder can’t be reached right now.') : ''}`;
     };
     const backUpNow = async (b) => {
       b.disabled = true;
       const made = await backUp();
       b.disabled = false;
-      if (made) hud(made.fallback ? 'That folder can’t be reached. Backed up next to your library' : 'Everything is backed up', made.fallback ? 'warn' : 'check');
+      if (made) hud(made.fallback ? tr('That folder can’t be reached. Backed up next to your library') : tr('Everything is backed up'), made.fallback ? 'warn' : 'check');
       await syncBackup();
     };
 
@@ -4638,8 +4643,8 @@
       if (!b) return;
       const u = updates;
       b.disabled = u.busy;
-      b.textContent = u.ready ? (Mobile.on ? 'Install' : 'Restart and Update') : u.found ? (u.found.canInstall ? 'Update' : 'Open Page') : 'Look Now';
-      $('#update-hint', body).textContent = u.error || (u.progress != null ? `Downloading ${u.found ? u.found.version : ''}: ${Math.round(u.progress * 100)}%` : u.busy ? 'Looking…' : u.found ? `Version ${u.found.version} is ${u.ready ? 'ready' : 'out'}.` : u.checked ? `You have the latest version, ${state.info.version}.` : `This is version ${state.info.version || ''}.`);
+      b.textContent = u.ready ? (Mobile.on ? tr('Install') : tr('Restart and Update')) : u.found ? (u.found.canInstall ? tr('Update') : tr('Open Page')) : tr('Look Now');
+      $('#update-hint', body).textContent = u.error || (u.progress != null ? tr`Downloading ${u.found ? u.found.version : ''}: ${Math.round(u.progress * 100)}%` : u.busy ? tr('Looking…') : u.found ? tr`Version ${u.found.version} is ${u.ready ? tr('ready') : tr('out')}.` : u.checked ? tr`You have the latest version, ${state.info.version}.` : tr`This is version ${state.info.version || ''}.`);
       u.draw = syncUpdate;
     };
 
@@ -4663,7 +4668,7 @@
       if (!file) return;
       const sound = file.size < 20e6 && (await file.arrayBuffer().then(window.PVSound.makeOwn).catch(() => null));
       if (!sound) {
-        hud('Can’t use that file. Try a short MP3 or WAV', 'warn');
+        hud(tr('Can’t use that file. Try a short MP3 or WAV'), 'warn');
         return;
       }
       window.PVSound.setOwn(sound);
@@ -4676,14 +4681,14 @@
       try {
         found = await window.PVVoice.microphones();
       } catch (err) {
-        console.warn('No microphones', err);
+        console.warn(tr('No microphones'), err);
       }
       if (!document.contains(b)) return;
       const { microphone } = settings();
       const mics = microphone && !found.some((m) => m.id === microphone.id) ? found.concat({ ...microphone, gone: true }) : found;
       pick(b, [
-        { label: 'Chosen by Windows', checked: !microphone, action: () => save({ microphone: null }) },
-        ...mics.map((m) => ({ label: m.name, hint: m.gone ? 'Not connected' : '', checked: !!microphone && microphone.id === m.id, action: () => save({ microphone: { id: m.id, name: m.name } }) }))
+        { label: tr('Chosen by Windows'), checked: !microphone, action: () => save({ microphone: null }) },
+        ...mics.map((m) => ({ label: m.name, hint: m.gone ? tr('Not connected') : '', checked: !!microphone && microphone.id === m.id, action: () => save({ microphone: { id: m.id, name: m.name } }) }))
       ]);
     }
 
@@ -4693,8 +4698,8 @@
     view.tabIndex = -1;
     view.setAttribute('role', 'dialog');
     view.setAttribute('aria-modal', 'true');
-    view.setAttribute('aria-label', 'Settings');
-    view.innerHTML = `<header class="titlebar drag"><div class="traffic no-drag">${['close', 'minimize', 'maximize'].map((w) => `<button class="tl tl-${{ close: 'close', minimize: 'min', maximize: 'max' }[w]}" data-win="${w}" title="${w[0].toUpperCase() + w.slice(1)}" aria-label="${w[0].toUpperCase() + w.slice(1)}"></button>`).join('')}</div>
+    view.setAttribute('aria-label', tr('Settings'));
+    view.innerHTML = tr`<header class="titlebar drag"><div class="traffic no-drag">${['close', 'minimize', 'maximize'].map((w) => `<button class="tl tl-${{ close: 'close', minimize: 'min', maximize: 'max' }[w]}" data-win="${w}" title="${tr(w[0].toUpperCase() + w.slice(1))}" aria-label="${tr(w[0].toUpperCase() + w.slice(1))}"></button>`).join('')}</div>
         <button class="set-back no-drag" data-settings-back title="Back (Esc)">${I.back}Back</button><h1>Settings</h1>
         <label class="settings-find no-drag">${I.search}<input type="text" data-find placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search settings" /></label></header>
       <div class="set-main"><nav class="set-nav" role="tablist" aria-orientation="vertical" aria-label="Categories">${PAGES.filter(([id]) => !(Mobile.on && PC_PAGES.includes(id))).map(([id, name, icon]) => `<button role="tab" data-page="${id}" title="${name.replace('&', '&amp;')}">${I[icon]}<span>${name.replace('&', '&amp;')}</span></button>`).join('')}</nav>
@@ -4885,6 +4890,8 @@
         setCustom({ [swatch.closest('[data-color-for]').dataset.colorFor]: swatch.dataset.hex }, true);
         return;
       }
+      const flag = e.target.closest('[data-set-language]');
+      if (flag) return setLanguage(flag.dataset.setLanguage, 'settings');
       const t = e.target.closest('[data-set-theme]');
       if (t) {
         settings().theme = t.dataset.setTheme;
@@ -4921,7 +4928,7 @@
       if (rest) {
         const day = Number(rest.dataset.rest);
         const { restDays } = settings();
-        if (!restDays.includes(day) && restDays.length === 6) hud('One day has to be left', 'warn');
+        if (!restDays.includes(day) && restDays.length === 6) hud(tr('One day has to be left'), 'warn');
         else save({ restDays: restDays.includes(day) ? restDays.filter((d) => d !== day) : [...restDays, day] });
         renderHome();
         return;
@@ -4967,7 +4974,7 @@
       }
       if (key === 'ruleGone') {
         const was = settings().rules;
-        const text = 'Rule removed';
+        const text = tr('Rule removed');
         setRule(i, null);
         remember(text, () => {
           settings().rules = [...was];
@@ -4990,8 +4997,8 @@
         const { by, to } = settings().rules[i];
         const place = (id, x) => ({ label: x.name, dot: x.color, checked: to === id, action: () => setRule(i, { to: id }) });
         pick(b, [
-          ...(by === 'site' ? [] : [{ heading: 'Prompts' }, ...state.lib.categories.map((c) => place(`cat:${c.id}`, c))]),
-          { heading: 'Links' },
+          ...(by === 'site' ? [] : [{ heading: tr('Prompts') }, ...state.lib.categories.map((c) => place(`cat:${c.id}`, c))]),
+          { heading: tr('Links') },
           ...Links.LINK_TYPES.map((t) => place(`link:${t.id}`, t))
         ]);
         return;
@@ -5097,7 +5104,7 @@
       } else if (key === 'export') {
         await flush();
         const ok = await api.exportFile(state.lib);
-        if (ok) hud('Library Exported');
+        if (ok) hud(tr('Library Exported'));
       } else if (key === 'import') {
         await importFlow();
       } else if (key === 'folder') {
@@ -5106,11 +5113,11 @@
     });
   }
 
-  const keptFor = (n) => (n ? plural(n, 'day') : 'Until you delete them');
+  const keptFor = (n) => (n ? plural(n, 'day') : tr('Until you delete them'));
   /** How long deleted things stay. When some of them would go now, it asks first. */
   async function keepDeletedFor(n) {
     const old = n ? state.lib.prompts.filter((p) => p.deletedAt && Date.now() - p.deletedAt > n * 24 * 3600e3).length : 0;
-    if (old && !(await confirmSheet({ title: `Keep them ${plural(n, 'day')}?`, message: `${plural(old, 'item')} ${old === 1 ? 'was' : 'were'} deleted longer ago than that, and ${old === 1 ? 'goes' : 'go'} for good the next time Ambren starts.`, confirm: `Keep ${plural(n, 'Day')}`, danger: true }))) return;
+    if (old && !(await confirmSheet({ title: tr`Keep them ${plural(n, 'day')}?`, message: tr`${plural(old, 'item')} ${old === 1 ? tr('was') : tr('were')} deleted longer ago than that, and ${old === 1 ? tr('goes') : tr('go')} for good the next time Ambren starts.`, confirm: tr`Keep ${plural(n, 'Day')}`, danger: true }))) return;
     settings().keepDeleted = n;
     scheduleSave();
   }
@@ -5130,13 +5137,13 @@
   async function showTerms() {
     const r = await openSheet({
       wide: true,
-      html: `<h2>Good to know</h2>${window.PVWelcome.termsHtml(Mobile.on)}`,
-      actions: [{ label: 'Read the License', value: 'license', left: true }, { label: 'Done', value: 'ok', primary: true }]
+      html: tr`<h2>Good to know</h2>${window.PVWelcome.termsHtml(Mobile.on)}`,
+      actions: [{ label: tr('Read the License'), value: 'license', left: true }, { label: tr('Done'), value: 'ok', primary: true }]
     });
     if (r && r.value === 'license') await showLicenses();
   }
 
-  const goalLabel = (n) => (n ? (n === 7 ? 'Every day' : plural(n, 'day')) : 'No goal');
+  const goalLabel = (n) => (n ? (n === 7 ? tr('Every day') : plural(n, 'day')) : tr('No goal'));
 
   function chooseGoal(b, then) {
     openMenu([0, 1, 2, 3, 4, 5, 6, 7].map((n) => ({
@@ -5171,16 +5178,16 @@
     try {
       made = await api.packForTravel();
     } catch (err) {
-      hud(typeof err === 'string' ? err : 'Couldn’t copy to that place', 'warn');
+      hud(typeof err === 'string' ? err : tr('Couldn’t copy to that place'), 'warn');
       return;
     }
     if (!made) return;
     closeSheets();
     openSheet({
-      html: `<div class="alert-icon">${I.usb}</div><h2>${made.new ? 'Your stick is ready' : 'The app on your stick is up to date'}</h2>
-        <p>Open <b>Ambren</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? 'It has a copy of your library.' : 'The library that was already on it is still there.'}</p>
+      html: tr`<div class="alert-icon">${I.usb}</div><h2>${made.new ? tr('Your stick is ready') : tr('The app on your stick is up to date')}</h2>
+        <p>Open <b>Ambren</b> in the folder <b>${esc(made.folder)}</b> on any Windows computer. ${made.new ? tr('It has a copy of your library.') : tr('The library that was already on it is still there.')}</p>
         <p>What you change on the stick stays on the stick. To bring it home, use Import in Settings and choose <b>library.json</b> in the folder that ends in “Data”. The newest version of each prompt is kept.</p>`,
-      actions: [{ label: 'Done', value: 'ok', primary: true }]
+      actions: [{ label: tr('Done'), value: 'ok', primary: true }]
     });
   }
 
@@ -5212,7 +5219,7 @@
       }
     } catch (err) {
       console.error(err);
-      if (asked) updates.error = typeof err === 'string' ? err : 'Couldn’t look for updates.';
+      if (asked) updates.error = typeof err === 'string' ? err : tr('Couldn’t look for updates.');
     }
     Object.assign(updates, { busy: false, progress: null });
     drawUpdate();
@@ -5223,11 +5230,11 @@
     if (!Mobile.on) updates.ready = false; // once
     try {
       await flush();
-      if (dirty) throw new Error('not saved');
+      if (dirty) throw new Error(tr('not saved'));
       await api.update.install(hidden);
     } catch (err) {
       console.error(err);
-      updates.error = 'Couldn’t start the update. You can download it from GitHub instead.';
+      updates.error = tr('Couldn’t start the update. You can download it from GitHub instead.');
       if (updates.found) updates.found.canInstall = false;
       drawUpdate();
     }
@@ -5242,11 +5249,11 @@
   function updateCard() {
     const { found, ready, busy, progress } = updates;
     if (Mobile.on && found) {
-      const s = busy && progress !== null ? `Downloading: ${Math.round(progress * 100)}%` : 'Ambren downloads it, and Android asks whether to install it.';
-      return `<div class="home-wide daily home-card"><span class="open">${I.refresh}<span class="grow"><strong>Version ${esc(found.version)} is out</strong><span class="s">${s}</span></span></span><button class="btn btn-primary btn-pill" data-action="update"${busy ? ' disabled' : ''}>Update</button></div>`;
+      const s = busy && progress !== null ? tr`Downloading: ${Math.round(progress * 100)}%` : tr('Ambren downloads it, and Android asks whether to install it.');
+      return tr`<div class="home-wide daily home-card"><span class="open">${I.refresh}<span class="grow"><strong>Version ${esc(found.version)} is out</strong><span class="s">${s}</span></span></span><button class="btn btn-primary btn-pill" data-action="update"${busy ? ' disabled' : ''}>Update</button></div>`;
     }
     if (!found || (!ready && found.canInstall && !found.tried)) return '';
-    return `<div class="home-wide daily home-card"><span class="open">${I.refresh}<span class="grow"><strong>Version ${esc(found.version)} is ${ready ? 'ready' : 'out'}</strong><span class="s">${ready ? 'It installs by itself while you’re away, or right now. It takes a few seconds.' : 'Get it from the release page on GitHub.'}</span></span></span><button class="btn btn-primary btn-pill" data-action="update">${ready ? 'Update Now' : 'Open Page'}</button></div>`;
+    return tr`<div class="home-wide daily home-card"><span class="open">${I.refresh}<span class="grow"><strong>Version ${esc(found.version)} is ${ready ? tr('ready') : tr('out')}</strong><span class="s">${ready ? tr('It installs by itself while you’re away, or right now. It takes a few seconds.') : tr('Get it from the release page on GitHub.')}</span></span></span><button class="btn btn-primary btn-pill" data-action="update">${ready ? tr('Update Now') : tr('Open Page')}</button></div>`;
   }
 
   /** Runs every now and then: an update installs while nobody is using the app. */
@@ -5269,7 +5276,7 @@
     scheduleSave();
     flush();
     const kept = state.lib.prompts.filter(live).length;
-    api.notify('Your prompts are waiting', `It’s been ${plural(away, 'day')}. ${kept > 1 ? `You have ${kept.toLocaleString()} prompts and links to pick from.` : 'Shall we write one?'}`).catch(console.error);
+    api.notify(tr('Your prompts are waiting'), tr`It’s been ${plural(away, 'day')}. ${kept > 1 ? tr`You have ${kept.toLocaleString(tr.dates)} prompts and links to pick from.` : tr('Shall we write one?')}`).catch(console.error);
   }
 
   /* ============================================================
@@ -5279,7 +5286,24 @@
   let examples = new Set(); // what the app came with, which better examples may replace
 
   /** `again` is from Settings: then everything that's there stays. */
-  function startWelcome(again, then) {
+  /** Another language needs a reload; `then` is where to go on: 'settings', 'again' or 'first' (the first steps). */
+  async function setLanguage(language, then) {
+    if (language === tr.lang) return;
+    const was = settings().language;
+    settings().language = language;
+    // The examples it came with come in the new language, as long as there's nothing else yet.
+    if (then === 'first' && state.lib.prompts.every((p) => examples.has(p.id) && p.createdAt === p.updatedAt && !p.useCount)) then = 'new';
+    scheduleSave();
+    if (!(await flush())) {
+      settings().language = was;
+      return;
+    }
+    localStorage.setItem('language', language);
+    sessionStorage.setItem('language', then);
+    location.reload();
+  }
+
+  function startWelcome(again, then, language) {
     if (state.welcome) return;
     if (!again) examples = new Set(state.lib.prompts.map((p) => p.id));
     if (state.view !== 'home') setView('home');
@@ -5290,6 +5314,8 @@
       portable: state.info.portable,
       phone: Mobile.on,
       again,
+      language, // it was just chosen
+      setLanguage: (l) => setLanguage(l, again ? 'again' : 'first'),
       computer: () => (devices.targets()[0] || {}).name || '',
       connect: () => devices.connect(),
       readLicense: showLicenses,
@@ -5352,7 +5378,7 @@
       async copyText(text) {
         await api.copy(text);
         log('copied');
-        hud('Copied', 'copy');
+        hud(tr('Copied'), 'copy');
       },
       addLink(url) {
         const p = PV.findLink(state.lib, url) || PV.newLink(url, state.lib);
@@ -5392,13 +5418,13 @@
     const res = await api.importFile();
     if (!res) return;
     if (!res.ok) {
-      await alertSheet('Couldn’t import that file', res.error || 'The file could not be read.');
+      await alertSheet(tr('Couldn’t import that file'), tr(res.error || '') || tr('The file could not be read.'));
       return;
     }
     const raw = res.data;
     const looksValid = Array.isArray(raw) || (raw && typeof raw === 'object' && Array.isArray(raw.prompts));
     if (!looksValid) {
-      await alertSheet('Couldn’t import that file', 'It doesn’t look like an Ambren library.');
+      await alertSheet(tr('Couldn’t import that file'), tr('It doesn’t look like an Ambren library.'));
       return;
     }
     const { lib, added, updated, categoriesAdded } = PV.mergeLibraries(state.lib, raw);
@@ -5408,10 +5434,10 @@
     ensureSelection();
     renderAll();
     const parts = [];
-    if (added) parts.push(`${plural(added, 'item')} added`);
-    if (updated) parts.push(`${updated} updated`);
-    if (categoriesAdded) parts.push(`${plural(categoriesAdded, 'category', 'categories')} added`);
-    hud(parts.length ? parts.join(', ') : 'Nothing new to import');
+    if (added) parts.push(tr`${plural(added, 'item')} added`);
+    if (updated) parts.push(tr`${updated} updated`);
+    if (categoriesAdded) parts.push(tr`${plural(categoriesAdded, 'category', 'categories')} added`);
+    hud(parts.length ? parts.join(', ') : tr('Nothing new to import'));
   }
 
   /* ============================================================
@@ -5476,7 +5502,7 @@
     h.setAttribute('role', 'status');
     // In Settings and other sheets it's there too, for the thing you just did.
     const back = undo && kind !== 'undo' && !state.welcome;
-    h.innerHTML = `${icon || I.checkBig}<span>${esc(text)}</span>${back ? '<button>Undo</button>' : ''}`;
+    h.innerHTML = `${icon || I.checkBig}<span>${esc(text)}</span>${back ? tr('<button>Undo</button>') : ''}`;
     if (back) $('button', h).addEventListener('click', () => undoLast());
     els.overlay.append(h);
     hudTimer = setTimeout(() => {
@@ -5546,10 +5572,10 @@
       const type = target.startsWith('link:') ? target.slice(5) : null;
       const categoryId = target.startsWith('cat:') ? target.slice(4) : null;
       if (!p.deletedAt && !p.archivedAt && (type ? p.linkType === type : p.categoryId === categoryId)) {
-        hud(`Already in ${short(viewTitle(target))}`);
+        hud(tr`Already in ${short(viewTitle(target))}`);
         return;
       }
-      undoable(p, `Moved to ${short(viewTitle(target))}`, () => {
+      undoable(p, tr`Moved to ${short(viewTitle(target))}`, () => {
         p.deletedAt = p.archivedAt = null;
         p.updatedAt = Date.now();
         if (type) Object.assign(p, { linkType: type, typeLocked: true });
@@ -5564,11 +5590,11 @@
     const dot = (c) => `<span class="dot c-${c}"></span>`;
     const places = PV.isLink(p)
       ? Links.LINK_TYPES.map((t) => target(`link:${t.id}`, dot(t.color), t.name))
-      : state.lib.categories.map((c) => target(`cat:${c.id}`, dot(c.color), c.name)).concat(target('uncategorized', dot('gray'), 'None'));
+      : state.lib.categories.map((c) => target(`cat:${c.id}`, dot(c.color), c.name)).concat(target('uncategorized', dot('gray'), tr('None')));
     const first = p.deletedAt
-      ? target('restore', I.restore, 'Restore')
-      : target('favorites', p.favorite ? I.star : I.starFill, p.favorite ? 'Unfavorite' : 'Favorite');
-    return `${first}<i class="dock-sep"></i><div class="drop-strip">${places.join('')}</div>${p.deletedAt ? '' : `<i class="dock-sep"></i>${target('archive', I.archive, p.archivedAt ? 'Unarchive' : 'Archive')}${target('trash', I.trash, 'Delete')}`}`;
+      ? target('restore', I.restore, tr('Restore'))
+      : target('favorites', p.favorite ? I.star : I.starFill, p.favorite ? tr('Unfavorite') : tr('Favorite'));
+    return `${first}<i class="dock-sep"></i><div class="drop-strip">${places.join('')}</div>${p.deletedAt ? '' : `<i class="dock-sep"></i>${target('archive', I.archive, p.archivedAt ? tr('Unarchive') : tr('Archive'))}${target('trash', I.trash, tr('Delete'))}`}`;
   }
 
   const ACTIONS = {
@@ -5633,13 +5659,13 @@
     'dock-new': (el) =>
       openMenu(
         [
-          { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
-          { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
-          ...(pocket ? [{ label: 'Scan a Prompt…', icon: I.qr, action: () => pocket.scan() }, { label: 'Take a Photo of Text…', icon: I.camera, action: () => pocket.picture('camera') }, { label: 'Text from a Picture…', icon: I.image, action: () => pocket.picture('gallery') }] : []),
-          { label: 'From Text Files…', icon: I.file, pc: true, action: bringTexts },
+          { label: tr('New Prompt'), icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
+          { label: tr('Add Link…'), icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
+          ...(pocket ? [{ label: tr('Scan a Prompt…'), icon: I.qr, action: () => pocket.scan() }, { label: tr('Take a Photo of Text…'), icon: I.camera, action: () => pocket.picture('camera') }, { label: tr('Text from a Picture…'), icon: I.image, action: () => pocket.picture('gallery') }] : []),
+          { label: tr('From Text Files…'), icon: I.file, pc: true, action: bringTexts },
           soundFile
-            ? { label: `Stop Writing Down “${short(soundFile)}”`, icon: I.close, action: () => voice.stopFile() }
-            : { label: 'Text from Sound File…', icon: I.mic, pc: true, action: soundToPrompt }
+            ? { label: tr`Stop Writing Down “${short(soundFile)}”`, icon: I.close, action: () => voice.stopFile() }
+            : { label: tr('Text from Sound File…'), icon: I.mic, pc: true, action: soundToPrompt }
         ],
         el
       ),
@@ -5672,7 +5698,7 @@
         openMenu(linkMenuItems(p, $('#link-type')), el);
         return;
       }
-      openMenu([{ label: 'Insert…', icon: I.braces, action: () => openMenu(studio.insertMenu(), el) }, ...shortMenuItems(p, true)], el);
+      openMenu([{ label: tr('Insert…'), icon: I.braces, action: () => openMenu(studio.insertMenu(), el) }, ...shortMenuItems(p, true)], el);
     },
     about: (el) => {
       settings().showAbout = !settings().showAbout;
@@ -5790,8 +5816,8 @@
         return;
       }
       if (e.target.closest('#dock')) {
-        const names = { left: 'Left', bottom: 'Bottom', right: 'Right' };
-        openMenu([{ heading: 'Dock Position' }, ...PV.DOCK_SIDES.map((s) => ({ label: names[s], checked: settings().dock === s, action: () => moveDock(s) })), { sep: true }, { label: 'Dock Settings…', icon: I.gear, action: () => openSettings('dock-group') }], pos);
+        const names = { left: tr('Left'), bottom: tr('Bottom'), right: tr('Right') };
+        openMenu([{ heading: tr('Dock Position') }, ...PV.DOCK_SIDES.map((s) => ({ label: names[s], checked: settings().dock === s, action: () => moveDock(s) })), { sep: true }, { label: tr('Dock Settings…'), icon: I.gear, action: () => openSettings('dock-group') }], pos);
         return;
       }
       const card = e.target.closest('.home-card');
@@ -5800,7 +5826,7 @@
         return;
       }
       if (e.target.closest('#home')) {
-        openMenu([{ label: 'Arrange Home…', icon: I.sliders, action: () => openSettings('home-group') }], pos);
+        openMenu([{ label: tr('Arrange Home…'), icon: I.sliders, action: () => openSettings('home-group') }], pos);
         return;
       }
       const row = e.target.closest('.row');
@@ -5819,9 +5845,9 @@
       if (e.target.closest('#list-pane')) {
         openMenu(
           [
-            { label: 'New Prompt', icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
-            { label: 'Add Link…', icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
-            { label: 'New Category…', icon: I.folder, action: () => newCategory(null) }
+            { label: tr('New Prompt'), icon: I.compose, hint: 'Ctrl+N', action: createPrompt },
+            { label: tr('Add Link…'), icon: I.link, hint: 'Ctrl+L', action: addLinkFlow },
+            { label: tr('New Category…'), icon: I.folder, action: () => newCategory(null) }
           ],
           pos
         );
@@ -5862,7 +5888,7 @@
       if (state.sheet) return;
       const { files, unreadable } = await window.PVBring.read(e.dataTransfer.files);
       if (files.length) bring.review(files, unreadable);
-      else hud('Only text files can be added this way', 'warn');
+      else hud(tr('Only text files can be added this way'), 'warn');
     });
 
     // pasting a web address, or a list of them, anywhere outside a text field saves it
@@ -6121,10 +6147,10 @@
           await api.copy(text);
         } catch (err) {
           console.error(err);
-          hud('Couldn’t copy', 'warn');
+          hud(tr('Couldn’t copy'), 'warn');
           return false;
         }
-        hud('Copied', 'copy');
+        hud(tr('Copied'), 'copy');
         return true;
       },
       open: (url) => api.openLink(url),
@@ -6165,18 +6191,18 @@
       row(el) {
         const p = findPrompt(el.dataset.id);
         if (!p || state.sheet || state.menu) return null;
-        if (p.deletedAt) return { right: { icon: I.restore, label: 'Restore' }, act: () => restorePrompt(p), left: [{ icon: I.trash, label: 'Delete', danger: true, action: () => deleteForever(p) }] };
+        if (p.deletedAt) return { right: { icon: I.restore, label: tr('Restore') }, act: () => restorePrompt(p), left: [{ icon: I.trash, label: tr('Delete'), danger: true, action: () => deleteForever(p) }] };
         return {
-          right: { icon: I.copy, label: PV.isLink(p) ? 'Copy Link' : 'Copy' },
+          right: { icon: I.copy, label: PV.isLink(p) ? tr('Copy Link') : tr('Copy') },
           act: () => copyPrompt(p),
           left: [
-            { icon: p.favorite ? I.starFill : I.star, label: p.favorite ? 'Remove' : 'Favorite', action: () => toggleFavorite(p) },
-            { icon: I.trash, label: 'Delete', danger: true, action: () => trashPrompt(p) }
+            { icon: p.favorite ? I.starFill : I.star, label: p.favorite ? tr('Remove') : tr('Favorite'), action: () => toggleFavorite(p) },
+            { icon: I.trash, label: tr('Delete'), danger: true, action: () => trashPrompt(p) }
           ]
         };
       }
     });
-    const search = { icon: I.search, label: 'Search', buzz, act: focusSearch };
+    const search = { icon: I.search, label: tr('Search'), buzz, act: focusSearch };
     Mobile.pull(els.list, search);
     Mobile.pull($('.home-scroll'), search);
     els.search.addEventListener('keydown', (e) => e.key === 'Enter' && els.search.blur());
@@ -6222,9 +6248,10 @@
     setTimeout(lookForUpdate, 5000);
   }
 
-  async function startPhone() {
+  async function startPhone(language) {
     try {
       if (api.phone) {
+        api.phone.language(tr.lang).catch(console.error);
         const { name, room, lock } = await api.phone.ready();
         Mobile.setRoom(room);
         pocket.setLock(lock);
@@ -6234,7 +6261,7 @@
         applyTheme();
       }
       if (!settings().welcomed) {
-        await new Promise((done) => startWelcome(false, done));
+        await new Promise((done) => startWelcome(false, done, language));
       } else {
         if (devices.exchange) devices.exchange();
         setTimeout(tourOnce, 900);
@@ -6294,7 +6321,7 @@
     if (to) putIn(p, to);
     if (state.lib.prompts.indexOf(p) >= 0) openItem(p);
     scheduleSave();
-    hud(to ? `Saved in ${short(placeName(to))}` : 'Saved as a Prompt', 'check');
+    hud(to ? tr`Saved in ${short(placeName(to))}` : tr('Saved as a Prompt'), 'check');
   }
 
   /* ============================================================
@@ -6394,12 +6421,24 @@
       state.info = (await api.info()) || {};
       const raw = await api.load();
       state.lib = raw ? PV.normalizeLibrary(raw) : PV.createDefaultLibrary(Date.now());
-      if (!raw && Mobile.on) setUpPhone();
+      const language = sessionStorage.getItem('language');
+      sessionStorage.removeItem('language');
+      if (language === 'new') {
+        const { prompts, categories } = PV.createDefaultLibrary(Date.now());
+        Object.assign(state.lib, { prompts, categories });
+      }
+      if ((!raw || language === 'new') && Mobile.on) setUpPhone();
+      // A backup, or a page that lost what it kept, can have another language than what's drawn.
+      if (!settings().language) settings().language = tr.lang;
+      else if (settings().language !== tr.lang) {
+        localStorage.setItem('language', settings().language);
+        if (localStorage.getItem('language') === settings().language) return location.reload();
+      }
       // Tidy up: old deleted prompts and blank prompts left over from a previous session.
       const before = state.lib.prompts.length;
       PV.purgeTrash(state.lib, Date.now());
       state.lib.prompts = state.lib.prompts.filter((p) => p.deletedAt || !PV.isEmptyPrompt(p));
-      if (!raw || state.lib.prompts.length !== before) scheduleSave();
+      if (!raw || language === 'new' || state.lib.prompts.length !== before) scheduleSave();
 
       history = History.normalize(await api.kept.load('history').catch(() => null));
       historyDirty = History.tidy(history, state.lib.prompts.map((p) => p.id));
@@ -6431,7 +6470,9 @@
       ensureSelection();
       renderAll();
 
-      if (!settings().welcomed && !Mobile.on) startWelcome();
+      if (!settings().welcomed && !Mobile.on) startWelcome(false, null, language);
+      else if (language === 'again') startWelcome(true, null, language);
+      else if (language === 'settings') openSettings('general');
       const restored = sessionStorage.getItem('restored');
       sessionStorage.removeItem('restored');
       // The first tests on a phone had the opening sound off.
@@ -6439,23 +6480,23 @@
         Object.assign(settings(), { introSound: true, tour: state.info.version });
         scheduleSave();
       }
-      const intro = settings().intro && !state.info.startHidden && !restored;
+      const intro = settings().intro && !state.info.startHidden && !restored && !language;
       if (!intro) Intro.dismiss();
       if (!state.info.startHidden) await api.showWindow(); // hidden until now, so nothing half-drawn is seen
       if (intro) Intro.play(settings().introSound && !quiet());
       seasons.update();
       document.documentElement.dataset.ready = 'true';
       celebrate();
-      if (restored) hud('Everything is as it was then', 'check');
+      if (restored) hud(tr('Everything is as it was then'), 'check');
       reopenOwns();
       tellTaskbar();
       if (state.info.asked) onAsked(state.info.asked);
       else if (!Mobile.on) setTimeout(tourOnce, intro ? 3400 : 700);
-      if (Mobile.on) startPhone();
+      if (Mobile.on) startPhone(language);
     } catch (err) {
       console.error(err);
       Intro.dismiss();
-      document.body.innerHTML = `<div class="detail-empty" style="height:100vh"><strong>Ambren couldn’t start</strong><span>${esc(
+      document.body.innerHTML = tr`<div class="detail-empty" style="height:100vh"><strong>Ambren couldn’t start</strong><span>${esc(
         err && err.message
       )}</span></div>`;
       api.showWindow();
