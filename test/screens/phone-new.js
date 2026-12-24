@@ -15,7 +15,7 @@ const TEXTS = ['Schrijf één e-mail à la carte 🚀 voor {{name = Zoë, Åsa}}
           float: async (on, ask) => { window.__float.push([on, ask]); if (ask) window.__may = true; return { on: on && window.__may && !lock.on }; } } };
       if (!localStorage['prompt-vault-library']) localStorage.setItem('prompt-vault-library', JSON.stringify({ version: 1, categories: [], days: {}, prompts: [
         { id: 'a', title: 'Plain', content: 'Just text', favorite: true }, { id: 'b', title: 'Blank', content: 'Go to {{place}}' }, { id: 'c', title: 'Empty', content: '' }, { id: 'l', kind: 'link', title: 'Site', content: '', url: 'https://example.com/' }
-      ].map((x, i) => ({ createdAt: Date.now() - 9e6, updatedAt: Date.now() - i * 1e6, ...x })), settings: { welcomed: true, intro: false, tour: '9.9.9', startHome: true, buzz: true, tips: false } }));
+      ].map((x, i) => ({ createdAt: Date.now() - 9e6, updatedAt: Date.now() - i * 1e6, ...x })), settings: { welcomed: true, intro: false, tour: '2.5.0', startHome: true, buzz: true, tips: false } }));
     });
     await p.goto(`http://localhost:${server.address().port}/renderer/index.html`); await p.waitForSelector('[data-ready=true]'); await W(600);
     const lib = async () => { await W(600); return p.evaluate(() => JSON.parse(localStorage['prompt-vault-library'])); };

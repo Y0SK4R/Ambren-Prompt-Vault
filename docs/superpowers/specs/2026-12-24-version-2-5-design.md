@@ -1,6 +1,6 @@
 # Version 2.5: calmer and faster
 
-**Status:** waiting for approval. Only the crop fix is built. The user picked everything here from two lists after 2.4. How it works is a proposal.
+**Status:** approved and built, except saving only what changed (2). That was measured first: saving holds the page for about 1 ms with 500 prompts, and 36 ms with 3,000 on a slow computer, so it stays out. The user picked everything here from two lists after 2.4. How it works is a proposal.
 
 ## Why
 

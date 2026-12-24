@@ -3756,7 +3756,8 @@
 
       const submit = (value) => {
         const data = reader ? reader() : undefined;
-        if (validate && !validate(value, data, sheet)) return;
+        // Cancel always works.
+        if (value != null && validate && !validate(value, data, sheet)) return;
         finish(value === null || value === undefined ? null : { value, data });
       };
 
@@ -3909,7 +3910,7 @@
   }
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || 'Off' }).label;
-  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.4', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.5', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
 
   /** Ambren's own license, and those of everything in it. The texts are only loaded for this. */

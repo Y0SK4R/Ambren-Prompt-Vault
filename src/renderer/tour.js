@@ -13,6 +13,12 @@
     return `<div class="art-squares">${html}</div>`;
   };
   const NEWS = {
+    '2.5': [
+      { art: `<div class="art-icons">${I.ellipsis}${I.braces}${I.info}</div>`, title: 'Calmer to work in', text: 'The menu of a prompt is shorter: the rest is under More. Insert is a panel with tabs. And the date and the number of words wait behind one small button.' },
+      { art: `<div class="art-icons">${I.copy}${I.star}${I.phone}</div>`, title: 'Quicker on your phone', text: 'Let one tap copy a prompt, and put your favorites in a bubble over other apps. Both are in Settings, under General, and off until you want them.' },
+      { art: `<div class="art-icons">${I.qr}${I.camera}${I.person}</div>`, title: 'Give a prompt to a friend', text: 'It’s in the menu of a prompt, under More. They scan the code on your screen: on their phone, New and then Scan a Prompt.' },
+      { art: `<div class="art-icons">${I.undo}${I.bulb}${I.brush}</div>`, title: 'And also', text: 'Undo in more places, a softer dark mode, small tips that come only once, and you choose how strongly your phone vibrates.' }
+    ],
     '2.4': [
       { art: `<div class="art-icons">${I.gauge}${I.check}${I.pencil}</div>`, title: 'Check a prompt', text: 'A new panel shows what a strong prompt has and what’s still missing, points out filler and vague words, and keeps an eye on the length you set. Everything happens on your own device.' },
       { art: `<div class="art-icons">${I.braces}${I.table}${I.person}</div>`, title: 'More to insert', text: 'Blanks can now be choices, a slider or a large box. And there are ready-made roles and answer formats, tables, symbols, four marker colors, and a do and don’t list.' },

@@ -1165,16 +1165,23 @@
     return d.getTime();
   }
 
+  // Making one of these takes long, and a list needs many.
+  const formats = {};
+  const formatted = (d, o) => {
+    const key = JSON.stringify(o);
+    return (formats[key] = formats[key] || new Intl.DateTimeFormat([], o)).format(d);
+  };
+
   /** Apple Notes–style relative date: time today, "Yesterday", weekday, or date. */
   function formatDate(ts, now) {
     if (!ts) return '';
     const n = typeof now === 'number' ? now : Date.now();
     const days = Math.round((startOfDay(n) - startOfDay(ts)) / DAY);
     const d = new Date(ts);
-    if (days <= 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (days <= 0) return formatted(d, { hour: 'numeric', minute: '2-digit' });
     if (days === 1) return 'Yesterday';
-    if (days < 7) return d.toLocaleDateString([], { weekday: 'long' });
-    return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+    if (days < 7) return formatted(d, { weekday: 'long' });
+    return formatted(d, { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   /* ---------- import / merge ---------- */
