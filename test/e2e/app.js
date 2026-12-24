@@ -103,6 +103,10 @@ async function main() {
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(shots, 'welcome.png') });
   await page.click('.w-next');
+  await page.waitForSelector('#welcome[data-step=terms]');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(shots, 'welcome-terms.png') });
+  await page.click('.w-next');
   await page.fill('.w-name', 'Sam');
   await page.click('.w-next');
   for (const step of ['uses', 'bring', 'look', 'sounds', 'controls', 'try']) {
@@ -201,6 +205,20 @@ async function main() {
   await page.click('.box');
   await page.keyboard.press('Control+Enter');
   await until('the copy of a folded prompt', () => powershell('Get-Clipboard -Raw').replace(/\r/g, '') === '# Rules\nBe kind\n# Steps\n- [x] read');
+
+  /* copied with its formatting, for apps that can use it */
+  await page.evaluate(() => window.PVApi.copy('**bold** text', '<p><strong>bold</strong> text</p>'));
+  await until('the formatted copy', () => /<strong>bold<\/strong>/.test(powershell('Get-Clipboard -TextFormatType Html')));
+  assert.equal(powershell('Get-Clipboard -Raw'), '**bold** text');
+
+  /* the whole of your picture is kept, to choose another part of it later */
+  const portrait = { image: 'data:image/png;base64,iVBORw0KGgo=', at: { x: 0.5, y: 0.5, zoom: 1 } };
+  assert.deepEqual(await page.evaluate(async (v) => {
+    await window.PVApi.kept.save('portrait', v);
+    const back = await window.PVApi.kept.load('portrait');
+    await window.PVApi.kept.save('portrait', null);
+    return back;
+  }, portrait), portrait);
 
   /* a prompt in its own window */
   await page.keyboard.press('Control+o');

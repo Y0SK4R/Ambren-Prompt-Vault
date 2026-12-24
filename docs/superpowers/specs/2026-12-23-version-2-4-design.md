@@ -1,6 +1,6 @@
 # Version 2.4: better writing and a good start
 
-**Status:** waiting for approval. Nothing is built yet, except the Licenses page. The user picked features 1 to 16 earlier (see "Later" in the [2.2 plan](2026-12-23-version-2-2-design.md)), and 17 to 25 from a list after 2.3. The first steps, the picture and the combining are the user's own ideas. How it all works is a proposal.
+**Status:** approved and built. The user wanted all of it at once, without test versions. The user picked features 1 to 16 earlier (see "Later" in the [2.2 plan](2026-12-23-version-2-2-design.md)), and 17 to 25 from a list after 2.3. The first steps, the picture and the combining are the user's own ideas. How it all works is a proposal.
 
 ## Why
 
@@ -99,11 +99,10 @@ Everything works on both, except Alt with the arrow keys. A 2.3 device doesn't k
 1. Whatever comes up while trying 2.3 on the phone.
 2. Cropping the picture, the first steps on both, the terms, combining, and the version check between devices.
 3. Checking a prompt (12 to 16, 19), blanks and copying (1, 2, 21 to 23), roles and formats (17, 18).
-4. **First test files for the user**, Windows and Android.
-5. Font, dragging, roles, tables, symbols, highlighters, do and don't (6 to 11, 20).
-6. Pages, named versions, best chatbot (3 to 5), and safety (24, 25).
-7. **Second test files.** The Licenses page is checked in the real apps too.
-8. After an OK: one run on main, which scans, tests and publishes.
+4. Font, dragging, roles, tables, symbols, highlighters, do and don't (6 to 11, 20).
+5. Pages, named versions, best chatbot (3 to 5), and safety (24, 25).
+6. No test versions, as the user asked. Whatever turns up becomes 2.4.5.
+7. After an OK: one run on main, which scans, tests and publishes.
 
 ## Must be tested
 
