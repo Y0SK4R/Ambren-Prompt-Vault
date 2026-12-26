@@ -23,6 +23,7 @@
 
   let lib = null;
   let found = [];
+  let look = null;
   let at = 0;
   let filling = null; // the prompt whose blanks are being filled in
   let text = ''; // what's copied: the text of the prompt or of one of its pages
@@ -132,7 +133,9 @@
     done = true; // a key that's held down comes again
     await api.copy(filled ? PV.fillVariables(text, values) : text);
     send('used', { id: p.id });
-    if (lib.pastes && (await api.bar.paste().catch(() => false))) {
+    const went = lib.pastes ? await api.bar.paste().catch(() => 'failed') : 'none';
+    if (went !== 'none') {
+      if (went !== 'pasted') api.note.show({ text: tr('Copied, but not pasted'), detail: went === 'admin' ? tr('That program runs as administrator. Press Ctrl+V.') : tr('Press Ctrl+V to paste it yourself.'), look });
       close();
       return;
     }
@@ -186,6 +189,7 @@
   api.on('own', (m) => {
     if (m.to !== 'bar' || m.type !== 'library') return;
     lib = m.lib;
+    look = m.look;
     themeSheet.replaceSync(window.PVTheme.css(m.look, new Date()));
     if (!filling && !opened) search();
     if (wanted) {
@@ -260,7 +264,8 @@
       copy: async (text) => (window.__lastCopied = text),
       openLink: async (url) => (window.__lastOpened = url),
       showMain: (what) => (window.__main = what || {}),
-      bar: { ready: () => (window.__shown = true), hide: () => (window.__shown = false), paste: async () => !!window.__target && ((window.__pasted = window.__lastCopied), true) }
+      bar: { ready: () => (window.__shown = true), hide: () => (window.__shown = false), paste: async () => (window.__target === true ? ((window.__pasted = window.__lastCopied), 'pasted') : window.__target || 'none') },
+      note: { show: async (what) => channel.postMessage({ ...what, to: 'note' }) }
     };
   }
 

@@ -13,6 +13,10 @@
     return `<div class="art-squares">${html}</div>`;
   };
   const NEWS = {
+    '2.7.5': [
+      { art: `<div class="art-icons">${I.copy}${I.forward}${I.info}</div>`, pc: true, title: tr('It says so when it can’t paste'), text: tr('Windows doesn’t let Ambren type into a program that runs as administrator. Now a message tells you: the prompt is copied, and you press Ctrl + V yourself.') },
+      { art: `<div class="art-icons">${I.tray}${I.star}${I.copy}</div>`, phone: true, title: tr('Copy a prompt from any app'), text: tr('Add a button to Android’s quick settings: swipe down, tap it, and tap a favorite to copy it. It’s in Settings, under General. To save a text from another app, share it to Ambren.') }
+    ],
     '2.7': [
       { art: tr`<div class="art-bar"><div>${I.search}<b>email|</b></div><p class="on"><i></i>Polish my email</p><p><i></i>Reply to a customer</p></div>`, pc: true, title: tr('It pastes for you'), text: tr('Press {shortcut} while you’re typing somewhere, choose a prompt and press Enter. It appears right where you were. It’s never sent for you.') },
       { art: `<div class="art-icons">${I.copy}${I.forward}${I.tray}</div>`, pc: true, title: tr('Copy twice to save'), text: tr('Found a good prompt? Copy it with Ctrl + C and press C once more. Ambren saves it, with a title and a category, and you can undo it right away. Settings has other keys for it, under General.') }
@@ -66,14 +70,15 @@
 
   const short = (version) => String(version || '').split('.').slice(0, 2).join('.');
   /** The news of a version, and what came after the version you had: `seen`, '' if that was before there was news. */
+  const known = (version) => (NEWS[version] ? version : short(version));
   const newsFor = (version, seen) => {
     const all = Object.keys(NEWS); // newest first
-    const from = all.indexOf(short(version));
+    const from = all.indexOf(known(version));
     if (from < 0) return null;
-    // On a phone it's without what's only for Windows; a version can have nothing left then.
-    const here = (v) => NEWS[v].filter((p) => !p.pc || !window.PVMobile.on);
+    // Without what's only for the other kind of device; a version can have nothing left then.
+    const here = (v) => NEWS[v].filter((p) => !(window.PVMobile.on ? p.pc : p.phone));
     if (seen === undefined) return all.slice(from).map(here).find((pages) => pages.length);
-    const until = all.indexOf(short(seen));
+    const until = all.indexOf(known(seen));
     const pages = all.slice(from, until < 0 ? undefined : Math.max(until, from + 1)).flatMap(here);
     return pages.length ? pages : null;
   };

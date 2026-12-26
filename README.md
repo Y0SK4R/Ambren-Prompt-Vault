@@ -7,8 +7,8 @@
 <p align="center"><b>Your best prompts, always ready.</b><br>Save a prompt once. Find it in a second, fill in the blanks, and it's in your chatbot.</p>
 
 <p align="center">
-  <a href="https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.0/Ambren-Setup-2.7.0.exe"><img src="docs/download-windows.svg" width="280" alt="Download for Windows"></a>
-  <a href="https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.0/Ambren-2.7.0.apk"><img src="docs/download-android.svg" width="280" alt="Download for Android"></a>
+  <a href="https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.5/Ambren-Setup-2.7.5.exe"><img src="docs/download-windows.svg" width="280" alt="Download for Windows"></a>
+  <a href="https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.5/Ambren-2.7.5.apk"><img src="docs/download-android.svg" width="280" alt="Download for Android"></a>
 </p>
 
 <p align="center">Free and open source · No account · English and Spanish</p>
@@ -81,9 +81,9 @@ It also reads text from a photo, and has a widget, a bubble with your favorites 
 
 | | Download | Then |
 | --- | --- | --- |
-| **Windows** | [Ambren Setup](https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.0/Ambren-Setup-2.7.0.exe) | Open the file. |
-| **Windows, without installing** | [Ambren Portable](https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.0/Ambren-2.7.0-Portable.exe) | It just runs. |
-| **Android** | [Ambren .apk](https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.0/Ambren-2.7.0.apk) | Open it on your phone, and allow your browser to install apps when Android asks. |
+| **Windows** | [Ambren Setup](https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.5/Ambren-Setup-2.7.5.exe) | Open the file. |
+| **Windows, without installing** | [Ambren Portable](https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.5/Ambren-2.7.5-Portable.exe) | It just runs. |
+| **Android** | [Ambren .apk](https://github.com/Y0SK4R/prompt-vault/releases/download/v2.7.5/Ambren-2.7.5.apk) | Open it on your phone, and allow your browser to install apps when Android asks. |
 
 You need 64-bit Windows 10 or 11, or Android 14 or newer. All files and what's new are on the [release page](https://github.com/Y0SK4R/prompt-vault/releases/latest).
 

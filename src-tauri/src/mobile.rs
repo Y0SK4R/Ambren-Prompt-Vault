@@ -76,6 +76,12 @@ async fn phone_float(android: State<'_, Android>, on: bool, ask: bool) -> Result
     android.ask("float", json!({ "on": on, "ask": ask })).await
 }
 
+/// Asks Android to add the tile to the quick settings. Returns { there }.
+#[tauri::command]
+async fn phone_tile(android: State<'_, Android>) -> Result<Value, String> {
+    android.ask("tile", json!({})).await
+}
+
 /// Copies a text together with its formatting, for apps that can use it.
 #[tauri::command]
 async fn phone_copy(android: State<'_, Android>, text: String, html: String) -> Result<Value, String> {
@@ -306,6 +312,7 @@ fn main() {
             phone_buzz,
             phone_language,
             phone_float,
+            phone_tile,
             phone_copy,
             phone_bars,
             phone_lock,

@@ -12,8 +12,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.RemoteViews
+import android.widget.TextView
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,6 +76,31 @@ class Favorites : AppWidgetProvider() {
       views.setOnClickPendingIntent(R.id.head, open)
       views.setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(context, 2, open(context, "new"), changes or PendingIntent.FLAG_IMMUTABLE))
       manager.updateAppWidget(ids, views)
+    }
+
+    /** Puts the prompts in the list of the bubble and the tile. */
+    fun fill(view: View, tap: (JSONObject, View) -> Unit) {
+      val rows = view.findViewById<ViewGroup>(R.id.rows)
+      val all = list(view.context)
+      all.forEach { p ->
+        val row = LayoutInflater.from(view.context).inflate(R.layout.widget_row, rows, false)
+        row.findViewById<TextView>(R.id.title).text = p.optString("title")
+        row.findViewById<TextView>(R.id.words).text = p.optString("words")
+        row.findViewById<ImageView>(R.id.sign).setImageResource(if (p.has("text")) R.drawable.widget_copy else R.drawable.widget_open)
+        row.setOnClickListener { tap(p, row) }
+        rows.addView(row)
+      }
+      view.findViewById<View>(R.id.none).visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /** Copies one from that list, and shows it there. False when its blanks have to be filled in first. */
+    fun copy(context: Context, p: JSONObject, row: View): Boolean {
+      if (!p.has("text")) return false
+      context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Ambren", p.getString("text")))
+      used(context, p.optString("id"))
+      row.findViewById<TextView>(R.id.words).text = context.getString(R.string.copied)
+      row.findViewById<ImageView>(R.id.sign).setImageResource(R.drawable.widget_done)
+      return true
     }
 
     /** Opens Ambren itself; `what` is what the page should do there. */

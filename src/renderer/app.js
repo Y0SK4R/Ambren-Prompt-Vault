@@ -3954,7 +3954,7 @@
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || tr('Off') }).label.replace('Space', tr('Space'));
   const saveKeysLabel = () => (SAVE_KEYS.find((k) => k.value === settings().saveKeys) || { label: settings().saveKeys }).label;
-  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.7', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), saveKeys: settings().saveKeys && saveKeysLabel(), act: () => showLicenses() });
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.7.5', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), saveKeys: settings().saveKeys && saveKeysLabel(), act: () => showLicenses() });
   const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel(), saveKeys: settings().saveKeys === 'double' ? 'Ctrl C C' : settings().saveKeys && saveKeysLabel() });
 
   /** Ambren's own license, and those of everything in it. The texts are only loaded for this. */
@@ -5007,6 +5007,10 @@
       const l = e.target.closest('[data-lock]');
       if (l) {
         await pocket.pressLock(l);
+        return;
+      }
+      if (e.target.closest('[data-tile]')) {
+        await pocket.addTile();
         return;
       }
       if (e.target.closest('[data-float]')) {
