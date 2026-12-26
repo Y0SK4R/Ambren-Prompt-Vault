@@ -67,7 +67,10 @@ if (typeof module === 'object' && module.exports) require('./tongue');
       found = (s.match(/(?:https?:\/\/|www\.)[^\s<>"'`|]+/gi) || []).map((u) => {
         let url = u.replace(/[.,;:!?\]}*_]+$/, '');
         // "(see https://a.dev)" ends with a bracket that isn't part of the address.
-        while (url.endsWith(')') && url.split(')').length > url.split('(').length) url = url.slice(0, -1).replace(/[.,;:!?\]]+$/, '');
+        let extra = url.split(')').length - url.split('(').length;
+        let end = url.length;
+        for (; extra > 0 && url[end - 1] === ')'; extra--) for (end--; '.,;:!?]'.includes(url[end - 1]); ) end--;
+        url = url.slice(0, end);
         return normalizeUrl(url);
       });
     }

@@ -68,18 +68,18 @@
     ]
   };
 
-  const short = (version) => String(version || '').split('.').slice(0, 2).join('.');
+  /** Where the news of a version is: its own, or the latest before it. -1 when there was none yet. */
+  const place = (version) => (/^\d/.test(version) ? Object.keys(NEWS).findIndex((v) => v.localeCompare(version, 'en', { numeric: true }) <= 0) : -1);
   /** The news of a version, and what came after the version you had: `seen`, '' if that was before there was news. */
-  const known = (version) => (NEWS[version] ? version : short(version));
   const newsFor = (version, seen) => {
     const all = Object.keys(NEWS); // newest first
-    const from = all.indexOf(known(version));
+    const from = place(version);
     if (from < 0) return null;
     // Without what's only for the other kind of device; a version can have nothing left then.
     const here = (v) => NEWS[v].filter((p) => !(window.PVMobile.on ? p.pc : p.phone));
     if (seen === undefined) return all.slice(from).map(here).find((pages) => pages.length);
-    const until = all.indexOf(known(seen));
-    const pages = all.slice(from, until < 0 ? undefined : Math.max(until, from + 1)).flatMap(here);
+    const until = place(seen);
+    const pages = all.slice(from, until < 0 ? undefined : until).flatMap(here);
     return pages.length ? pages : null;
   };
 

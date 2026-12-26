@@ -14,6 +14,8 @@ module.exports=async({open,A,S})=>{for(const colorScheme of ['light','dark']){
   A.equal(await bar.evaluate(()=>window.__pasted),'Plan a trip to Rome.');A.equal((await lib()).prompts.find(x=>x.id==='a').useCount,1);
   // nothing to paste into: it's copied, and says so
   await bar.evaluate(()=>{window.__target=false;window.__pasted='';window.__bar({})});await bar.waitForTimeout(150);await bar.keyboard.type('plain');await bar.waitForTimeout(80);await bar.keyboard.press('Enter');await bar.waitForTimeout(100);A.match(await bar.textContent('.bar-foot'),/Copied/);await bar.waitForTimeout(500);A.deepEqual(await bar.evaluate(()=>[window.__pasted,window.__lastCopied,window.__shown]),['','Just a text.',false]);
+  // another program holds the clipboard: it says so, isn't stuck, and nothing counts as used
+  await bar.evaluate(()=>{Object.defineProperty(window,'__lastCopied',{configurable:true,set(){throw Error('busy')}});window.__bar({})});await bar.waitForTimeout(150);await bar.keyboard.type('plain');await bar.waitForTimeout(80);await bar.keyboard.press('Enter');await bar.waitForTimeout(100);A.match(await bar.textContent('.bar-foot'),/Couldn’t copy/);await bar.waitForTimeout(500);A.equal(await bar.evaluate(()=>{delete window.__lastCopied;return window.__shown}),false);A.equal((await lib()).prompts.find(x=>x.id==='b').useCount,2);
   const note=await small('note',440,100),shown=()=>note.evaluate(()=>window.__shown),says=()=>note.textContent('#note');
   // Windows doesn't allow it there: that's said, and it's copied
   for(const [how,said] of [['admin',/not pasted.*administrator.*Ctrl\+V/],['failed',/not pasted.*Ctrl\+V/]]){await bar.evaluate(h=>{window.__target=h;window.__lastCopied='';window.__bar({})},how);await bar.waitForTimeout(150);await bar.keyboard.type('plain');await bar.waitForTimeout(80);await bar.keyboard.press('Enter');await bar.waitForTimeout(200);
@@ -35,4 +37,6 @@ module.exports=async({open,A,S})=>{for(const colorScheme of ['light','dark']){
  // what's new
  const p=await open({},mk({tour:'2.6.0'}));await p.evaluate(()=>window.PVTour.newsFor('2.7.0','2.6.0').length).then(n=>A.equal(n,2));
  A.deepEqual(await p.evaluate(()=>{window.PVMobile.on=true;const r=[window.PVTour.newsFor('2.7.0','2.6.0'),window.PVTour.newsFor('2.7.0').length,window.PVTour.newsFor('2.7.0','2.5.0').length,window.PVTour.newsFor('2.7.5','2.7.0').length];window.PVMobile.on=false;return r}),[null,1,1,1]);
+ // a small version without news of its own doesn't repeat any
+ A.deepEqual(await p.evaluate(()=>[['2.7.6','2.7.5'],['2.7.7','2.7.6'],['2.7.6','2.7.0'],['2.7.6',undefined]].map(([v,seen])=>(window.PVTour.newsFor(v,seen)||[]).length)),[0,0,1,1]);
 };

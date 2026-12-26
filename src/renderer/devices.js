@@ -274,7 +274,7 @@
       const count = (list) => {
         const links = list.filter((x) => x.link).length;
         const prompts = list.length - links;
-        return [prompts && app.plural(prompts, 'prompt'), links && app.plural(links, 'link')].filter(Boolean).join(' and ');
+        return [prompts && app.plural(prompts, 'prompt'), links && app.plural(links, 'link')].filter(Boolean).join(tr(' and '));
       };
       const row = (key, title, hint) => `<div class="settings-row"><div class="lbl">${title}<small>${hint}</small></div><button class="switch on" data-join="${key}" role="switch" aria-checked="true" aria-label="${title}"></button></div>`;
       const how = { bring: true, give: true };
@@ -342,7 +342,7 @@
         } catch (err) {
           console.warn(err);
           trouble = said(err);
-          if (/different versions/.test(trouble) && !warned) {
+          if (/versi[oó]n/.test(trouble) && !warned) {
             warned = true;
             hud(tr('Update Ambren on both devices'), 'warn');
           }

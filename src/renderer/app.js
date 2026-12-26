@@ -1198,7 +1198,7 @@
     const cat = findCategory(p.categoryId);
     const off = to.filter((d) => (cat && cat.off) || window.PVSync.isApart(p, d.id));
     if (!off.length) return '';
-    return off.length === to.length ? tr`Only on this ${Mobile.on ? tr('phone') : tr('computer')}` : tr`Not on ${off.map((d) => d.name).join(' and ')}`;
+    return off.length === to.length ? tr`Only on this ${Mobile.on ? tr('phone') : tr('computer')}` : tr`Not on ${off.map((d) => d.name).join(tr(' and '))}`;
   }
 
   /** Shares it after all: one, everything in its category, or everything. */
@@ -2087,6 +2087,7 @@
     const p = findPrompt(m.from);
     if (m.type === 'closed') {
       owns.delete(m.from);
+      if (document.hidden) flush();
       return;
     }
     if (!owns.has(m.from)) owns.set(m.from, { sent: '', seen: 0 });
@@ -2119,7 +2120,7 @@
       if (m.item.at != null) markSpot(p, m.item.shown, m.item.at, m.item.page);
       touch(p);
     } else scheduleSave();
-    if (document.hidden) flush(); // timers are slow while the window is in the tray
+    if (document.hidden && Date.now() - changedAt > 1000) flush(); // timers are slow while the window is in the tray
     renderHome();
     renderList();
     if (selected() !== p || !state.editor) return;

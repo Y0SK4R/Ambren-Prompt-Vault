@@ -131,7 +131,13 @@
   async function copy(p, filled) {
     if (done) return;
     done = true; // a key that's held down comes again
-    await api.copy(filled ? PV.fillVariables(text, values) : text);
+    try {
+      await api.copy(filled ? PV.fillVariables(text, values) : text);
+    } catch (err) {
+      console.error(err); // another program can hold the clipboard
+      leave(tr('Couldn’t copy'), I.info);
+      return;
+    }
     send('used', { id: p.id });
     const went = lib.pastes ? await api.bar.paste().catch(() => 'failed') : 'none';
     if (went !== 'none') {

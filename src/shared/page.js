@@ -24,7 +24,7 @@
 
   function attributes(tag) {
     const out = {};
-    const re = /([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+    const re = /(?<![^\s"'<>/=])([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
     let m;
     while ((m = re.exec(tag))) {
       const name = m[1].toLowerCase();
