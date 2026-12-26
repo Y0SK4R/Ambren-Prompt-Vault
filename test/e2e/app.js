@@ -390,9 +390,9 @@ async function main() {
   /* in another program: Ctrl+C twice saves, and the quick bar pastes. Only reported, since another window can come in front here. */
   const pad = spawn('notepad.exe', [], { stdio: 'ignore' });
   try {
-    const keys = (k) => powershell(`Add-Type -AssemblyName System.Windows.Forms; (New-Object -ComObject WScript.Shell).AppActivate(${pad.pid}) | Out-Null; Start-Sleep -m 300; [Windows.Forms.SendKeys]::SendWait('${k}')`);
+    const keys = (...k) => powershell(`Add-Type -AssemblyName System.Windows.Forms; (New-Object -ComObject WScript.Shell).AppActivate(${pad.pid}) | Out-Null; Start-Sleep -m 300; ${k.map((x) => `[Windows.Forms.SendKeys]::SendWait('${x}'); Start-Sleep -m 100`).join('; ')}`);
     await wait(2500);
-    keys('Explain zebras to me^a^c^c');
+    keys('Explain zebras to me^a', '^c', '^c'); // as fast as a person: both in the same instant is missed
     await until('the message', () => windowVisible('Ambren: message'), 5000);
     photographScreen('saved.png');
     await until('the saved prompt', () => library().prompts.some((p) => p.content === 'Explain zebras to me'), 5000);
