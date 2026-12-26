@@ -14,6 +14,6 @@
 
 **Also**
 - Both are in the first steps and in What’s New, in English and Spanish
-- Updates keep working now that the project has another name on GitHub
+- The project has another name on GitHub, so version 2.6 and older can’t find this update by themselves. Download it once and install it over the old one: your prompts stay, and later updates come by themselves again
 
 **Download:** Ambren-Setup installs it on Windows, Ambren-Portable just runs. The .apk is for phones with Android 14 or newer; the two new things are only for Windows. The file called Prompt-Vault-Setup is the same installer, for version 2.0 to update itself.
