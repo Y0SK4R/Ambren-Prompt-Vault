@@ -2,9 +2,12 @@ package com.promptvault.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.StatusBarManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationAttributes
@@ -243,6 +246,20 @@ class AmbrenPlugin(private val activity: Activity) : Plugin(activity) {
     // Only for the quiet notification that comes with it. The bubble works without.
     if (on && args.ask) activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
     invoke.resolve(JSObject().put("on", on))
+  }
+
+  /** Android shows its own question whether the tile may be added to the quick settings. */
+  @Command
+  fun tile(invoke: Invoke) {
+    activity.getSystemService(StatusBarManager::class.java).requestAddTileService(
+      ComponentName(activity, Tile::class.java),
+      activity.getString(R.string.tile_name),
+      Icon.createWithResource(activity, R.drawable.icon_tile),
+      activity.mainExecutor,
+    ) { answer ->
+      if (answer >= StatusBarManager.TILE_ADD_REQUEST_ERROR_MISMATCHED_PACKAGE) invoke.reject("Android answered $answer.")
+      else invoke.resolve(JSObject().put("there", answer != StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED))
+    }
   }
 
   /* ---------- pictures and files ---------- */

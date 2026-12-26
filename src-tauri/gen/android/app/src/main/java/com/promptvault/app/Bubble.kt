@@ -6,8 +6,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -25,12 +23,9 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
-import android.widget.ImageView
-import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.hypot
 import org.json.JSONObject
@@ -128,8 +123,8 @@ class Bubble : Service() {
   }
 
   // Its own look, also when the phone turns dark while it's there.
-  private fun inflate(layout: Int, into: ViewGroup? = null) =
-    LayoutInflater.from(ContextThemeWrapper(createConfigurationContext(resources.configuration), R.style.Theme_prompt_vault)).inflate(layout, into, false)
+  private fun inflate(layout: Int) =
+    LayoutInflater.from(ContextThemeWrapper(createConfigurationContext(resources.configuration), R.style.Theme_prompt_vault)).inflate(layout, null, false)
 
   /* ---------- the button ---------- */
 
@@ -211,17 +206,7 @@ class Bubble : Service() {
   private fun open() {
     if (Lock.isOn(this)) return stopSelf()
     val view = inflate(R.layout.bubble_list)
-    val rows = view.findViewById<ViewGroup>(R.id.rows)
-    val all = Favorites.list(this)
-    all.forEach { p ->
-      val row = inflate(R.layout.widget_row, rows)
-      row.findViewById<TextView>(R.id.title).text = p.optString("title")
-      row.findViewById<TextView>(R.id.words).text = p.optString("words")
-      row.findViewById<ImageView>(R.id.sign).setImageResource(if (p.has("text")) R.drawable.widget_copy else R.drawable.widget_open)
-      row.setOnClickListener { use(p, row) }
-      rows.addView(row)
-    }
-    view.findViewById<View>(R.id.none).visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+    Favorites.fill(view, ::use)
     view.findViewById<View>(R.id.head).setOnClickListener {
       close()
       startActivity(Favorites.open(this))
@@ -254,16 +239,11 @@ class Bubble : Service() {
   }
 
   private fun use(p: JSONObject, row: View) {
-    val id = p.optString("id")
-    if (!p.has("text")) {
+    if (!Favorites.copy(this, p, row)) {
       close()
-      startActivity(Favorites.open(this, "copy", id))
+      startActivity(Favorites.open(this, "copy", p.optString("id")))
       return
     }
-    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Ambren", p.getString("text")))
-    Favorites.used(this, id)
-    row.findViewById<TextView>(R.id.words).text = getString(R.string.copied)
-    row.findViewById<ImageView>(R.id.sign).setImageResource(R.drawable.widget_done)
     later.removeCallbacksAndMessages(null)
     later.postDelayed(::close, 700)
   }

@@ -88,3 +88,10 @@ test('pageTitle keeps names short and skips empty ones like "Homepage"', () => {
   assert.equal(t('Docs | Array.prototype.map() and everything about it', 'https://a.com/map'), 'Docs | Array.prototype.map() and everything about it');
   assert.equal(t(undefined), '');
 });
+
+test('findUrls leaves out brackets around an address, however many there are', () => {
+  const started = Date.now();
+  assert.deepEqual(L.findUrls('https://a.dev/x' + ')'.repeat(50000)), ['https://a.dev/x']);
+  assert.ok(Date.now() - started < 500, `${Date.now() - started} ms`);
+  assert.deepEqual(L.findUrls('(see https://a.dev/b_(c).), https://a.dev/d).!)'), ['https://a.dev/b_(c)', 'https://a.dev/d']);
+});

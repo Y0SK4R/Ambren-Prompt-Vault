@@ -649,11 +649,11 @@ fn bar_hide(win: WebviewWindow) {
     window::hide_bar(&win);
 }
 
-/// Puts the quick bar away and pastes into the program that was used before it. False when it couldn't.
+/// Pastes into the program that was used before the quick bar, and puts the bar away when that worked. See `keys::paste_into`.
 #[tauri::command]
-async fn bar_paste(win: WebviewWindow) -> bool {
-    let done = tauri::async_runtime::spawn_blocking(|| keys::paste_into(window::BEFORE.load(Ordering::Relaxed))).await.unwrap_or(false);
-    if done {
+async fn bar_paste(win: WebviewWindow) -> &'static str {
+    let done = tauri::async_runtime::spawn_blocking(|| keys::paste_into(window::BEFORE.load(Ordering::Relaxed))).await.unwrap_or("failed");
+    if done == "pasted" {
         window::hide_bar(&win);
     }
     done

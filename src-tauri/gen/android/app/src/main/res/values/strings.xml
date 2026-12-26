@@ -18,5 +18,6 @@
     <string name="put_away">Put away</string>
     <string name="put_away_action">Put Away</string>
     <string name="open_ambren">Open Ambren</string>
+    <string name="tile_name">Copy a prompt</string>
     <string name="hello_world">Hello World!</string>
 </resources>

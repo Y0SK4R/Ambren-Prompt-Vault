@@ -167,7 +167,7 @@
     const keep = (html) => `\u0001${kept.push(html) - 1}\u0001`;
     return esc(text)
       .replace(/`([^`]+)`/g, (_, c) => keep(`<code>${c}</code>`))
-      .replace(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_, t, url) => keep(`<a href="${url}">`) + t + keep('</a>'))
+      .replace(/\[([^[\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_, t, url) => keep(`<a href="${url}">`) + t + keep('</a>'))
       .replace(/\*\*(?=\S)([^*]+?)(?<=\S)\*\*/g, '<strong>$1</strong>')
       .replace(/(?<![\w*])\*(?=[^\s*])([^*]+?)(?<=[^\s*])\*(?![\w*])/g, '<em>$1</em>')
       .replace(/(?<!\w)_(?=[^\s_])([^_]+?)(?<=[^\s_])_(?!\w)/g, '<em>$1</em>')
@@ -254,7 +254,7 @@
         out.push(
           s
             .replace(/`([^`]+)`/g, '$1')
-            .replace(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '$1 ($2)')
+            .replace(/\[([^[\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '$1 ($2)')
             .replace(/\*\*(?=\S)([^*]+?)(?<=\S)\*\*/g, '$1')
             .replace(/(?<![\w*])\*(?=[^\s*])([^*]+?)(?<=[^\s*])\*(?![\w*])/g, '$1')
             .replace(/(?<!\w)_(?=[^\s_])([^_]+?)(?<=[^\s_])_(?!\w)/g, '$1')

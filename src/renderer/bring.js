@@ -28,7 +28,7 @@
         const on = found.filter((x) => x.on);
         const prompts = on.filter((x) => x.kind === 'prompt').length;
         const links = on.length - prompts;
-        const counts = [prompts && plural(prompts, 'prompt'), links && plural(links, 'link')].filter(Boolean).join(' and ');
+        const counts = [prompts && plural(prompts, 'prompt'), links && plural(links, 'link')].filter(Boolean).join(tr(' and '));
         body.querySelector('.bring-sum').textContent = found.length ? tr`${counts || tr('Nothing')} from ${plural(texts.length, 'file')}. Check the names and places, then add them.` : tr('There’s no text in there that could be a prompt or a link.');
         body.querySelector('.bring-list').innerHTML = texts
           .map((file, n) => {

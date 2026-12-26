@@ -233,7 +233,8 @@
 
     /* ---------- the bubble over other apps ---------- */
 
-    const floatHtml = tr`<div class="settings-row"><div class="lbl">Floating bubble<small>Your favorites over other apps: tap it, then tap a prompt to copy it. Drag it down to put it away until you open Ambren again.</small></div><button class="switch" data-float role="switch" aria-label="Floating bubble"></button></div>`;
+    const floatHtml = tr`<div class="settings-row"><div class="lbl">Floating bubble<small>Your favorites over other apps: tap it, then tap a prompt to copy it. Drag it down to put it away until you open Ambren again.</small></div><button class="switch" data-float role="switch" aria-label="Floating bubble"></button></div>
+      <div class="settings-row"><div class="lbl">Button in quick settings<small>Swipe down from the top of the screen in any app, tap Copy a prompt, and choose one of your favorites.</small></div><button class="btn" data-tile>Add</button></div>`;
     let floatRow = null;
 
     function drawFloat() {
@@ -263,6 +264,15 @@
       drawFloat();
     }
 
+    async function addTile() {
+      try {
+        if ((await api.phone.tile()).there) hud(tr('It’s in your quick settings'), 'check');
+      } catch (err) {
+        console.error(err);
+        app.alert(tr('Couldn’t add the button'), tr('You can add it yourself: swipe down from the top of the screen, edit the buttons, and drag Copy a prompt to them.'));
+      }
+    }
+
     const me = {
       received,
       arrivals,
@@ -284,6 +294,7 @@
         drawFloat();
       },
       pressFloat,
+      addTile,
       mountLock(el) {
         rows = el;
         drawLock();

@@ -158,7 +158,8 @@
   });
 
   // {{ name }}, {{ name: number }} or {{ name | hint }}: any characters except braces and newlines.
-  const VAR_SOURCE = '\\{\\{\\s*([^{}\\n]+?)\\s*\\}\\}';
+  // What's in it begins and ends with something other than a space, so there's only one way to read a long row of spaces.
+  const VAR_SOURCE = '\\{\\{\\s*([^\\s{}](?:[^{}\\n]*[^\\s{}])?)\\s*\\}\\}';
 
   function uid() {
     const c = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
@@ -265,8 +266,8 @@
 
   /* ---------- private comments ---------- */
 
-  // %% only for me %%: the spaces are needed, so that code such as "%%i" or "100%%" is left alone.
-  const COMMENT_SOURCE = '%%(?=\\s)[\\s\\S]*?\\s%%(?![%\\w])';
+  // %% only for me %%: the spaces are needed, so that code such as "%%i" or "100%%" is left alone. It ends at the first end there is.
+  const COMMENT_SOURCE = '%%(?=\\s)(?:(?!\\s%%(?![%\\w]))[\\s\\S])*\\s%%(?![%\\w])';
 
   function splitComments(text) {
     const s = str(text);

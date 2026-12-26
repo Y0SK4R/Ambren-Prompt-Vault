@@ -1574,7 +1574,19 @@
     'Copy twice to save': 'Copia dos veces para guardar',
     'Found a good prompt? Copy it with Ctrl + C and press C once more. Ambren saves it, with a title and a category, and you can undo it right away. Settings has other keys for it, under General.': '¿Encontraste un buen prompt? Cópialo con Ctrl + C y pulsa C otra vez. Ambren lo guarda, con un título y una categoría, y puedes deshacerlo enseguida. En Ajustes, en General, hay otras teclas para esto.',
     'email|': 'correo|',
-    'Reply to a customer': 'Responder a un cliente'
+    'Reply to a customer': 'Responder a un cliente',
+    'Copied, but not pasted': 'Copiado, pero no pegado',
+    'That program runs as administrator. Press Ctrl+V.': 'Se ejecuta como administrador. Pulsa Ctrl+V.',
+    'Press Ctrl+V to paste it yourself.': 'Pulsa Ctrl+V para pegarlo.',
+    'Button in quick settings': 'Botón en los ajustes rápidos',
+    'Swipe down from the top of the screen in any app, tap Copy a prompt, and choose one of your favorites.': 'En cualquier app, desliza desde arriba de la pantalla, toca Copiar un prompt y elige uno de tus favoritos.',
+    'It’s in your quick settings': 'Está en tus ajustes rápidos',
+    'Couldn’t add the button': 'No se pudo añadir el botón',
+    'You can add it yourself: swipe down from the top of the screen, edit the buttons, and drag Copy a prompt to them.': 'Puedes añadirlo tú: desliza desde arriba de la pantalla, edita los botones y arrastra Copiar un prompt con ellos.',
+    'It says so when it can’t paste': 'Avisa cuando no puede pegar',
+    'Windows doesn’t let Ambren type into a program that runs as administrator. Now a message tells you: the prompt is copied, and you press Ctrl + V yourself.': 'Windows no deja que Ambren escriba en un programa que se ejecuta como administrador. Ahora un mensaje te avisa: el prompt está copiado, y pulsas Ctrl + V.',
+    'Copy a prompt from any app': 'Copia un prompt desde cualquier app',
+    'Add a button to Android’s quick settings: swipe down, tap it, and tap a favorite to copy it. It’s in Settings, under General. To save a text from another app, share it to Ambren.': 'Añade un botón a los ajustes rápidos de Android: desliza, tócalo y toca un favorito para copiarlo. Está en Ajustes, en General. Para guardar un texto de otra app, compártelo con Ambren.'
   };
 
   root.PVSpanish = PVSpanish;

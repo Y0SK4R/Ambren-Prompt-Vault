@@ -387,33 +387,53 @@ async function main() {
   }
   await until('the quick bar to go away', () => !windowVisible('Ambren: find'));
 
-  /* in another program: Ctrl+C twice saves, and the quick bar pastes. Only reported, since another window can come in front here. */
-  const pad = spawn('notepad.exe', [], { stdio: 'ignore' });
+  /* into another program: a field in a browser, and a box like that of a chat app. No release without this. */
+  const edge = await chromium.launch({ channel: 'msedge', headless: false });
+  const site = await edge.newPage();
+  await site.setContent(`<title>Insert test</title><textarea id="field"></textarea><div id="chat" contenteditable style="border:1px solid;min-height:60px"></div>
+    <script>window.sent = 0; chat.addEventListener('keydown', (e) => e.key === 'Enter' && sent++);</script>`);
+  const keys = (...k) =>
+    powershell(`Add-Type -AssemblyName System.Windows.Forms; (New-Object -ComObject WScript.Shell).AppActivate('Insert test') | Out-Null; Start-Sleep -m 400; ${k.map((x) => `[Windows.Forms.SendKeys]::SendWait('${x}'); Start-Sleep -m 100`).join('; ')}`);
+  const said = (box) => site.evaluate((id) => (document.getElementById(id).value ?? document.getElementById(id).innerText).trim(), box);
+  for (const box of ['field', 'chat']) {
+    // Another window can come in front on this computer, so it may try again.
+    for (let left = 3; (await said(box)) !== '2 ideas'; left--) {
+      assert.ok(left, `nothing was pasted into the ${box}`);
+      await site.click(`#${box}`);
+      keys();
+      hotkey();
+      try {
+        await until('the quick bar', () => windowVisible('Ambren: find'), 5000);
+        await bar.keyboard.type('windows prompt');
+        await wait(300);
+        await bar.keyboard.press('Enter');
+        await until('the pasted prompt', async () => (await said(box)) === '2 ideas', 5000);
+      } catch (err) {
+        console.log(`::warning::Pasting into the ${box}: ${err.message}`);
+        photographScreen(`not-pasted-${box}-${left}.png`);
+        if (windowVisible('Ambren: find')) await bar.keyboard.press('Escape');
+        await wait(500);
+      }
+    }
+  }
+  assert.equal(await site.evaluate(() => window.sent), 0, 'it never sends');
+  photographScreen('pasted.png');
+  console.log('Pasting into a browser and a chat box works.');
+
+  /* Ctrl+C twice saves. Only reported. */
   try {
-    const keys = (k) => powershell(`Add-Type -AssemblyName System.Windows.Forms; (New-Object -ComObject WScript.Shell).AppActivate(${pad.pid}) | Out-Null; Start-Sleep -m 300; [Windows.Forms.SendKeys]::SendWait('${k}')`);
-    await wait(2500);
-    keys('Explain zebras to me^a^c^c');
+    await site.fill('#field', 'Explain zebras to me');
+    await site.click('#field');
+    keys('^a', '^c', '^c'); // as fast as a person: both in the same instant is missed
     await until('the message', () => windowVisible('Ambren: message'), 5000);
     photographScreen('saved.png');
     await until('the saved prompt', () => library().prompts.some((p) => p.content === 'Explain zebras to me'), 5000);
-    keys('{DEL}');
-    hotkey();
-    await until('the quick bar', () => windowVisible('Ambren: find'), 5000);
-    await bar.keyboard.type('windows prompt');
-    await wait(300);
-    await bar.keyboard.press('Enter');
-    await wait(2500);
-    photographScreen('pasted.png');
-    powershell("Set-Clipboard -Value 'none'");
-    keys('^a^c');
-    assert.equal(powershell('Get-Clipboard -Raw'), '2 ideas');
-    console.log('Saving from and pasting into another program works.');
+    console.log('Saving from another program works.');
   } catch (err) {
-    console.log(`::warning::Saving from or pasting into another program: ${err.message}`);
-    if (windowVisible('Ambren: find') && bar) await bar.keyboard.press('Escape');
-  } finally {
-    pad.kill();
+    console.log(`::warning::Saving from another program: ${err.message}`);
+    photographScreen('not-saved.png');
   }
+  await edge.close();
   await page.evaluate(() => window.PVApi.showMain());
   await until('the window to return', () => windowVisible());
   await until('the dock on the desktop to go away', () => !windowVisible('Ambren: dock'));

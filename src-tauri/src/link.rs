@@ -76,12 +76,9 @@ mod text {
     }
 }
 
-/// Written completely or not at all.
 fn save<T: Serialize>(file: &Path, value: &T) -> io::Result<()> {
     fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))?;
-    let tmp = file.with_extension("tmp");
-    fs::write(&tmp, serde_json::to_vec(value)?)?;
-    fs::rename(tmp, file)
+    crate::store::replace(file, &serde_json::to_vec(value)?)
 }
 
 /* ---------- messages ---------- */

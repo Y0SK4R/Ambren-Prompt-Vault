@@ -93,7 +93,7 @@
       open: (id) => invoke('bar_open', { id: id || null }),
       ready: () => invoke('bar_ready'),
       hide: () => invoke('bar_hide'),
-      /** Pastes what was copied into the program that was used before. False when that wasn't possible. */
+      /** Pastes what was copied into the program that was used before: 'pasted', 'none', 'admin' (Windows doesn't allow it there) or 'failed'. */
       paste: () => invoke('bar_paste')
     },
     // A short message on top of other programs: { text, detail, color, id, undo, look }.
@@ -142,6 +142,8 @@
         language: (language) => invoke('phone_language', { language }),
         /** The bubble over other apps. Resolves to { on }; `ask` opens Android's page for that when it isn't allowed. */
         float: (on, ask) => invoke('phone_float', { on, ask }),
+        /** Android asks whether the tile may be added. Resolves to { there }. */
+        tile: () => invoke('phone_tile'),
         bars: (dark) => invoke('phone_bars', { dark }),
         /** Changes the fingerprint lock. Resolves to how it is after that: { on, after, able }. */
         lock: (on, after) => invoke('phone_lock', { on, after }),

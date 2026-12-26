@@ -399,3 +399,24 @@ test('the settings of 2.2 have safe values', () => {
   assert.equal(s({ picture: 'data:image/svg+xml;base64,AAAA' }).picture, '');
   assert.equal(s({ settingsPage: 'x', voiceModel: 'fast' }).voiceModel, 'fast');
 });
+
+test('a text that nobody would write doesn’t keep the app busy', () => {
+  const started = Date.now();
+  for (const text of ['{{' + ' '.repeat(20000), '{{a' + ' '.repeat(20000) + '= b', '{{ '.repeat(7000)]) {
+    PV.extractBlanks(text);
+    PV.fillVariables(text, {});
+    PV.suggestTitle(text);
+  }
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+  assert.deepEqual(PV.extractBlanks('{{  a b  }} {{c}} {{ }} {{d\ne}}').map((b) => b.name), ['a b', 'c']);
+  assert.equal(PV.fillVariables('{{  a b  }}{{c}} {{ }}', { 'a b': '1', c: '2' }), '12 {{ }}');
+});
+
+test('what’s between two private comments is copied', () => {
+  assert.equal(PV.stripComments('%% note %% Write a poem.\n\nAbout {{topic}}.\n\n%% other %%\nEnd'), 'Write a poem.\n\nAbout {{topic}}.\n\nEnd');
+  assert.equal(PV.plainText('%% a %% hello %% b %%\nx'), 'hello\nx');
+  assert.equal(PV.stripComments('a %% one\ntwo %% b 100%% %%i'), 'a b 100%% %%i');
+  const started = Date.now();
+  PV.stripComments('%% a\n'.repeat(12000));
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});

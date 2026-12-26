@@ -5,7 +5,8 @@
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde_json::Value;
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -48,6 +49,20 @@ fn read(file: &Path) -> Read {
             _ => Read::Unreadable,
         },
     }
+}
+
+/// Really on the disk when it returns. Without that, a power cut can leave an empty file under the new name.
+fn put(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut f = fs::File::create(file)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+
+/// Written completely or not at all.
+pub fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let tmp = file.with_extension("tmp");
+    put(&tmp, bytes)?;
+    fs::rename(tmp, file)
 }
 
 impl Store {
@@ -107,9 +122,7 @@ impl Store {
             return fs::remove_file(file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
         }
         fs::create_dir_all(&self.dir)?;
-        let tmp = file.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_vec(value)?)?;
-        fs::rename(tmp, file)
+        replace(&file, &serde_json::to_vec(value)?)
     }
 
     fn peer(&self, id: &str) -> Option<PathBuf> {
@@ -130,11 +143,9 @@ impl Store {
             return fs::remove_file(file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
         }
         fs::create_dir_all(self.dir.join("devices"))?;
-        let tmp = file.with_extension("tmp");
         let mut zip = GzEncoder::new(Vec::new(), Compression::default());
         serde_json::to_writer(&mut zip, value)?;
-        fs::write(&tmp, zip.finish()?)?;
-        fs::rename(tmp, file)
+        replace(&file, &zip.finish()?)
     }
 
     /// Everything this app wrote here: the library, versions, backups and what it knows of other devices.
@@ -154,13 +165,13 @@ impl Store {
     fn write(&self, json: &[u8]) -> io::Result<()> {
         let (file, tmp) = (self.file(), self.dir.join("library.json.tmp"));
         fs::create_dir_all(&self.dir)?;
-        fs::write(&tmp, json)?;
+        put(&tmp, json)?;
         if file.exists() {
             let _ = fs::copy(&file, self.backup()); // best effort
         }
         if fs::rename(&tmp, &file).is_err() {
             // Another program may briefly lock the file; write to it directly instead.
-            fs::write(&file, json)?;
+            put(&file, json)?;
             let _ = fs::remove_file(&tmp);
         }
         Ok(())

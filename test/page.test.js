@@ -41,3 +41,9 @@ test('text and corners only come in the sizes that styles.css names', () => {
     [...css.matchAll(/var\((--[tr]-\d+)\)/g)].forEach((m) => assert.ok(fs.readFileSync(path.join(__dirname, '../src/renderer/styles.css'), 'utf8').includes(`${m[1]}: `), `${f}: ${m[1]}`));
   });
 });
+
+test('a page made to be slow is read quickly', () => {
+  const started = Date.now();
+  parsePreview(`<meta ${'a'.repeat(3900)}>`.repeat(380), 'https://a.dev/');
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
