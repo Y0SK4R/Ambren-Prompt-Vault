@@ -1,5 +1,5 @@
 /*
- * The quick bar: a small window that finds a prompt and copies it, from anywhere in Windows. The
+ * The quick bar: a small window that finds a prompt and pastes it, from anywhere in Windows. The
  * main page keeps the library and sends a copy of it each time the bar comes up.
  */
 (function () {
@@ -55,7 +55,7 @@
       .map((x, i) => `<div class="bar-row" role="option" id="r${i}" data-row="${i}" aria-selected="${i === at}"><span class="dot c-gray"></span><div class="grow"><strong>${esc(x.name)}</strong><span>${esc(PV.plainText(PV.pageText(opened, i)).trim().slice(0, 200) || tr('Empty', 'state'))}</span></div><small>${i ? '' : esc(PV.displayTitle(opened))}</small></div>`)
       .join('');
     find.setAttribute('aria-activedescendant', `r${at}`);
-    hints([['Enter', tr('Copy this page')]]);
+    hints([['Enter', lib.pastes ? tr('Paste this page') : tr('Copy this page')]]);
   }
 
   function draw() {
@@ -73,7 +73,7 @@
     if (!found.length) list.innerHTML = `<p class="bar-none">${find.value.trim() ? tr('Nothing found') : tr('Your prompts will be here')}</p>`;
     find.setAttribute('aria-activedescendant', found.length ? `r${at}` : '');
     const p = found[at];
-    hints(!p ? [] : PV.isLink(p) ? [['Enter', tr('Open')], ['Ctrl Enter', tr('Show in app')]] : [['Enter', PV.pagesOf(p).length ? tr('Choose a page') : PV.extractBlanks(p.content).length ? tr('Fill in and copy') : tr('Copy')], ['Ctrl Enter', tr('Show in app')]]);
+    hints(!p ? [] : PV.isLink(p) ? [['Enter', tr('Open')], ['Ctrl Enter', tr('Show in app')]] : [['Enter', PV.pagesOf(p).length ? tr('Choose a page') : PV.extractBlanks(p.content).length ? lib.pastes ? tr('Fill in and paste') : tr('Fill in and copy') : lib.pastes ? tr('Paste') : tr('Copy')], ['Ctrl Enter', tr('Show in app')]]);
   }
 
   const hints = (keys) => (foot.innerHTML = keys.concat([['Esc', filling || opened ? tr('Back') : tr('Close')]]).map(([k, what]) => `<span>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}${what}</span>`).join(''));
@@ -100,7 +100,7 @@
       values[b.name] = window.PVBlanks.start(b, b.kind === 'yesno' ? 'yes' : '');
       box.append(window.PVBlanks.row(b, values[b.name], (v) => (values[b.name] = v)));
     });
-    hints([['Enter', tr('Copy')], ['Tab', tr('Next')]]);
+    hints([['Enter', lib.pastes ? tr('Paste') : tr('Copy')], ['Tab', tr('Next')]]);
     box.querySelector('input, select, textarea, button').focus();
   }
 
@@ -128,8 +128,14 @@
   /* ---------- actions ---------- */
 
   async function copy(p, filled) {
+    if (done) return;
+    done = true; // a key that's held down comes again
     await api.copy(filled ? PV.fillVariables(text, values) : text);
     send('used', { id: p.id });
+    if (lib.pastes && (await api.bar.paste().catch(() => false))) {
+      close();
+      return;
+    }
     leave(tr('Copied'), I.tick);
   }
 
@@ -254,7 +260,7 @@
       copy: async (text) => (window.__lastCopied = text),
       openLink: async (url) => (window.__lastOpened = url),
       showMain: (what) => (window.__main = what || {}),
-      bar: { ready: () => (window.__shown = true), hide: () => (window.__shown = false) }
+      bar: { ready: () => (window.__shown = true), hide: () => (window.__shown = false), paste: async () => !!window.__target && ((window.__pasted = window.__lastCopied), true) }
     };
   }
 

@@ -1,6 +1,6 @@
 [package]
 name = "prompt-vault"
-version = "2.6.0"
+version = "2.7.0"
 description = "Save, organize and quickly copy your AI chatbot prompts and useful links."
 license = "GPL-3.0-only"
 edition = "2021"
@@ -48,7 +48,7 @@ rten-tensor = "0.28"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 # The same versions as Tauri's own.
 webview2-com = "0.39"
 windows-core = "0.62"

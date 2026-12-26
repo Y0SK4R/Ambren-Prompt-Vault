@@ -6,7 +6,7 @@ module.exports=async({open,A,S})=>{
  const prompts=Array.from({length:14},(_,i)=>({id:'p'+i,title:'Prompt number '+i,content:'Please write something nice about topic '+i,categoryId:i%2?'a':'b',favorite:i%5==0,createdAt:i==9?ago:now-i*D,updatedAt:now-i*D,lastUsedAt:i<5?now-i*D:null}));
  const lib={categories:cats,prompts,days,uses:{[k(ago).slice(0,7)]:{p2:14,p3:2}},settings:{startHome:true,intro:false,name:'Sam',dockRest:-1,seasonal:false,goal:4}};
  const p=await open({deviceScaleFactor:1},lib);await p.waitForTimeout(500);await p.screenshot({path:S+'/m-home.png'});
- await p.mouse.move(500,150);await p.mouse.move(520,152);await p.mouse.wheel(0,100);await p.waitForTimeout(700);await p.screenshot({path:S+'/m-full.png'});
+ await p.hover('.cal-words');await p.mouse.wheel(0,100);await p.waitForTimeout(700);await p.screenshot({path:S+'/m-full.png'});
  A(await p.locator('.cal-full.open').count());
  await p.locator(`[data-day="${k(now)}"]`).click();await p.waitForTimeout(450);
  await p.fill('[data-note]','Started my thesis');await p.waitForTimeout(400);

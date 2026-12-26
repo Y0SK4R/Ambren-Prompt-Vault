@@ -19,7 +19,7 @@
       copied: [
         ['star', !p.favorite && p.useCount >= 5, tr('You copy this one often. Give it a star, and it’s always quick to find.'), phone ? tr('It’s in the widget then too') : tr('The star is at the top of the prompt')],
         ['oneTap', phone && !s.oneTap && copies >= 12, tr('You can copy a prompt with one tap.'), tr('Settings, General'), 'general'],
-        ['bar', !phone && !!s.hotkey && s.hotkeyOpens === 'bar' && copies >= 12, tr('You can find and copy a prompt without leaving what you’re doing.'), 'shortcut']
+        ['bar', !phone && !!s.hotkey && s.hotkeyOpens === 'bar' && copies >= 12, tr('You can find a prompt and paste it without leaving what you’re doing.'), 'shortcut']
       ]
     };
     return all[when].find(([id, fits]) => fits && !s.tipsSeen.includes(id)) || null;

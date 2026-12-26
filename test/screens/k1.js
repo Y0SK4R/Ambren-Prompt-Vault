@@ -6,7 +6,7 @@ module.exports=async({open,A,S})=>{
  for(let i=0;i<5;i++)prompts.push({id:'l'+i,kind:'link',url:'https://example'+i+'.com/',title:'Link '+i,rating:i,createdAt:now,updatedAt:now});
  const lib={categories:cats,prompts,days,settings:{startHome:true,intro:false,name:'Sam',dockRest:-1,seasonal:false,lastWrite:{id:'p3',at:44,when:now-7e6,words:'Please write something nice about topic 3\n\nThen a second line with more words that'}}};
  const p=await open({deviceScaleFactor:1},lib);await p.waitForTimeout(500);await p.screenshot({path:S+'/k-home.png'});
- await p.mouse.move(500,200);await p.mouse.move(520,190);await p.mouse.wheel(0,100);await p.waitForTimeout(600);await p.screenshot({path:S+'/k-full.png'});
+ await p.hover('.cal-words');await p.mouse.wheel(0,100);await p.waitForTimeout(600);await p.screenshot({path:S+'/k-full.png'});
  A(await p.locator('.cal-full.open').count());
  await p.locator('.cal-full [data-day="'+k(now)+'"]').click();await p.waitForTimeout(450);await p.screenshot({path:S+'/k-day.png'});
  await p.keyboard.press('Escape');await p.waitForTimeout(400);A(!await p.locator('.cal-full.open').count());

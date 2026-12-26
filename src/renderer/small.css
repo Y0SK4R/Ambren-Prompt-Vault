@@ -1,4 +1,4 @@
-/* The quick bar and the dock on the desktop: windows that are nothing but one piece of glass. */
+/* The quick bar, the dock on the desktop and the short message: windows that are nothing but one piece of glass. */
 
 .small,
 .small body {
@@ -10,7 +10,7 @@
   justify-content: center;
 }
 
-:is(#bar, #desk) {
+:is(#bar, #desk, #note) {
   /* Nothing in Windows blurs what's behind a window like this, so it's solid. */
   background: var(--elevated);
   box-shadow: 0 0 0 0.5px var(--separator-strong), inset 0 1px 0 var(--glass-edge), 0 10px 26px rgba(0, 0, 0, 0.26), 0 2px 6px rgba(0, 0, 0, 0.14);
@@ -257,4 +257,67 @@
 #desk .mine b .icon {
   width: 14px;
   height: 14px;
+}
+
+/* ---------- a short message ---------- */
+
+.note body {
+  align-items: center;
+  overflow: hidden;
+}
+
+#note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 40px);
+  padding: 11px 14px 11px 16px;
+  border-radius: var(--r-20);
+}
+
+#note:empty {
+  visibility: hidden;
+}
+
+.note-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dot) 20%, transparent);
+  color: color-mix(in srgb, var(--dot) 70%, var(--text));
+}
+
+.note-icon .icon {
+  width: 16px;
+  height: 16px;
+}
+
+#note .grow {
+  min-width: 0;
+  margin-right: 8px;
+}
+
+#note :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#note strong {
+  font-size: var(--t-14);
+  font-weight: 600;
+}
+
+#note small {
+  color: var(--text-2);
+  font-size: var(--t-12);
+}
+
+#note .btn {
+  flex: none;
 }

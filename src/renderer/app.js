@@ -42,6 +42,7 @@
     from: '', // the view it was opened from
     info: {},
     hotkeyOk: true,
+    saveOk: true,
     varValues: new Map(),
     menu: null,
     sheet: null,
@@ -59,6 +60,13 @@
     { value: 'CommandOrControl+Alt+Space', label: 'Ctrl + Alt + Space' },
     { value: 'CommandOrControl+Shift+P', label: 'Ctrl + Shift + P' },
     { value: 'CommandOrControl+Alt+P', label: 'Ctrl + Alt + P' },
+    { value: '', label: tr('Off') }
+  ];
+  /** Saving what you copied in any program. */
+  const SAVE_KEYS = [
+    { value: 'double', label: tr('Ctrl + C twice') },
+    { value: 'CommandOrControl+Alt+C', label: 'Ctrl + Alt + C' },
+    { value: 'CommandOrControl+Shift+C', label: 'Ctrl + Shift + C' },
     { value: '', label: tr('Off') }
   ];
 
@@ -1974,7 +1982,7 @@
   /** The quick bar asks for this each time it comes up. */
   function tellBar() {
     const prompts = state.lib.prompts.filter(live).map(({ icon, ...p }) => p);
-    api.own.post({ to: 'bar', type: 'library', lib: { prompts, categories: state.lib.categories }, look: ownLook() });
+    api.own.post({ to: 'bar', type: 'library', lib: { prompts, categories: state.lib.categories, pastes: settings().pasteFor }, look: ownLook() });
   }
 
   let deskSaid = '';
@@ -1995,6 +2003,39 @@
     if (JSON.stringify(latest) === taskbarSaid) return;
     taskbarSaid = JSON.stringify(latest);
     api.taskbar(latest).catch(console.error);
+  }
+
+  const LONGEST_COPY = 200000; // letters
+
+  /** What was copied in another program becomes a prompt or a link, without a question. */
+  function saveCopied(raw) {
+    if (state.welcome) return;
+    const text = raw.replace(/\r\n?/g, '\n').trim();
+    const say = (m) => api.note.show({ ...m, look: ownLook() }).catch(console.error);
+    if (!text) return say({ text: tr('Nothing to save'), detail: tr('Copy a text first') });
+    if (text.length > LONGEST_COPY) return say({ text: tr('That’s too long to save'), detail: tr('Drop it on Ambren as a text file') });
+    const url = Links.pastedUrl(text);
+    const known = url ? PV.findLink(state.lib, url) : state.lib.prompts.find((p) => !PV.isLink(p) && !p.deletedAt && p.content.trim() === text);
+    if (known && !known.deletedAt) return say({ text: tr('You already have this'), detail: PV.displayTitle(known), id: known.id });
+    const fits = url ? null : window.PVGather.categoryFor(text, state.lib.categories);
+    const p = url ? known || PV.newLink(url, state.lib) : PV.newPrompt({ title: PV.suggestTitle(text), content: text, categoryId: fits && fits.id });
+    if (known) known.deletedAt = null;
+    else state.lib.prompts.unshift(p);
+    log('saved');
+    scheduleSave();
+    if (url && !known) readLink(p);
+    if (document.hidden) flush(); // timers are slow while the window is in the tray
+    renderAll();
+    say({ text: url ? tr('Link Saved') : fits ? tr`Saved to ${fits.name}` : tr('Saved'), detail: PV.displayTitle(p), color: url ? PV.linkType(p.linkType).color : fits && fits.color, id: p.id, undo: true });
+  }
+
+  function unsaveCopied(id) {
+    const p = findPrompt(id);
+    if (!p) return;
+    p.deletedAt = Date.now(); // it can still be found in Recently Deleted
+    ensureSelection();
+    scheduleSave();
+    renderAll();
   }
 
   /** Something outside this window asks for something: the taskbar's menu, the quick bar or the desktop. */
@@ -2036,9 +2077,10 @@
 
   function onOwn(m) {
     if (m.to !== 'main') return;
-    if (m.from === 'bar' || m.from === 'desk') {
+    if (m.from === 'bar' || m.from === 'desk' || m.from === 'note') {
       if (m.type === 'ready') m.from === 'bar' ? tellBar() : tellDesk(true);
       else if (m.type === 'used' && findPrompt(m.id)) markUsed(findPrompt(m.id));
+      else if (m.type === 'undo') unsaveCopied(m.id);
       if (document.hidden) flush(); // timers are slow while the window is in the tray
       return;
     }
@@ -3882,7 +3924,7 @@
     dock.side = side;
   }
 
-  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'oneTap', 'tips', 'roleColors', 'tagIdeas', 'showBots'];
+  const SWITCHES = ['closeToTray', 'launchAtLogin', 'linkPreviews', 'intro', 'introSound', 'clickSounds', 'typeSounds', 'voiceCommands', 'magnify', 'seasonal', 'startHome', 'black', 'dockLabels', 'battery', 'updates', 'dockPop', 'vivid', 'shine', 'glow', 'liveWords', 'compact', 'backup', 'oneTap', 'tips', 'pasteFor', 'roleColors', 'tagIdeas', 'showBots'];
   const AWAY = { 0: tr('Never'), 2: tr('After 2 days'), 3: tr('After 3 days'), 5: tr('After 5 days'), 7: tr('After a week') };
   const DOCK_WAITS = { 3: tr('3 seconds'), 5: tr('5 seconds'), 10: tr('10 seconds'), 30: tr('30 seconds'), 0: tr('Only while typing'), '-1': tr('Never') };
 
@@ -3904,14 +3946,16 @@
     try {
       const r = await api.applySettings(settings());
       state.hotkeyOk = !r || r.hotkeyOk !== false;
+      state.saveOk = !r || r.saveOk !== false;
     } catch (err) {
       console.error(err);
     }
   }
 
   const hotkeyLabel = () => (HOTKEYS.find((h) => h.value === settings().hotkey) || { label: settings().hotkey || tr('Off') }).label.replace('Space', tr('Space'));
-  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.6', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), act: () => showLicenses() });
-  const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel() });
+  const saveKeysLabel = () => (SAVE_KEYS.find((k) => k.value === settings().saveKeys) || { label: settings().saveKeys }).label;
+  const openTour = (seen) => Tour.show(Tour.newsFor(state.info.version) ? state.info.version : '2.7', { openSheet, seen, shortcut: settings().hotkey && hotkeyLabel(), saveKeys: settings().saveKeys && saveKeysLabel(), act: () => showLicenses() });
+  const showShortcuts = () => Tour.shortcuts({ openSheet, shortcut: settings().hotkey && hotkeyLabel(), saveKeys: settings().saveKeys === 'double' ? 'Ctrl C C' : settings().saveKeys && saveKeysLabel() });
 
   /** Ambren's own license, and those of everything in it. The texts are only loaded for this. */
   async function showLicenses() {
@@ -3962,6 +4006,8 @@
     'Days off': tr('weekend rest streak'),
     'Remind me': tr('notification reminder'),
     'Quick shortcut': tr('hotkey keyboard bar'),
+    'Save what you copy': tr('hotkey keyboard shortcut clipboard'),
+    'Paste for me': tr('insert type clipboard'),
     'Open at login': tr('startup boot start with windows'),
     'Read page details': tr('internet online privacy links'),
     'Speech model': tr('microphone dictation voice download'),
@@ -4013,7 +4059,7 @@
 
   /** What's only for Windows. A phone keeps it out of sight. */
   const PC_PAGES = ['voice'];
-  const PC_ROWS = '[data-set=hotkey], [data-set=closeToTray], [data-set=launchAtLogin], [data-set=remind], [data-set=magnify], [data-set=shine], [data-set=dockRest], [data-set=battery], [data-set=typeSounds], [data-set=dockPop], [data-set=keyFeel], [data-choose=hotkeyOpens], [data-choose=desktopDock], [data-choose=dockLeave], [data-choose=bubble], [data-set-dock]';
+  const PC_ROWS = '[data-set=hotkey], [data-set=saveKeys], [data-set=pasteFor], [data-set=closeToTray], [data-set=launchAtLogin], [data-set=remind], [data-set=magnify], [data-set=shine], [data-set=dockRest], [data-set=battery], [data-set=typeSounds], [data-set=dockPop], [data-set=keyFeel], [data-choose=hotkeyOpens], [data-choose=desktopDock], [data-choose=dockLeave], [data-choose=bubble], [data-set-dock]';
   function trimSettings(body) {
     $$(PC_ROWS, body).forEach((b) => b.closest('.settings-row').classList.add('pc'));
     $('[data-set=export]', body).closest('.settings-group').classList.add('pc');
@@ -4167,8 +4213,11 @@
         <div class="settings-group"><div class="settings-card">
           <div class="settings-row"><div class="lbl">Quick shortcut<small id="hotkey-hint"></small></div>
             <button class="select-btn" data-set="hotkey"></button></div>
-          <div class="settings-row"><div class="lbl">The shortcut opens<small>The small bar finds and copies a prompt on top of what you’re doing.</small></div>
+          <div class="settings-row"><div class="lbl">The shortcut opens<small>The small bar finds a prompt on top of what you’re doing.</small></div>
             ${choice('hotkeyOpens', [['bar', tr('Small bar')], ['app', tr('Whole app')]], tr('The shortcut opens'))}</div>
+          ${toggle('pasteFor', tr('Paste for me'), tr('What you choose in the small bar is pasted where you were typing. It’s never sent.'))}
+          <div class="settings-row"><div class="lbl">Save what you copy<small id="save-hint"></small></div>
+            <button class="select-btn" data-set="saveKeys"></button></div>
           <div class="settings-row"><div class="lbl">Dock on the desktop<small>A small one with your favorite prompts, while the window is closed. Drag it where you like.</small></div>
             ${choice('desktopDock', [['off', tr('Off')], ['desktop', tr('Behind windows')], ['top', tr('On top')]], tr('Dock on the desktop'))}</div>
           <div class="settings-row"><div class="lbl">Language<small>Everything you wrote yourself stays as it is.</small></div>
@@ -4347,6 +4396,10 @@
       $('#hotkey-hint', body).innerHTML = state.hotkeyOk
         ? tr('Works from anywhere in Windows.')
         : tr('<span class="warn">Another app is using this shortcut. Pick a different one.</span>');
+      $('[data-set=saveKeys]', body).innerHTML = esc(saveKeysLabel()) + I.chevronDown;
+      $('#save-hint', body).innerHTML = !state.saveOk
+        ? tr('<span class="warn">Another app is using this shortcut. Pick a different one.</span>')
+        : settings().saveKeys === 'double' ? tr('In any program, copy a text and press C once more right away.') : tr('Copy a text in any program, then press the shortcut.');
     };
 
     const drawHome = () => {
@@ -5062,6 +5115,7 @@
         if (key === 'introSound') window.PVSound[settings()[key] ? 'open' : 'close'](); // hear what you get
         await apply();
       } else if (key === 'hotkey') chooseHotkey(b, sync);
+      else if (key === 'saveKeys') chooseHotkey(b, sync, 'saveKeys', SAVE_KEYS);
       else if (key === 'goal') chooseGoal(b, sync);
       else if (key === 'remind') pick(b, PV.REMINDERS.map((n) => ({ label: AWAY[n], checked: settings().remind === n, action: () => save({ remind: n }) })));
       else if (key === 'picture') {
@@ -5159,12 +5213,12 @@
     if (state.menu) state.menu.el.style.zIndex = 70; // menus sit above sheets
   }
 
-  function chooseHotkey(b, then) {
-    openMenu(HOTKEYS.map((h) => ({
+  function chooseHotkey(b, then, key = 'hotkey', all = HOTKEYS) {
+    openMenu(all.map((h) => ({
       label: h.label,
-      checked: settings().hotkey === h.value,
+      checked: settings()[key] === h.value,
       async action() {
-        settings().hotkey = h.value;
+        settings()[key] = h.value;
         await applyNative();
         then();
       }
@@ -5332,6 +5386,8 @@
       },
       folderName: () => folderName(settings().backupFolder),
       hotkeyLabel,
+      saveKeysLabel,
+      chooseSaveKeys: (b, then) => chooseHotkey(b, then, 'saveKeys', SAVE_KEYS),
       chooseHotkey,
       chooseGoal,
       window: api.window,
@@ -5411,7 +5467,7 @@
     const seen = settings().tour;
     settings().tour = version;
     scheduleSave();
-    if (Tour.newsFor(version)) openTour(seen);
+    if (Tour.newsFor(version, seen)) openTour(seen);
   }
 
   async function importFlow() {
@@ -5942,6 +5998,7 @@
     });
     api.on('new-prompt', () => onAsked({ do: 'new' }));
     api.on('asked', onAsked);
+    api.on('save-copied', saveCopied);
     api.on('update-progress', (p) => {
       updates.progress = p;
       if (updates.draw) updates.draw();
@@ -6406,6 +6463,7 @@
         post: (message) => channel.postMessage(message),
         leftOpen: async () => window.__leftOpen || []
       },
+      note: { show: async (what) => channel.postMessage({ ...what, to: 'note' }) },
       window: { minimize() {}, toggleMaximize() {}, close() {} },
       on: (event, f) => (event === 'own' ? channel.addEventListener('message', (e) => f(e.data)) : ((window.__events ||= {})[event] = f)),
       ...window.__api // what a test adds, such as another device
@@ -6451,6 +6509,7 @@
       try {
         const r = await api.applySettings(state.lib.settings);
         state.hotkeyOk = !r || r.hotkeyOk !== false;
+        state.saveOk = !r || r.saveOk !== false;
       } catch (err) {
         console.error(err);
       }

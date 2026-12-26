@@ -386,6 +386,34 @@ async function main() {
     hotkey();
   }
   await until('the quick bar to go away', () => !windowVisible('Ambren: find'));
+
+  /* in another program: Ctrl+C twice saves, and the quick bar pastes. Only reported, since another window can come in front here. */
+  const pad = spawn('notepad.exe', [], { stdio: 'ignore' });
+  try {
+    const keys = (k) => powershell(`Add-Type -AssemblyName System.Windows.Forms; (New-Object -ComObject WScript.Shell).AppActivate(${pad.pid}) | Out-Null; Start-Sleep -m 300; [Windows.Forms.SendKeys]::SendWait('${k}')`);
+    await wait(2500);
+    keys('Explain zebras to me^a^c^c');
+    await until('the message', () => windowVisible('Ambren: message'), 5000);
+    photographScreen('saved.png');
+    await until('the saved prompt', () => library().prompts.some((p) => p.content === 'Explain zebras to me'), 5000);
+    keys('{DEL}');
+    hotkey();
+    await until('the quick bar', () => windowVisible('Ambren: find'), 5000);
+    await bar.keyboard.type('windows prompt');
+    await wait(300);
+    await bar.keyboard.press('Enter');
+    await wait(2500);
+    photographScreen('pasted.png');
+    powershell("Set-Clipboard -Value 'none'");
+    keys('^a^c');
+    assert.equal(powershell('Get-Clipboard -Raw'), '2 ideas');
+    console.log('Saving from and pasting into another program works.');
+  } catch (err) {
+    console.log(`::warning::Saving from or pasting into another program: ${err.message}`);
+    if (windowVisible('Ambren: find') && bar) await bar.keyboard.press('Escape');
+  } finally {
+    pad.kill();
+  }
   await page.evaluate(() => window.PVApi.showMain());
   await until('the window to return', () => windowVisible());
   await until('the dock on the desktop to go away', () => !windowVisible('Ambren: dock'));

@@ -110,7 +110,8 @@
         id: 'controls',
         html: () => tr`<h1>How do you like to work?</h1><p>Small things that make it fit you.</p><div class="settings-card">
           ${row(tr('Where the dock is'), tr('The bar with the buttons.'), seg('dock', [['left', tr('Left')], ['bottom', tr('Bottom')], ['right', tr('Right')]], tr('Dock position')))}
-          ${row(tr('Quick shortcut'), tr('Finds and copies a prompt from anywhere in Windows.'), `<button class="select-btn" data-w="hotkey"></button>`)}
+          ${row(tr('Quick shortcut'), tr('Finds a prompt from anywhere in Windows, and pastes it.'), `<button class="select-btn" data-w="hotkey"></button>`)}
+          ${row(tr('Save what you copy'), tr('Saves a text you copied in any program.'), `<button class="select-btn" data-w="saveKeys"></button>`)}
           ${app.portable ? '' : toggle('launchAtLogin', tr('Start with Windows'), tr('Waits quietly next to the clock, so the shortcut always works.'))}
           ${row(tr('Weekly goal'), tr('Days a week you’d like to use it. A ring on your home screen fills up.'), `<button class="select-btn" data-w="goal"></button>`)}</div>`
       },
@@ -125,7 +126,7 @@
       {
         id: 'done',
         next: tr('Open Ambren'),
-        html: () => tr`<div class="w-logo">${LOGO}</div><h1>${name() ? tr`You’re all set, ${esc(name())}` : tr('You’re all set')}</h1><p>${settings().hotkey ? tr`Remember one thing: <strong>${esc(app.hotkeyLabel())}</strong>. It finds your prompts from anywhere.` : tr('Your prompts are one click away.')}</p><p class="w-small">You can change everything in Settings, and go through these steps again there.</p>`
+        html: () => tr`<div class="w-logo">${LOGO}</div><h1>${name() ? tr`You’re all set, ${esc(name())}` : tr('You’re all set')}</h1><p>${settings().hotkey ? tr`<strong>${esc(app.hotkeyLabel())}</strong> finds a prompt from anywhere and pastes it.` : tr('Your prompts are one click away.')}${settings().saveKeys ? tr`<br /><strong>${esc(app.saveKeysLabel())}</strong> saves what you copied.` : ''}</p><p class="w-small">You can change everything in Settings, and go through these steps again there.</p>`
       }
     ];
 
@@ -215,6 +216,7 @@
       $$('[data-switch]').forEach((b) => mark(b, s[b.dataset.switch]));
       $$('[data-palette]').forEach((b) => mark(b, s.palette === b.dataset.palette));
       if ($('[data-w=hotkey]')) $('[data-w=hotkey]').innerHTML = esc(app.hotkeyLabel()) + I.chevronDown;
+      if ($('[data-w=saveKeys]')) $('[data-w=saveKeys]').innerHTML = esc(app.saveKeysLabel()) + I.chevronDown;
       if ($('.me')) app.drawMe($('.me'));
       if ($('.w-folder')) $('.w-folder').textContent = app.folderName() || tr('Inside Ambren. A folder of your own is safer: it stays when you remove Ambren.');
       if ($('[data-w=goal]')) $('[data-w=goal]').innerHTML = (s.goal ? plural(s.goal, 'day') : tr('No goal')) + I.chevronDown;
@@ -330,6 +332,7 @@
         sync();
       },
       hotkey: (b) => app.chooseHotkey(b, sync),
+      saveKeys: (b) => app.chooseSaveKeys(b, sync),
       goal: (b) => app.chooseGoal(b, sync),
       async voice() {
         if (app.voiceProgress()) await app.voiceCancel();

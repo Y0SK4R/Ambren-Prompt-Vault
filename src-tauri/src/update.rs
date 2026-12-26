@@ -8,8 +8,9 @@ use serde_json::Value;
 use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
 
 const LATEST: &str = "https://api.github.com/repos/Y0SK4R/prompt-vault/releases/latest";
-/// The second one is for when the project gets the app's name on GitHub too.
-const PROJECT: [&str; 2] = ["https://github.com/Y0SK4R/prompt-vault/releases/", "https://github.com/Y0SK4R/ambren/releases/"];
+/// Every name the project has had on GitHub, or may get. GitHub answers with the one it has now.
+const PROJECT: [&str; 3] =
+    ["https://github.com/Y0SK4R/prompt-vault/releases/", "https://github.com/Y0SK4R/ambren/releases/", "https://github.com/Y0SK4R/Ambren-Prompt-Vault/releases/"];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Release {
@@ -121,8 +122,10 @@ mod tests {
 
     #[test]
     fn still_works_when_the_project_is_renamed() {
-        let text = release().to_string().replace("Y0SK4R/prompt-vault", "Y0SK4R/ambren");
-        assert!(parse(&serde_json::from_str(&text).unwrap(), file_name).is_some());
+        for (name, ours) in [("Y0SK4R/ambren", true), ("Y0SK4R/Ambren-Prompt-Vault", true), ("someone/ambren", false)] {
+            let text = release().to_string().replace("Y0SK4R/prompt-vault", name);
+            assert_eq!(parse(&serde_json::from_str(&text).unwrap(), file_name).is_some(), ours, "{name}");
+        }
     }
 
     #[test]

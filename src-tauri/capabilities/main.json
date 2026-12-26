@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
   "description": "The pages may listen for the app's own events. Everything else goes through the commands in src/lib.rs.",
-  "windows": ["main", "own-*", "bar", "desk"],
+  "windows": ["main", "own-*", "bar", "desk", "note"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }
