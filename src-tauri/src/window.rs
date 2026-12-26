@@ -1,13 +1,14 @@
 //! The windows: the main one (where it opens and when it's shown), prompts in windows of their own,
 //! the quick bar, and the small dock on the desktop.
 
+use crate::keys;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicIsize, Ordering},
         Mutex, OnceLock,
     },
 };
@@ -17,6 +18,7 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, 
 pub const MAIN: &str = "main";
 pub const BAR: &str = "bar";
 pub const DESK: &str = "desk";
+pub const NOTE: &str = "note";
 const OWN: &str = "own-";
 
 /// Where the browser part keeps its files, when that isn't its usual place (see travel.rs).
@@ -175,7 +177,7 @@ fn bounds_of(win: &tauri::Window) -> Option<Bounds> {
 
 /// Call when one of the smaller windows moved or changed size.
 pub fn remember_place(win: &tauri::Window) {
-    if win.label() == BAR || win.is_maximized().unwrap_or(false) {
+    if matches!(win.label(), BAR | NOTE) || win.is_maximized().unwrap_or(false) {
         return;
     }
     if let Some(b) = bounds_of(win) {
@@ -217,6 +219,9 @@ pub fn snap(win: &WebviewWindow, side: &str) -> tauri::Result<()> {
 
 /* ---------- the quick bar ---------- */
 
+/// The window that was in use when the quick bar came up, to paste into.
+pub static BEFORE: AtomicIsize = AtomicIsize::new(0);
+
 fn screen_with_mouse(app: &AppHandle) -> Option<Monitor> {
     let at = app.cursor_position().ok()?;
     app.monitor_from_point(at.x, at.y).ok().flatten().or_else(|| app.primary_monitor().ok().flatten())
@@ -229,10 +234,12 @@ pub fn toggle_bar(app: &AppHandle, prompt: Option<String>, theme: Option<Theme>)
         if in_front(&bar) && prompt.is_none() {
             hide_bar(&bar);
         } else {
+            BEFORE.store(keys::front(), Ordering::Relaxed);
             show_bar(app, &bar, prompt);
         }
         return;
     }
+    BEFORE.store(keys::front(), Ordering::Relaxed);
     let app = app.clone();
     // Not from here: Windows can't make a window while it waits for an event to be handled.
     tauri::async_runtime::spawn(async move {
@@ -273,6 +280,45 @@ fn show_bar(app: &AppHandle, bar: &WebviewWindow, prompt: Option<String>) {
 pub fn hide_bar(bar: &WebviewWindow) {
     let _ = bar.hide();
     rest(bar, true);
+}
+
+/* ---------- a short message ---------- */
+
+/// Shows a message on top of the other programs, without taking the keyboard from them.
+pub fn show_note(app: &AppHandle, what: serde_json::Value, theme: Option<Theme>) {
+    if app.get_webview_window(NOTE).is_some() {
+        let _ = app.emit_to(NOTE, "note", what);
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let made = window(&app, NOTE, "renderer/note.html")
+            .title("Ambren: message")
+            .theme(theme)
+            .inner_size(440.0, 100.0)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .focusable(false)
+            .initialization_script(format!("window.PV_NOTE = {what};"))
+            .build();
+        if let Err(e) = made {
+            eprintln!("Couldn't show the message: {e}");
+        }
+    });
+}
+
+/// The message is drawn: at the bottom of the screen with the mouse.
+pub fn place_note(app: &AppHandle, note: &WebviewWindow) {
+    if let (Some(screen), Ok(size)) = (screen_with_mouse(app), note.outer_size()) {
+        let area = screen.work_area();
+        let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
+        let y = area.position.y + area.size.height as i32 - size.height as i32;
+        let _ = note.set_position(PhysicalPosition::new(x, y));
+    }
+    rest(note, false);
+    let _ = note.show();
 }
 
 /* ---------- the dock on the desktop ---------- */

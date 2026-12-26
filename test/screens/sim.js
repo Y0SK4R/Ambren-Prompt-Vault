@@ -3,7 +3,7 @@ const Module = require('module'), fs = require('fs'), path = require('path'), ht
 const REPO = path.join(__dirname, '../..'), cp = require('child_process'), realPw = require('playwright');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const srv = http.createServer((q, r) => { const f = path.join(REPO, 'src', decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': types[path.extname(f)] || '' }); r.end(b); }); }).listen(8123);
-let cur, clip = '', left = [];
+let cur, pad, clip = '', left = [];
 const linksJs = require(REPO + '/src/shared/links.js');
 class App extends EventEmitter {
   constructor(args, env) { super(); this.pid = 1; this.data = env.PV_DATA_DIR; this.hidden = args.includes('--hidden'); this.visible = false; this.settings = {}; }
@@ -43,6 +43,9 @@ class App extends EventEmitter {
       case 'own_post': for (const p of [this.page, this.ownPage, this.barPage, this.deskPage]) if (p && !p.isClosed()) p.evaluate((m) => (window.__h.own || []).forEach((f) => f({ payload: m })), a.message).catch(() => {}); return;
       case 'own_left_open': return left;
       case 'bar_ready': this.barOn = true; return; case 'bar_hide': this.barOn = false; return; case 'bar_open': return void this.bar(a.id);
+      case 'bar_paste': if (!pad) return false; pad.text = clip; this.barOn = false; return true;
+      case 'note_show': this.notePage = await this.open('note.html', [(w) => (window.PV_NOTE = w), a.what], { width: 440, height: 100 }); return;
+      case 'note_ready': this.noteOn = true; return; case 'note_hide': this.noteOn = false; return;
       case 'desk_fit': return; case 'main_show': this.visible = true; if (a.what) this.emitPage('asked', a.what); return;
       case 'taskbar_latest': case 'notify': case 'win_snap': return;
       case 'update_check': return null;
@@ -63,12 +66,13 @@ const load = Module._load;
 Module._load = function (n, ...r) {
   if (n === 'playwright-core') return pw;
   if (n === 'child_process') return { ...cp,
-    spawn: (exe, args, o) => { if (cur) { const s = new EventEmitter(); cur.visible = true; setTimeout(() => s.emit('exit', 0), 100); return s; } return (cur = new App(args, o.env)); },
-    execFileSync: (_, a) => { const s = a[2]; if (s.includes('IsWindowVisible')) return cur && (s.includes(': dock') ? cur.desk() : s.includes(': find') ? cur.barOn : cur.visible) ? 'True' : 'False'; if (s.includes('TextFormatType Html')) return global.clipHtml; if (s.includes('Get-Clipboard')) return clip; if (s.includes('GetPixel')) return '42';
+    spawn: (exe, args, o) => { if (exe === 'notepad.exe') return (pad = { pid: 2, text: '', kill: () => (pad = null) }); if (cur) { const s = new EventEmitter(); cur.visible = true; setTimeout(() => s.emit('exit', 0), 100); return s; } return (cur = new App(args, o.env)); },
+    execFileSync: (_, a) => { const s = a[2]; if (s.includes('IsWindowVisible')) return cur && (s.includes(': dock') ? cur.desk() : s.includes(': find') ? cur.barOn : s.includes(': message') ? cur.noteOn : cur.visible) ? 'True' : 'False'; if (s.includes('TextFormatType Html')) return global.clipHtml; if (s.includes('Get-Clipboard')) return clip; if (s.includes('GetPixel')) return '42';
+      if (s.includes("SendWait('Explain")) cur.emitPage('save-copied', (clip = 'Explain zebras to me')); else if (s.includes("SendWait('^a^c')")) clip = pad.text;
       if (s.includes('keybd_event')) cur.key(); return ''; } };
   return load.call(this, n, ...r);
 };
 process.on('exit', () => srv.close()); setTimeout(() => process.exit(9), 75000).unref();
-const say = console.log; console.log = (...a) => { say(...a); if (a[0] === 'The app works.') setTimeout(() => process.exit(process.exitCode || 0), 100); };
+const say = console.log; console.log = (...a) => { say(...a); if (/^::warning::Saving/.test(a[0])) process.exitCode = 1; if (a[0] === 'The app works.') setTimeout(() => process.exit(process.exitCode || 0), 100); };
 process.argv[2] = 'x.exe'; process.argv[3] = process.cwd() + '/out';
 require(REPO + '/test/e2e/app.js');

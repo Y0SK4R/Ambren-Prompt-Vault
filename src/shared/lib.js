@@ -135,6 +135,8 @@
     yearSeen: '', // the last year whose summary was opened, '2026'
     recapSeen: '', // the last month whose summary was offered, '2026-12'
     hotkeyOpens: 'bar', // or 'app'
+    pasteFor: true, // the quick bar pastes into the program you're using
+    saveKeys: 'double', // Ctrl+C twice saves what was copied; or a shortcut, or '' for off
     desktopDock: 'off', // a small dock while the window is closed: 'desktop' is behind other windows, 'top' in front
     ownLooks: {}, // how windows of their own look: { id: { see, top } }
     updates: true, // look for new versions and install them
@@ -755,6 +757,8 @@
       yearSeen: str(src.yearSeen).slice(0, 4),
       recapSeen: str(src.recapSeen).slice(0, 7),
       hotkeyOpens: src.hotkeyOpens === 'app' ? 'app' : 'bar',
+      pasteFor: src.pasteFor !== false,
+      saveKeys: typeof src.saveKeys === 'string' ? src.saveKeys : DEFAULT_SETTINGS.saveKeys,
       desktopDock: ['desktop', 'top'].includes(src.desktopDock) ? src.desktopDock : 'off',
       ownLooks: normalizeOwnLooks(src.ownLooks),
       updates: src.updates !== false,
@@ -1245,7 +1249,8 @@
           tr('• Press Ctrl+N to write a new prompt, Ctrl+F to search.\n') +
           tr('• Click Copy (or press Ctrl+Enter) to put a prompt on your clipboard, then paste it into ChatGPT, Claude, Gemini or any chatbot.\n') +
           tr('• Write {{blanks}} like {{this}} and Ambren asks you to fill them in each time you copy.\n') +
-          tr('• Press Ctrl+Shift+Space anywhere in Windows to find and copy a prompt in a small bar.\n') +
+          tr('• Press Ctrl+Shift+Space anywhere in Windows to find a prompt in a small bar and paste it.\n') +
+          tr('• Copy a text with Ctrl+C and press C once more to save it.\n') +
           tr('• Drag prompts down to the dock to file them. Right-click for more options.\n\n') +
           tr('You can delete this prompt whenever you like.')
       },

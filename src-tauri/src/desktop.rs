@@ -3,6 +3,7 @@
 use crate::{
     backup, common,
     common::{Core, Shared},
+    keys,
     link::host::{Ask, Host, News},
     taskbar, texts, travel, update, voice, window,
 };
@@ -25,7 +26,8 @@ use tauri::{
     AppHandle, Emitter, Manager, State, Theme, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -39,6 +41,8 @@ struct Settings {
     link_previews: bool,
     /// What the shortcut brings up: "bar" or "app".
     hotkey_opens: String,
+    /// Saving what was copied: "double" is Ctrl+C twice, or a shortcut. Empty is off.
+    save_keys: String,
     /// The dock on the desktop: "off", "desktop" or "top".
     desktop_dock: String,
     /// The speech model: "accurate" or "fast".
@@ -56,6 +60,7 @@ impl Default for Settings {
             launch_at_login: false,
             link_previews: true,
             hotkey_opens: "bar".into(),
+            save_keys: String::new(),
             desktop_dock: "off".into(),
             voice_model: "accurate".into(),
             language: "en".into(),
@@ -163,6 +168,21 @@ fn on_shortcut(app: &AppHandle) {
     } else {
         toggle_bar(app);
     }
+}
+
+/// Hands what's on the clipboard to the page, which saves it. An empty text when there's nothing to save.
+fn save_copied(app: &AppHandle) {
+    #[cfg(windows)]
+    if keys::is_private() {
+        return;
+    }
+    let read = || app.clipboard().read_text().ok();
+    // The clipboard can be in use by another program for a moment.
+    let text = read().or_else(|| {
+        thread::sleep(Duration::from_millis(150));
+        read()
+    });
+    let _ = app.emit_to(window::MAIN, "save-copied", text.unwrap_or_default());
 }
 
 fn toggle_window(app: &AppHandle) {
@@ -348,6 +368,7 @@ fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Va
     let shortcuts = app.global_shortcut();
     let _ = shortcuts.unregister_all();
     let hotkey_ok = settings.hotkey.is_empty() || shortcuts.register(settings.hotkey.as_str()).is_ok();
+    let save_ok = matches!(settings.save_keys.as_str(), "" | "double") || shortcuts.register(settings.save_keys.as_str()).is_ok();
 
     #[cfg(windows)]
     if !is_portable() {
@@ -370,7 +391,7 @@ fn settings_apply(app: AppHandle, vault: State<Vault>, settings: Settings) -> Va
     }
     *vault.settings.lock().unwrap() = settings;
     sync_desk(&app);
-    json!({ "hotkeyOk": hotkey_ok })
+    json!({ "hotkeyOk": hotkey_ok, "saveOk": save_ok })
 }
 
 #[tauri::command]
@@ -628,6 +649,34 @@ fn bar_hide(win: WebviewWindow) {
     window::hide_bar(&win);
 }
 
+/// Puts the quick bar away and pastes into the program that was used before it. False when it couldn't.
+#[tauri::command]
+async fn bar_paste(win: WebviewWindow) -> bool {
+    let done = tauri::async_runtime::spawn_blocking(|| keys::paste_into(window::BEFORE.load(Ordering::Relaxed))).await.unwrap_or(false);
+    if done {
+        window::hide_bar(&win);
+    }
+    done
+}
+
+/// A short message on top of the other programs.
+#[tauri::command]
+async fn note_show(app: AppHandle, vault: State<'_, Vault>, what: Value) -> Result<(), String> {
+    let theme = vault.settings.lock().unwrap().look();
+    window::show_note(&app, what, theme);
+    Ok(())
+}
+
+#[tauri::command]
+fn note_ready(app: AppHandle, win: WebviewWindow) {
+    window::place_note(&app, &win);
+}
+
+#[tauri::command]
+fn note_hide(win: WebviewWindow) {
+    window::hide_bar(&win);
+}
+
 /// The dock on the desktop is drawn, or has another size.
 #[tauri::command]
 fn desk_fit(app: AppHandle, win: WebviewWindow, width: f64, height: f64) {
@@ -726,8 +775,14 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| started_again(app, &args)))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let save = app.state::<Vault>().settings.lock().unwrap().save_keys.parse().is_ok_and(|s: Shortcut| s == *shortcut);
+                    if save {
+                        save_copied(app);
+                    } else {
                         on_shortcut(app);
                     }
                 })
@@ -770,6 +825,11 @@ pub fn run() {
             app.manage(window::Places::load(vault.core.store.dir.join("prompt-windows.json")));
             app.manage(vault);
             create_tray(app)?;
+            #[cfg(windows)]
+            {
+                let (on, then) = (app.clone(), app.clone());
+                keys::on_double_copy(move || on.state::<Vault>().settings.lock().unwrap().save_keys == "double", move || save_copied(&then));
+            }
             window::create(app, &window_file)?;
 
             // The page asks to be shown once it's drawn. If it never does, show whatever there is.
@@ -834,6 +894,10 @@ pub fn run() {
             bar_open,
             bar_ready,
             bar_hide,
+            bar_paste,
+            note_show,
+            note_ready,
+            note_hide,
             desk_fit,
             main_show,
             texts_import,
@@ -863,10 +927,16 @@ mod tests {
     #[test]
     fn every_shortcut_offered_in_settings_is_understood() {
         let page = include_str!("../../src/renderer/app.js");
-        let list = &page[page.find("const HOTKEYS").unwrap()..];
-        let list = &list[..list.find("];").unwrap()];
-        let keys: Vec<_> = list.split("value: '").skip(1).map(|s| s.split('\'').next().unwrap()).filter(|k| !k.is_empty()).collect();
-        assert!(keys.len() > 1);
+        let keys: Vec<_> = ["const HOTKEYS", "const SAVE_KEYS"]
+            .iter()
+            .flat_map(|name| {
+                let list = &page[page.find(name).unwrap()..];
+                let list = &list[..list.find("];").unwrap()];
+                list.split("value: '").skip(1).map(|s| s.split('\'').next().unwrap())
+            })
+            .filter(|k| !matches!(*k, "" | "double"))
+            .collect();
+        assert!(keys.len() > 4);
         for key in keys {
             assert!(key.parse::<tauri_plugin_global_shortcut::Shortcut>().is_ok(), "{key}");
         }

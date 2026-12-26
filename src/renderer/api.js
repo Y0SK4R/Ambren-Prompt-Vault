@@ -9,7 +9,7 @@
   if (!T) return;
   // What goes wrong on the native side comes in English.
   const invoke = (...a) => T.core.invoke(...a).catch((err) => Promise.reject(typeof err === 'string' ? tr(err) : err));
-  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar', 'phones', 'reading'];
+  const EVENTS = ['focus-search', 'new-prompt', 'window-focus', 'flush', 'voice-progress', 'own', 'asked', 'update-progress', 'bar', 'note', 'save-copied', 'phones', 'reading'];
   const phone = !!window.PVMobile && window.PVMobile.on; // the small windows are without it
   const nothing = async () => null;
 
@@ -92,7 +92,15 @@
     bar: {
       open: (id) => invoke('bar_open', { id: id || null }),
       ready: () => invoke('bar_ready'),
-      hide: () => invoke('bar_hide')
+      hide: () => invoke('bar_hide'),
+      /** Pastes what was copied into the program that was used before. False when that wasn't possible. */
+      paste: () => invoke('bar_paste')
+    },
+    // A short message on top of other programs: { text, detail, color, id, undo, look }.
+    note: {
+      show: (what) => invoke('note_show', { what }),
+      ready: () => invoke('note_ready'),
+      hide: () => invoke('note_hide')
     },
     desk: { fit: (width, height) => invoke('desk_fit', { width, height }) },
     /** Brings up the main window; `what` is { do: 'new' | 'find' | 'copy' | 'open' | 'settings', id }. */
@@ -124,6 +132,7 @@
       voice: { status: async () => ({ supported: false, installed: false, size: 0 }), cancelDownload: nothing },
       own: { open: nothing, post() {}, leftOpen: async () => [] },
       bar: null,
+      note: null,
       desk: null,
       phones: null,
       phone: {

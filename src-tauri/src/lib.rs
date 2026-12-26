@@ -17,6 +17,8 @@ mod update;
 #[cfg(desktop)]
 mod desktop;
 #[cfg(desktop)]
+mod keys;
+#[cfg(desktop)]
 mod taskbar;
 #[cfg(desktop)]
 mod texts;

@@ -27,7 +27,7 @@ module.exports=async({open,A,S})=>{
   const p=await open({viewport:{width:820,height:520}},base);await p.mouse.move(400,400);await p.mouse.move(410,420);await p.mouse.wheel(0,400);await p.waitForTimeout(300);
   await p.mouse.wheel(0,-150);await p.waitForTimeout(200);await p.mouse.wheel(0,-150);await p.waitForTimeout(200);await p.mouse.wheel(0,-400);await p.waitForTimeout(300);await p.mouse.wheel(0,60);await p.waitForTimeout(300);A(!await p.locator('.cal-full.open').count());
   await p.evaluate(()=>document.querySelector('.home-scroll').scrollTop=0);await p.waitForTimeout(100);
-  await p.mouse.move(420,200);await p.mouse.move(430,205);await p.mouse.wheel(0,-100);await p.waitForTimeout(600);A(await p.locator('.cal-full.open').count());A(!await p.evaluate(()=>document.querySelector('.home-scroll').scrollTop));await p.screenshot({path:S+'/k5-small.png'});
+  await p.hover('.cal-words');await p.mouse.wheel(0,-100);await p.waitForTimeout(600);A(await p.locator('.cal-full.open').count());A(!await p.evaluate(()=>document.querySelector('.home-scroll').scrollTop));await p.screenshot({path:S+'/k5-small.png'});
   await p.mouse.move(430,260);
   await p.click('.cal-more');await p.waitForTimeout(400);A(!await p.locator('.cal-full.open').count());
  })(),(async()=>{
